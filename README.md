@@ -1,0 +1,108 @@
+# VinodamTime (వినోదం టైమ్)
+
+**Together is more fun.**
+
+VinodamTime is a family-friendly, guest-first, online multiplayer digital gaming platform designed for family gatherings, birthday parties, festivals, friends' nights, and casual solo play.
+
+> **Strictly Entertainment:** VinodamTime is **not** a gambling, betting, casino, or real-money gaming platform. All virtual coins are free, fictional, non-monetary room points with zero cash value.
+
+## Highlights
+
+- **Guest-first gameplay:** Open, pick a nickname and avatar, create or join a private room via code, invite link, or QR code — no registration, email, phone, or OTP required.
+- **Flagship game — Jaldi Five (90-ball Tambola / Housie):**
+  - Mathematically valid 3×9 ticket generator (15 unique numbers, 5/row, 1–3/col, ascending columns, unique per game).
+  - Independent CSPRNG Fisher–Yates draw permutation committed via SHA-256 before the first draw.
+  - 15+ traditional & configurable winning patterns plus a safe declarative custom pattern builder.
+  - Flexible integer-only room coin ledger, reward pool calculator, presets, tie handling, and unclaimed-reward policies.
+  - Manual/automatic calling, voice announcements (`English`, `తెలుగు`, `हिन्दी`), silent mode, Web Audio SFX, pause/resume, TV/spectator display, manual & auto marking, and client-side Web Crypto fairness verification.
+- **Additional Playable Games:** Tic-Tac-Toe, Connect Four, Memory Match, Number Rush, Color Rush, and Reaction Battle (solo/bot, pass-and-play, offline-capable).
+- **Coming Soon (Planned):** Ludo, Snake and Ladder, Carrom, Word Hunt, Quiz Battle, Maze Race, and 2048 Battle (clearly marked as Coming Soon until fully built and tested).
+- **Themes & Accessibility:** Light, Dark, System, Classic, Traditional Indian, Playful Family, Minimal, and High-Contrast themes; 6 Jaldi Five ticket themes; large-text mode for elderly users; reduced-motion support; non-color-only state indicators.
+- **Offline PWA:** Installable Progressive Web App with IndexedDB local history/settings and service worker shell caching for supported offline games.
+
+## Monorepo Structure
+
+```text
+vinodamtime/
+  apps/
+    web/          # React + Vite + TypeScript + Tailwind CSS PWA
+    server/       # Node.js + Express + Socket.IO + Mongoose backend
+    admin/        # Standalone RBAC Admin dashboard app
+  packages/
+    config/       # Shared TypeScript, ESLint, env & constant helpers
+    shared-types/ # Domain models, state types, typed Socket.IO contracts
+    validation/   # Zod schemas shared by client and server
+    fairness/     # CSPRNG, Fisher-Yates, SHA-256 commit-reveal & verifier
+    coin-engine/  # Integer-only ledger, pools, distribution & refund logic
+    game-engine/  # GameModule contract, registry & state machines
+    authentication/ # Guest/user/admin auth helpers & RBAC utilities
+    api-client/   # Typed REST client
+    multiplayer/  # Typed Socket.IO client wrapper
+    localization/ # en, te, hi translation catalogs with English fallback
+    audio/        # Audio queue, Web Speech TTS & Web Audio SFX synth
+    storage/      # IndexedDB offline persistence helper
+    ui/           # Reusable accessible React UI kit & theme tokens
+    games/
+      jaldi-five/     # Flagship 90-ball Tambola / Housie engine
+      tic-tac-toe/    # Playable classic & custom Tic-Tac-Toe + AI
+      connect-four/   # Playable Connect Four + AI
+      memory-match/   # Playable Memory Match
+      number-rush/    # Playable Number Rush
+      color-rush/     # Playable Color Rush (accessible shape+color cues)
+      reaction-battle/# Playable Reaction Battle
+  tests/          # Integration, concurrency, statistical & E2E suites
+  infrastructure/ # Dockerfiles & MongoDB replica-set init
+  docs/           # Complete engineering & product documentation
+```
+
+## Quick Start (Local Development)
+
+Prerequisites: **Node.js 22+ LTS**, **pnpm 10+** (or `corepack enable`). MongoDB 7+ replica set (via Docker Compose or local install) is recommended for full persistent storage and atomic multi-document transactions.
+
+```bash
+# 1. Copy environment variables
+cp .env.example .env
+
+# 2. Install dependencies
+pnpm install
+
+# 3. Start MongoDB replica set + Redis (optional Docker workflow)
+docker compose up -d mongo redis
+
+# 4. Run full dev stack (web + server + admin)
+pnpm dev
+```
+
+For quick local development without Docker or a local `mongod` service, set `STORAGE_MODE=memory` in `.env` (clearly logged as non-persistent development mode). **Never use `STORAGE_MODE=memory` in production.**
+
+### Common Commands
+
+```bash
+pnpm build       # Build all packages and apps via Turborepo
+pnpm typecheck   # Strict TypeScript checks across workspace
+pnpm lint        # ESLint checks
+pnpm test        # Vitest unit, property-based & statistical tests
+pnpm test:int    # Backend integration & concurrency tests
+pnpm test:e2e    # Playwright multi-context E2E tests
+```
+
+## Documentation
+
+See `docs/` for full specifications:
+
+- [ARCHITECTURE.md](./docs/ARCHITECTURE.md)
+- [PRODUCT_REQUIREMENTS.md](./docs/PRODUCT_REQUIREMENTS.md)
+- [GAME_RULES.md](./docs/GAME_RULES.md)
+- [JALDI_FIVE_SPECIFICATION.md](./docs/JALDI_FIVE_SPECIFICATION.md)
+- [FAIRNESS_SPECIFICATION.md](./docs/FAIRNESS_SPECIFICATION.md)
+- [THREAT_MODEL.md](./docs/THREAT_MODEL.md)
+- [API_DOCUMENTATION.md](./docs/API_DOCUMENTATION.md)
+- [SOCKET_EVENTS.md](./docs/SOCKET_EVENTS.md)
+- [DATABASE_SCHEMA.md](./docs/DATABASE_SCHEMA.md)
+- [SECURITY.md](./docs/SECURITY.md)
+- [TESTING.md](./docs/TESTING.md)
+- [DEPLOYMENT.md](./docs/DEPLOYMENT.md)
+- [CONTRIBUTING.md](./docs/CONTRIBUTING.md)
+- [DEVELOPMENT_ROADMAP.md](./docs/DEVELOPMENT_ROADMAP.md)
+- [IMPLEMENTATION_STATUS.md](./docs/IMPLEMENTATION_STATUS.md)
+- [CHANGELOG.md](./CHANGELOG.md)

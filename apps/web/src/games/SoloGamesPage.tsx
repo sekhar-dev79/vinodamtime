@@ -1,0 +1,611 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { audioManager } from '@vinodam/audio';
+import { GAME_CATALOG } from '@vinodam/config';
+import { fisherYatesShuffle, generateNumberSequence, type RandomSource } from '@vinodam/fairness';
+import { createColorRushPrompt, COLOR_OPTIONS } from '@vinodam/game-color-rush';
+import { connectFourModule, type ConnectFourState } from '@vinodam/game-connect-four';
+import {
+  createDefaultJaldiFiveConfig,
+  evaluatePattern,
+  generateTambolaTicket,
+} from '@vinodam/game-jaldi-five';
+import { createMemoryDeck, type MemoryCard, type MemoryTheme } from '@vinodam/game-memory-match';
+import { createNumberRushBoard, getNextExpectedNumber } from '@vinodam/game-number-rush';
+import { computeAverageReactionMs, sampleReactionDelayMs, type ReactionRoundResult } from '@vinodam/game-reaction-battle';
+import { ticTacToeModule, type TicTacToeState } from '@vinodam/game-tic-tac-toe';
+import type { JaldiTicketDto } from '@vinodam/shared-types';
+import { appendLocalGameHistory } from '@vinodam/storage';
+import { Badge, Button, Card, cn } from '@vinodam/ui';
+import { GameArtwork } from '../components/GameArtwork';
+import { TambolaBoard } from '../components/TambolaBoard';
+import { NumberBall } from '../components/NumberBall';
+import { TambolaTicketView } from '../components/TambolaTicketView';
+import { useAppStore } from '../state/useAppStore';
+
+// Local browser CSPRNG implementing RandomSource via crypto.getRandomValues (rejection-sampled, unbiased)
+const browserRng: RandomSource = {
+  int(min: number, maxExclusive: number): number {
+    const span = maxExclusive - min;
+    const limit = Math.floor(0x100000000 / span) * span;
+    const buf = new Uint32Array(1);
+    while (true) {
+      globalThis.crypto.getRandomValues(buf);
+      const val = buf[0]!;
+      if (val < limit) return min + (val % span);
+    }
+  },
+};
+
+export const SoloGamesPage: React.FC = () => {
+  const { gameId } = useParams();
+  const playable = GAME_CATALOG.filter((g) => g.status === 'available' && g.offlineCapable);
+
+  if (!gameId) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-6 sm:py-8 space-y-6">
+        <div>
+          <h1 className="font-display text-3xl font-extrabold">Solo & Same-Device Games</h1>
+          <p className="mt-1 text-sm text-[var(--vt-fg-muted)]">
+            100% playable right on your device — works offline with zero account required. Scores are saved locally as offline practice.
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {playable.map((g) => (
+            <Card key={g.id} className="overflow-hidden flex flex-col">
+              <div className="p-3 pb-0"><GameArtwork gameId={g.id} className="h-28" /></div>
+              <div className="p-4 flex flex-col flex-1">
+                <h2 className="font-display text-lg font-bold">{g.name}</h2>
+                <p className="mt-1 flex-1 text-sm text-[var(--vt-fg-muted)]">{g.shortDescription}</p>
+                <Link to={`/solo/${g.id}`} className="mt-4">
+                  <Button className="w-full" size="sm">Play Now</Button>
+                </Link>
+              </div>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-6 space-y-4">
+      <Link to="/solo" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]">
+        <ArrowLeft className="h-4 w-4" /> All Solo Games
+      </Link>
+      {gameId === 'jaldi-five' && <SoloJaldiFive />}
+      {gameId === 'tic-tac-toe' && <SoloTicTacToe />}
+      {gameId === 'connect-four' && <SoloConnectFour />}
+      {gameId === 'memory-match' && <SoloMemoryMatch />}
+      {gameId === 'number-rush' && <SoloNumberRush />}
+      {gameId === 'color-rush' && <SoloColorRush />}
+      {gameId === 'reaction-battle' && <SoloReactionBattle />}
+    </div>
+  );
+};
+
+/* --- 1. Jaldi Five Solo Practice (Offline) --- */
+const SoloJaldiFive: React.FC = () => {
+  const prefs = useAppStore((s) => s.preferences);
+  const makeRound = () => {
+    const grid = generateTambolaTicket(browserRng);
+    const ticket: JaldiTicketDto = {
+      ticketId: `solo-${Date.now().toString(36)}`,
+      gameId: 'solo-practice',
+      playerId: 'solo',
+      ticketIndex: 0,
+      grid,
+      marks: [],
+      issuedAt: new Date().toISOString(),
+    };
+    return { ticket, seq: generateNumberSequence(90, browserRng) };
+  };
+
+  const [round, setRound] = useState(makeRound);
+  const [drawn, setDrawn] = useState<number[]>([]);
+  const [auto, setAuto] = useState(false);
+  const [showBoard, setShowBoard] = useState(false);
+  const cfg = useMemo(() => createDefaultJaldiFiveConfig(), []);
+  const calledSet = useMemo(() => new Set(drawn), [drawn]);
+
+  useEffect(() => {
+    if (!auto || drawn.length >= 90) return;
+    const t = setInterval(() => {
+      setDrawn((prev) => {
+        if (prev.length >= 90) return prev;
+        const nextNum = round.seq[prev.length]!;
+        audioManager.announceNumber(nextNum, prefs.locale);
+        return [...prev, nextNum];
+      });
+    }, 3500);
+    return () => clearInterval(t);
+  }, [auto, drawn.length, round.seq, prefs.locale]);
+
+  const drawNext = () => {
+    if (drawn.length >= 90) return;
+    audioManager.unlock();
+    const n = round.seq[drawn.length]!;
+    audioManager.announceNumber(n, prefs.locale);
+    setDrawn((d) => [...d, n]);
+  };
+
+  const toggleMark = (_tid: string, num: number, marked: boolean) => {
+    if (marked && !calledSet.has(num)) {
+      audioManager.playSfx('error');
+      return;
+    }
+    audioManager.playSfx('mark');
+    setRound((r) => {
+      const set = new Set(r.ticket.marks);
+      if (marked) set.add(num);
+      else set.delete(num);
+      return { ...r, ticket: { ...r.ticket, marks: Array.from(set).sort((a, b) => a - b) } };
+    });
+  };
+
+  return (
+    <Card className="p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <Badge tone="neutral">Offline Practice Mode</Badge>
+          <h1 className="font-display text-2xl font-extrabold mt-1">Jaldi Five Practice</h1>
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => setShowBoard((v) => !v)}>{showBoard ? 'Hide' : 'Show'} 1–90</Button>
+          <Button size="sm" variant="secondary" onClick={() => { setAuto(false); setDrawn([]); setRound(makeRound()); }}>
+            <RotateCcw className="h-4 w-4" /> New Ticket
+          </Button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-4">
+        <NumberBall value={drawn.length > 0 ? drawn[drawn.length - 1]! : null} size="lg" pulse />
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={drawNext} disabled={drawn.length >= 90}><SkipForward className="h-4 w-4" /> Draw Next</Button>
+          <Button variant={auto ? 'danger' : 'accent'} onClick={() => setAuto((v) => !v)}>
+            {auto ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {auto ? 'Pause Auto' : 'Auto Draw'}
+          </Button>
+        </div>
+        <span className="text-sm font-semibold text-[var(--vt-fg-muted)]">{drawn.length}/90 called</span>
+      </div>
+
+      <TambolaTicketView
+        ticket={round.ticket}
+        theme={prefs.ticketTheme}
+        calledNumbers={calledSet}
+        largeText={prefs.largeText}
+        onToggleMark={toggleMark}
+      />
+
+      <div className="flex flex-wrap gap-2">
+        {cfg.patterns.filter((p) => p.enabled).map((p) => {
+          const ev = evaluatePattern(round.ticket.grid, p, calledSet);
+          return (
+            <Badge key={p.id} tone={ev.satisfied ? 'success' : 'neutral'}>
+              {p.label}: {ev.matchedCount}/{ev.targetCount} {ev.satisfied ? '✓' : ''}
+            </Badge>
+          );
+        })}
+      </div>
+
+      {showBoard && <TambolaBoard drawnNumbers={drawn} currentNumber={drawn[drawn.length - 1] ?? null} compact />}
+    </Card>
+  );
+};
+
+/* --- 2. Tic-Tac-Toe (Solo vs Bot or Same-Device) --- */
+const SoloTicTacToe: React.FC = () => {
+  const [mode, setMode] = useState<'bot' | 'local'>('bot');
+  const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
+  const [boardSize, setBoardSize] = useState<3 | 4 | 5>(3);
+  const [state, setState] = useState<TicTacToeState>(
+    () => ticTacToeModule.createInitialState({ boardSize: 3, winLength: 3, rounds: 1, turnTimerSeconds: 0 }, { playerIds: ['You', 'Bot'], rng: browserRng, nowIso: new Date().toISOString() }).state,
+  );
+
+  const reset = (sz: 3 | 4 | 5 = boardSize, m: 'bot' | 'local' = mode) => {
+    const cfg = { boardSize: sz, winLength: sz === 3 ? 3 : sz === 4 ? 3 : 4, rounds: 1, turnTimerSeconds: 0 };
+    const init = ticTacToeModule.createInitialState(cfg, { playerIds: [m === 'bot' ? 'You' : 'Player 1', m === 'bot' ? 'Bot' : 'Player 2'], rng: browserRng, nowIso: new Date().toISOString() }).state;
+    setState(init);
+  };
+
+  const handleMove = (idx: number) => {
+    const cfg = { boardSize, winLength: state.winLength, rounds: 1, turnTimerSeconds: 0 };
+    const check = ticTacToeModule.validateAction(state, state.currentTurnPlayerId, { cellIndex: idx }, cfg);
+    if (!check.valid) return;
+    let next = ticTacToeModule.applyAction(state, state.currentTurnPlayerId, { cellIndex: idx }, cfg);
+    if (next.completed) {
+      void appendLocalGameHistory({
+        id: `ttt_${Date.now()}`, gameId: 'tic-tac-toe', gameName: 'Tic-Tac-Toe', mode: mode === 'bot' ? 'solo' : 'same_device',
+        outcome: next.isDraw ? 'Draw' : `${next.winnerPlayerIds[0]} won`, durationMs: 0, playedAt: new Date().toISOString(),
+      });
+    }
+    if (mode === 'bot' && !next.completed && next.state.currentTurnPlayerId === 'Bot') {
+      const botAct = ticTacToeModule.getBotAction?.(next.state, 'Bot', difficulty, cfg, browserRng);
+      if (botAct) {
+        next = ticTacToeModule.applyAction(next.state, 'Bot', botAct, cfg);
+      }
+    }
+    setState(next.state);
+  };
+
+  return (
+    <Card className="p-5 flex flex-col items-center gap-4">
+      <h1 className="font-display text-2xl font-extrabold">Tic-Tac-Toe</h1>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => { setMode('bot'); reset(boardSize, 'bot'); }}>Vs Bot</Button>
+        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => { setMode('local'); reset(boardSize, 'local'); }}>Pass & Play</Button>
+        {mode === 'bot' && (
+          <select value={difficulty} onChange={(e) => setDifficulty(e.target.value as typeof difficulty)} className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 text-xs font-semibold">
+            <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard (Minimax)</option>
+          </select>
+        )}
+        <select value={boardSize} onChange={(e) => { const sz = Number(e.target.value) as 3 | 4 | 5; setBoardSize(sz); reset(sz, mode); }} className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 text-xs font-semibold">
+          <option value={3}>3×3</option><option value={4}>4×4 (3 in row)</option><option value={5}>5×5 (4 in row)</option>
+        </select>
+      </div>
+      <Badge tone={state.winnerPlayerId ? 'success' : state.isDraw ? 'warning' : 'primary'}>
+        {state.winnerPlayerId ? `${state.winnerPlayerId} Won!` : state.isDraw ? 'Draw!' : `Turn: ${state.currentTurnPlayerId} (${state.symbols[state.currentTurnPlayerId]})`}
+      </Badge>
+      <div className="grid gap-2 w-full max-w-[340px]" style={{ gridTemplateColumns: `repeat(${state.boardSize}, minmax(0, 1fr))` }}>
+        {state.board.map((cell, i) => (
+          <button
+            key={i}
+            type="button"
+            disabled={Boolean(cell || state.winnerPlayerId || state.isDraw)}
+            onClick={() => handleMove(i)}
+            className={cn(
+              'aspect-square flex items-center justify-center rounded-2xl border-2 text-3xl sm:text-4xl font-extrabold transition-all',
+              state.winningLine?.includes(i)
+                ? 'border-emerald-600 bg-emerald-500/20 text-emerald-700'
+                : 'border-[var(--vt-border-strong)] bg-[var(--vt-bg)] hover:bg-[var(--vt-surface-muted)]',
+              cell && state.symbols[cell] === 'X' && 'text-[var(--vt-primary)]',
+              cell && state.symbols[cell] === 'O' && 'text-[var(--vt-accent)]',
+            )}
+          >
+            {cell ? state.symbols[cell] : ''}
+          </button>
+        ))}
+      </div>
+      <Button variant="outline" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> New Game</Button>
+    </Card>
+  );
+};
+
+/* --- 3. Connect Four --- */
+const SoloConnectFour: React.FC = () => {
+  const [mode, setMode] = useState<'bot' | 'local'>('bot');
+  const [state, setState] = useState<ConnectFourState>(() =>
+    connectFourModule.createInitialState({ rows: 6, cols: 7, connectLength: 4 }, { playerIds: ['You', 'Bot'], rng: browserRng, nowIso: new Date().toISOString() }).state,
+  );
+  const reset = (m: 'bot' | 'local' = mode) => {
+    setState(connectFourModule.createInitialState({ rows: 6, cols: 7, connectLength: 4 }, { playerIds: [m === 'bot' ? 'You' : 'Player 1', m === 'bot' ? 'Bot' : 'Player 2'], rng: browserRng, nowIso: new Date().toISOString() }).state);
+  };
+  const drop = (col: number) => {
+    const cfg = { rows: 6, cols: 7, connectLength: 4 };
+    if (!connectFourModule.validateAction(state, state.currentTurnPlayerId, { col }, cfg).valid) return;
+    let next = connectFourModule.applyAction(state, state.currentTurnPlayerId, { col }, cfg);
+    if (mode === 'bot' && !next.completed && next.state.currentTurnPlayerId === 'Bot') {
+      const botAct = connectFourModule.getBotAction?.(next.state, 'Bot', 'hard', cfg, browserRng);
+      if (botAct) next = connectFourModule.applyAction(next.state, 'Bot', botAct, cfg);
+    }
+    setState(next.state);
+  };
+
+  return (
+    <Card className="p-5 flex flex-col items-center gap-4">
+      <h1 className="font-display text-2xl font-extrabold">Connect Four</h1>
+      <div className="flex gap-2">
+        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => { setMode('bot'); reset('bot'); }}>Vs Hard Bot</Button>
+        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => { setMode('local'); reset('local'); }}>Pass & Play</Button>
+      </div>
+      <Badge tone={state.winnerPlayerId ? 'success' : state.isDraw ? 'warning' : 'primary'}>
+        {state.winnerPlayerId ? `${state.winnerPlayerId} Won!` : state.isDraw ? 'Draw!' : `Turn: ${state.currentTurnPlayerId}`}
+      </Badge>
+      <div className="rounded-2xl bg-[#1E40AF] p-2.5 sm:p-3 w-full max-w-[440px]">
+        <div className="grid grid-cols-7 gap-1.5">
+          {Array.from({ length: 7 }, (_, c) => (
+            <button key={c} type="button" onClick={() => drop(c)} disabled={Boolean(state.winnerPlayerId || state.isDraw)} className="rounded bg-white/20 py-1 text-xs font-bold text-white hover:bg-white/35">▼</button>
+          ))}
+          {state.grid.flatMap((row, r) =>
+            row.map((cell, c) => (
+              <button
+                key={`${r}-${c}`}
+                type="button"
+                aria-label={`Column ${c + 1} Row ${r + 1}`}
+                onClick={() => drop(c)}
+                className={cn(
+                  'aspect-square flex items-center justify-center rounded-full text-xs font-extrabold',
+                  cell === null ? 'bg-[#EFF6FF]' : cell === state.playerOrder[0] ? 'bg-[#F59E0B] text-slate-900' : 'bg-[#DC2626] text-white',
+                  state.winningCells?.some(([wr, wc]) => wr === r && wc === c) && 'ring-4 ring-emerald-400',
+                )}
+              >
+                {cell === null ? '' : cell === state.playerOrder[0] ? '●' : '▲'}
+              </button>
+            )),
+          )}
+        </div>
+      </div>
+      <Button variant="outline" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> Restart</Button>
+    </Card>
+  );
+};
+
+/* --- 4. Memory Match --- */
+const SoloMemoryMatch: React.FC = () => {
+  const [theme, setTheme] = useState<MemoryTheme>('festive');
+  const [cards, setCards] = useState<MemoryCard[]>(() => createMemoryDeck(8, 'festive', browserRng));
+  const [flipped, setFlipped] = useState<number[]>([]);
+  const [moves, setMoves] = useState(0);
+  const [locked, setLocked] = useState(false);
+
+  const reset = (th: MemoryTheme = theme) => {
+    setCards(createMemoryDeck(8, th, browserRng));
+    setFlipped([]);
+    setMoves(0);
+    setLocked(false);
+  };
+
+  const handleFlip = (id: number) => {
+    if (locked || flipped.includes(id) || cards[id]?.matched) return;
+    const nextFlipped = [...flipped, id];
+    setFlipped(nextFlipped);
+    if (nextFlipped.length === 2) {
+      setMoves((m) => m + 1);
+      const a = cards[nextFlipped[0]!]!;
+      const b = cards[nextFlipped[1]!]!;
+      if (a.pairId === b.pairId) {
+        audioManager.playSfx('mark');
+        setCards((cs) => cs.map((c) => (c.pairId === a.pairId ? { ...c, matched: true } : c)));
+        setFlipped([]);
+      } else {
+        setLocked(true);
+        setTimeout(() => { setFlipped([]); setLocked(false); }, 700);
+      }
+    }
+  };
+  const allMatched = cards.every((c) => c.matched);
+
+  return (
+    <Card className="p-5 flex flex-col items-center gap-4">
+      <h1 className="font-display text-2xl font-extrabold">Memory Match</h1>
+      <div className="flex flex-wrap gap-2 items-center">
+        <select value={theme} onChange={(e) => { const th = e.target.value as MemoryTheme; setTheme(th); reset(th); }} className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 py-1 text-sm font-semibold">
+          <option value="festive">Festive</option><option value="fruits">Fruits</option><option value="animals">Animals</option><option value="symbols">Accessible Symbols</option>
+        </select>
+        <Badge tone={allMatched ? 'success' : 'neutral'}>{allMatched ? `Completed in ${moves} moves!` : `Moves: ${moves}`}</Badge>
+      </div>
+      <div className="grid grid-cols-4 gap-2.5 w-full max-w-[380px]">
+        {cards.map((c) => {
+          const open = c.matched || flipped.includes(c.id);
+          return (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => handleFlip(c.id)}
+              className={cn(
+                'aspect-square flex items-center justify-center rounded-2xl border-2 text-3xl transition-all',
+                c.matched
+                  ? 'border-emerald-500 bg-emerald-500/15'
+                  : open
+                    ? 'border-[var(--vt-primary)] bg-[var(--vt-surface)]'
+                    : 'border-[var(--vt-border)] bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]',
+              )}
+              aria-label={open ? c.symbol : 'Hidden card'}
+            >
+              {open ? c.symbol : '?'}
+            </button>
+          );
+        })}
+      </div>
+      <Button variant="outline" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> Shuffle New Deck</Button>
+    </Card>
+  );
+};
+
+/* --- 5. Number Rush --- */
+const SoloNumberRush: React.FC = () => {
+  const [size, setSize] = useState<3 | 4 | 5>(4);
+  const [board, setBoard] = useState(() => createNumberRushBoard(4, 'asc', browserRng));
+  const [done, setDone] = useState(0);
+  const [penalties, setPenalties] = useState(0);
+  const [startMs, setStartMs] = useState<number | null>(null);
+  const [elapsedMs, setElapsedMs] = useState(0);
+
+  const reset = (sz: 3 | 4 | 5 = size) => {
+    setSize(sz);
+    setBoard(createNumberRushBoard(sz, 'asc', browserRng));
+    setDone(0);
+    setPenalties(0);
+    setStartMs(null);
+    setElapsedMs(0);
+  };
+  const expected = getNextExpectedNumber(board, done);
+  const tap = (n: number) => {
+    if (expected === null) return;
+    const now = performance.now();
+    const s = startMs ?? now;
+    if (startMs === null) setStartMs(now);
+    if (n === expected) {
+      audioManager.playSfx('mark');
+      const nextDone = done + 1;
+      setDone(nextDone);
+      if (nextDone >= board.numbers.length) {
+        setElapsedMs(Math.round(now - s));
+        audioManager.playSfx('winner');
+      }
+    } else {
+      audioManager.playSfx('error');
+      setPenalties((p) => p + 1);
+    }
+  };
+
+  return (
+    <Card className="p-5 flex flex-col items-center gap-4">
+      <h1 className="font-display text-2xl font-extrabold">Number Rush</h1>
+      <div className="flex flex-wrap gap-2">
+        {([3, 4, 5] as const).map((sz) => (
+          <Button key={sz} size="sm" variant={size === sz ? 'primary' : 'outline'} onClick={() => reset(sz)}>{sz}×{sz}</Button>
+        ))}
+      </div>
+      <Badge tone={expected === null ? 'success' : 'accent'}>
+        {expected === null ? `Done in ${(elapsedMs / 1000).toFixed(2)}s (${penalties} miss)` : `Find Next: ${expected} · Misses: ${penalties}`}
+      </Badge>
+      <div className="grid gap-2 w-full max-w-[360px]" style={{ gridTemplateColumns: `repeat(${board.gridSize}, minmax(0, 1fr))` }}>
+        {board.numbers.map((n) => (
+          <button
+            key={n}
+            type="button"
+            disabled={n < (expected ?? Infinity)}
+            onClick={() => tap(n)}
+            className={cn(
+              'aspect-square flex items-center justify-center rounded-xl border-2 text-xl font-extrabold tabular-nums transition-all',
+              n < (expected ?? Infinity)
+                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 opacity-50'
+                : 'border-[var(--vt-border-strong)] bg-[var(--vt-bg)] hover:bg-[var(--vt-surface-muted)]',
+            )}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <Button variant="outline" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> New Grid</Button>
+    </Card>
+  );
+};
+
+/* --- 6. Color Rush (Accessible Shape + Color Stroop) --- */
+const SoloColorRush: React.FC = () => {
+  const [prompt, setPrompt] = useState(() => createColorRushPrompt('medium', browserRng));
+  const [score, setScore] = useState(0);
+  const [round, setRound] = useState(1);
+  const totalRounds = 10;
+
+  const choose = (id: string) => {
+    if (round > totalRounds) return;
+    if (id === prompt.correctOptionId) {
+      audioManager.playSfx('mark');
+      setScore((s) => s + 1);
+    } else {
+      audioManager.playSfx('error');
+    }
+    setRound((r) => r + 1);
+    setPrompt(createColorRushPrompt('medium', browserRng));
+  };
+
+  return (
+    <Card className="p-6 flex flex-col items-center gap-5 text-center">
+      <h1 className="font-display text-2xl font-extrabold">Color Rush</h1>
+      <p className="text-xs text-[var(--vt-fg-muted)]">Match the <strong>ink color & shape</strong>, not the written word!</p>
+      {round > totalRounds ? (
+        <div className="space-y-4">
+          <p className="font-display text-4xl font-extrabold text-emerald-600">{score}/{totalRounds}</p>
+          <Button onClick={() => { setScore(0); setRound(1); setPrompt(createColorRushPrompt('medium', browserRng)); }}>Play Again</Button>
+        </div>
+      ) : (
+        <>
+          <Badge tone="neutral">Round {round}/{totalRounds} · Score {score}</Badge>
+          <div className="rounded-2xl border-2 border-[var(--vt-border)] bg-[var(--vt-bg)] px-10 py-8">
+            <p className="font-display text-4xl sm:text-5xl font-extrabold" style={{ color: prompt.ink.hex }}>
+              {prompt.ink.shape} {prompt.word.label}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 w-full">
+            {COLOR_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => choose(opt.id)}
+                className="min-h-[52px] rounded-xl border-2 font-bold text-white shadow-sm hover:brightness-110"
+                style={{ backgroundColor: opt.hex, borderColor: opt.hex }}
+              >
+                {opt.shape} {opt.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+};
+
+/* --- 7. Reaction Battle --- */
+const SoloReactionBattle: React.FC = () => {
+  const [phase, setPhase] = useState<'idle' | 'waiting' | 'go' | 'result' | 'done'>('idle');
+  const [results, setResults] = useState<ReactionRoundResult[]>([]);
+  const goTimeRef = useRef<number>(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const totalRounds = 5;
+
+  const startRound = () => {
+    setPhase('waiting');
+    const delay = sampleReactionDelayMs(browserRng, 1400, 3800);
+    timerRef.current = setTimeout(() => {
+      goTimeRef.current = performance.now();
+      setPhase('go');
+    }, delay);
+  };
+
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
+
+  const tap = () => {
+    if (phase === 'waiting') {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      const next = [...results, { round: results.length + 1, falseStart: true, reactionMs: null }];
+      setResults(next);
+      audioManager.playSfx('error');
+      setPhase(next.length >= totalRounds ? 'done' : 'result');
+    } else if (phase === 'go') {
+      const ms = Math.round(performance.now() - goTimeRef.current);
+      const next = [...results, { round: results.length + 1, falseStart: false, reactionMs: ms }];
+      setResults(next);
+      audioManager.playSfx('mark');
+      setPhase(next.length >= totalRounds ? 'done' : 'result');
+    }
+  };
+
+  const avg = computeAverageReactionMs(results);
+
+  return (
+    <Card className="p-6 flex flex-col items-center gap-4 text-center">
+      <h1 className="font-display text-2xl font-extrabold">Reaction Battle</h1>
+      <p className="text-xs text-[var(--vt-fg-muted)]">Tap as soon as the panel switches to GO (★). Tapping early counts as a false start!</p>
+
+      <button
+        type="button"
+        onClick={phase === 'idle' || phase === 'result' ? startRound : tap}
+        className={cn(
+          'w-full max-w-md min-h-[200px] rounded-3xl border-4 font-display text-3xl font-extrabold text-white transition-colors shadow-lg',
+          phase === 'idle' && 'bg-[var(--vt-primary)] border-[var(--vt-gold)]',
+          phase === 'waiting' && 'bg-[#B91C1C] border-red-300',
+          phase === 'go' && 'bg-[#15803D] border-emerald-300',
+          phase === 'result' && 'bg-[#0369A1] border-sky-300',
+          phase === 'done' && 'bg-[var(--vt-accent)] border-[var(--vt-gold)]',
+        )}
+      >
+        {phase === 'idle' && 'Tap to Start Round 1'}
+        {phase === 'waiting' && 'WAIT...'}
+        {phase === 'go' && '★ TAP NOW! ★'}
+        {phase === 'result' &&
+          (results[results.length - 1]?.falseStart
+            ? 'False Start! Tap for Next'
+            : `${results[results.length - 1]?.reactionMs} ms! Tap for Next`)}
+        {phase === 'done' && `Avg: ${avg} ms`}
+      </button>
+
+      <div className="flex flex-wrap justify-center gap-2">
+        {results.map((r) => (
+          <Badge key={r.round} tone={r.falseStart ? 'danger' : 'success'}>
+            R{r.round}: {r.falseStart ? 'Early' : `${r.reactionMs}ms`}
+          </Badge>
+        ))}
+      </div>
+
+      {phase === 'done' && (
+        <Button variant="outline" onClick={() => { setResults([]); setPhase('idle'); }}>
+          <RotateCcw className="h-4 w-4" /> Play Again
+        </Button>
+      )}
+    </Card>
+  );
+};

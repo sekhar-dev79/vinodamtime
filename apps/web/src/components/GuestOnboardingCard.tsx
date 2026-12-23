@@ -1,0 +1,61 @@
+import React, { useState } from 'react';
+import { AvatarPicker, Button, Card, Input } from '@vinodam/ui';
+import { useAppStore } from '../state/useAppStore';
+
+export const GuestOnboardingCard: React.FC<{
+  title?: string;
+  submitLabel?: string;
+  onComplete: () => void | Promise<void>;
+}> = ({ title = 'Quick Guest Profile', submitLabel = 'Continue', onComplete }) => {
+  const ensureGuestSession = useAppStore((s) => s.ensureGuestSession);
+  const [nickname, setNickname] = useState('');
+  const [avatarId, setAvatarId] = useState('peacock');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const trimmed = nickname.trim();
+    if (trimmed.length < 2) {
+      setError('Please pick a nickname with at least 2 characters.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await ensureGuestSession(trimmed, avatarId);
+      await onComplete();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to start guest session.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Card className="p-5 sm:p-6 max-w-lg mx-auto">
+      <h2 className="font-display text-xl font-bold">{title}</h2>
+      <p className="mt-1 text-sm text-[var(--vt-fg-muted)]">
+        No email, phone, or password required. Pick a nickname and avatar to play right away.
+      </p>
+      <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
+        <Input
+          label="Nickname"
+          placeholder="e.g. Chitti, Ravi, Amma"
+          value={nickname}
+          onChange={(e) => setNickname(e.target.value)}
+          maxLength={24}
+          error={error ?? undefined}
+          autoFocus
+        />
+        <div>
+          <span className="mb-2 block text-sm font-semibold">Avatar</span>
+          <AvatarPicker value={avatarId} onChange={setAvatarId} />
+        </div>
+        <Button type="submit" size="lg" loading={loading}>
+          {submitLabel}
+        </Button>
+      </form>
+    </Card>
+  );
+};

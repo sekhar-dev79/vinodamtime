@@ -1,0 +1,18 @@
+{
+  "name": "VinodamTime — Family Multiplayer Games",
+  "short_name": "VinodamTime",
+  "description": "Together is more fun. Play Jaldi Five (Tambola) and classic family games with real randomness and no mandatory sign-up.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FDF8F1",
+  "theme_color": "#C2410C",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

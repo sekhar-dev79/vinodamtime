@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: vinodamtime-server
+    runtime: docker
+    dockerfilePath: ./infrastructure/Dockerfile.server
+    dockerContext: .
+    plan: free
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: STORAGE_MODE
+        value: mongo
+      - key: MONGODB_URI
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
+      - key: ADMIN_EMAIL
+        value: admin@vinodamtime.local
+      - key: ADMIN_PASSWORD_HASH
+        sync: false

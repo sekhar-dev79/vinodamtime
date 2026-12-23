@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="vtBg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EA580C"/>
+      <stop offset="52%" stop-color="#C2410C"/>
+      <stop offset="100%" stop-color="#BE185D"/>
+    </linearGradient>
+    <linearGradient id="vtGold" x1="20" y1="16" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="55%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#B45309"/>
+    </linearGradient>
+    <linearGradient id="vtTeal" x1="36" y1="28" x2="94" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4BF"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer badge with golden bevel -->
+  <rect x="6" y="6" width="116" height="116" rx="30" fill="url(#vtBg)" stroke="url(#vtGold)" stroke-width="5"/>
+  <!-- Inner soft sheen -->
+  <path d="M22 30C22 21.163 29.163 14 38 14H90C98.837 14 106 21.163 106 30V54C84 65 44 65 22 54V30Z" fill="white" fill-opacity="0.16"/>
+  <!-- Stylized tilted game ticket card -->
+  <g transform="rotate(-7 64 66)">
+    <rect x="26" y="34" width="76" height="58" rx="14" fill="#FFFBEB" stroke="url(#vtGold)" stroke-width="3.5"/>
+    <!-- Decorative side punch notches -->
+    <circle cx="26" cy="63" r="6" fill="#C2410C"/>
+    <circle cx="102" cy="63" r="6" fill="#BE185D"/>
+    <!-- Vibrant V emblem representing VinodamTime -->
+    <path d="M44 47L64 81L84 47" stroke="url(#vtTeal)" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Playful 3D center ball dot -->
+    <circle cx="64" cy="49" r="8.5" fill="url(#vtGold)" stroke="#7C2D12" stroke-width="2"/>
+    <circle cx="61.5" cy="46.5" r="2.6" fill="white" fill-opacity="0.9"/>
+  </g>
+  <!-- Sparkle stars -->
+  <path d="M100 22L102.3 27.7L108 30L102.3 32.3L100 38L97.7 32.3L92 30L97.7 27.7L100 22Z" fill="#FEF08A"/>
+  <circle cx="29" cy="28" r="3.5" fill="#FDE68A"/>
+</svg>

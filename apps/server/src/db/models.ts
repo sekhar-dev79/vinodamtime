@@ -1,0 +1,230 @@
+import mongoose, { Schema, type Model } from 'mongoose';
+
+const UserSchema = new Schema(
+  {
+    userId: { type: String, required: true, unique: true },
+    email: { type: String, unique: true, sparse: true },
+    authProvider: { type: String, enum: ['google', 'email', 'local_admin'], required: true },
+    providerId: { type: String },
+    displayName: { type: String, required: true },
+    avatarId: { type: String, default: 'peacock' },
+    role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    passwordHash: { type: String },
+    preferences: { type: Schema.Types.Mixed },
+  },
+  { timestamps: true },
+);
+UserSchema.index({ authProvider: 1, providerId: 1 }, { unique: true, sparse: true });
+
+const GuestSessionSchema = new Schema(
+  {
+    playerId: { type: String, required: true, unique: true },
+    tokenHash: { type: String, required: true, unique: true },
+    nickname: { type: String, required: true },
+    avatarId: { type: String, required: true },
+    role: { type: String, enum: ['guest', 'user', 'admin'], default: 'guest' },
+    linkedUserId: { type: String },
+    preferences: { type: Schema.Types.Mixed },
+    expiresAt: { type: Date, required: true, index: { expires: 0 } },
+    revokedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+
+const RoomSchema = new Schema(
+  {
+    roomCode: { type: String, required: true, unique: true },
+    spectatorCode: { type: String, required: true, unique: true },
+    name: { type: String, required: true },
+    mode: { type: String, enum: ['private', 'party', 'single_game'], required: true },
+    hostPlayerId: { type: String, required: true },
+    passwordHash: { type: String, default: null },
+    status: { type: String, required: true },
+    locked: { type: Boolean, default: false },
+    maxPlayers: { type: Number, required: true },
+    selectedGameId: { type: String, required: true },
+    coinConfig: { type: Schema.Types.Mixed, required: true },
+    pendingConfig: { type: Schema.Types.Mixed, default: null },
+    activeGameId: { type: String, default: null },
+    lastGameId: { type: String, default: null },
+    stateVersion: { type: Number, default: 1 },
+    expiresAt: { type: Date, required: true, index: { expires: 0 } },
+  },
+  { timestamps: true },
+);
+RoomSchema.index({ status: 1, expiresAt: 1 });
+
+const RoomMembershipSchema = new Schema(
+  {
+    roomCode: { type: String, required: true },
+    playerId: { type: String, required: true },
+    nickname: { type: String, required: true },
+    avatarId: { type: String, required: true },
+    isReady: { type: Boolean, default: false },
+    isConnected: { type: Boolean, default: true },
+    partyWins: { type: Number, default: 0 },
+    joinedAt: { type: String, required: true },
+    removedAt: { type: String, default: null },
+  },
+  { timestamps: true },
+);
+RoomMembershipSchema.index({ roomCode: 1, playerId: 1 }, { unique: true });
+
+const GameSessionSchema = new Schema(
+  {
+    gameId: { type: String, required: true, unique: true },
+    roomCode: { type: String, required: true },
+    gameType: { type: String, required: true },
+    gameVersion: { type: String, required: true },
+    status: { type: String, required: true },
+    config: { type: Schema.Types.Mixed, required: true },
+    genericState: { type: Schema.Types.Mixed },
+    sequence: { type: [Number], default: [] },
+    nonce: { type: String, default: '' },
+    drawnNumbers: { type: [Number], default: [] },
+    totalPool: { type: Number, default: 0 },
+    allocatedPool: { type: Number, default: 0 },
+    distributedCoins: { type: Number, default: 0 },
+    contributionsByPlayer: { type: Schema.Types.Mixed, default: {} },
+    startingBalancesByPlayer: { type: Schema.Types.Mixed, default: {} },
+    callingMode: { type: String, default: 'manual' },
+    autoIntervalSeconds: { type: Number, default: 8 },
+    voiceEnabled: { type: Boolean, default: true },
+    voiceLocale: { type: String, default: 'en' },
+    timerGeneration: { type: Number, default: 0 },
+    duplicateDrawsPrevented: { type: Number, default: 0 },
+    stateVersion: { type: Number, default: 1 },
+    pausedAt: { type: String, default: null },
+    startedAt: { type: String, required: true },
+    completedAt: { type: String, default: null },
+    playerOrder: { type: [String], default: [] },
+    currentTurnPlayerId: { type: String, default: null },
+    winnerPlayerIds: { type: [String], default: [] },
+    isDraw: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+GameSessionSchema.index({ roomCode: 1, createdAt: -1 });
+
+const GameTicketSchema = new Schema({
+  ticketId: { type: String, required: true, unique: true },
+  gameId: { type: String, required: true },
+  roomCode: { type: String, required: true },
+  playerId: { type: String, required: true },
+  ticketIndex: { type: Number, required: true },
+  grid: { type: Schema.Types.Mixed, required: true },
+  signature: { type: String, required: true },
+  marks: { type: [Number], default: [] },
+  issuedAt: { type: String, required: true },
+});
+GameTicketSchema.index({ gameId: 1, signature: 1 }, { unique: true });
+GameTicketSchema.index({ gameId: 1, playerId: 1 });
+
+const WinningClaimSchema = new Schema({
+  claimId: { type: String, required: true, unique: true },
+  gameId: { type: String, required: true },
+  roomCode: { type: String, required: true },
+  patternId: { type: String, required: true },
+  patternLabel: { type: String, required: true },
+  playerId: { type: String, required: true },
+  playerNickname: { type: String, required: true },
+  ticketId: { type: String, required: true },
+  drawIndex: { type: Number, required: true },
+  status: { type: String, enum: ['accepted', 'rejected', 'pending_review'], required: true },
+  reason: { type: String },
+  rewardCoins: { type: Number, default: 0 },
+  rank: { type: Number, default: 1 },
+  claimedAt: { type: String, required: true },
+});
+WinningClaimSchema.index({ gameId: 1, patternId: 1, drawIndex: 1 });
+
+const GameResultSchema = new Schema({
+  gameId: { type: String, required: true, unique: true },
+  roomCode: { type: String, required: true },
+  data: { type: Schema.Types.Mixed, required: true },
+  completedAt: { type: String, required: true },
+});
+GameResultSchema.index({ roomCode: 1, completedAt: -1 });
+
+const CoinAccountSchema = new Schema({
+  roomCode: { type: String, required: true },
+  playerId: { type: String, required: true },
+  balance: { type: Number, required: true, min: 0 },
+  reserved: { type: Number, required: true, min: 0 },
+  version: { type: Number, default: 1 },
+});
+CoinAccountSchema.index({ roomCode: 1, playerId: 1 }, { unique: true });
+
+const CoinTransactionSchema = new Schema({
+  txId: { type: String, required: true, unique: true },
+  roomCode: { type: String, required: true },
+  gameId: { type: String, default: null },
+  playerId: { type: String, required: true },
+  type: { type: String, required: true },
+  amount: { type: Number, required: true },
+  balanceAfter: { type: Number, required: true },
+  idempotencyKey: { type: String, required: true, unique: true },
+  meta: { type: Schema.Types.Mixed, default: {} },
+  createdAt: { type: String, required: true },
+});
+CoinTransactionSchema.index({ roomCode: 1, createdAt: -1 });
+
+const FairnessCommitmentSchema = new Schema({
+  gameId: { type: String, required: true, unique: true },
+  algorithmVersion: { type: String, required: true },
+  ruleCommitment: { type: String, required: true },
+  ticketCommitment: { type: String, required: true },
+  sequenceCommitment: { type: String, required: true },
+  masterCommitment: { type: String, required: true },
+  publishedAt: { type: String, required: true },
+  revealed: { type: Boolean, default: false },
+  revealedAt: { type: String, default: null },
+});
+
+const GameAvailabilitySchema = new Schema({
+  gameId: { type: String, required: true, unique: true },
+  enabled: { type: Boolean, default: true },
+  updatedBy: { type: String, default: 'system' },
+  updatedAt: { type: String, required: true },
+});
+
+const FeedbackReportSchema = new Schema({
+  reportId: { type: String, required: true, unique: true },
+  category: { type: String, required: true },
+  message: { type: String, required: true },
+  contactEmail: { type: String, default: '' },
+  status: { type: String, enum: ['new', 'reviewed', 'resolved', 'dismissed'], default: 'new' },
+  createdAt: { type: String, required: true },
+});
+
+const AdminAuditLogSchema = new Schema({
+  logId: { type: String, required: true, unique: true },
+  adminId: { type: String, required: true },
+  action: { type: String, required: true },
+  targetType: { type: String, required: true },
+  targetId: { type: String, required: true },
+  details: { type: Schema.Types.Mixed, default: {} },
+  createdAt: { type: String, required: true },
+});
+AdminAuditLogSchema.index({ createdAt: -1 });
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const m = (name: string, schema: Schema): Model<any> =>
+  (mongoose.models[name] as Model<any> | undefined) ?? mongoose.model<any>(name, schema);
+
+export const Models = {
+  User: m('User', UserSchema),
+  GuestSession: m('GuestSession', GuestSessionSchema),
+  Room: m('Room', RoomSchema),
+  RoomMembership: m('RoomMembership', RoomMembershipSchema),
+  GameSession: m('GameSession', GameSessionSchema),
+  GameTicket: m('GameTicket', GameTicketSchema),
+  WinningClaim: m('WinningClaim', WinningClaimSchema),
+  GameResult: m('GameResult', GameResultSchema),
+  CoinAccount: m('CoinAccount', CoinAccountSchema),
+  CoinTransaction: m('CoinTransaction', CoinTransactionSchema),
+  FairnessCommitment: m('FairnessCommitment', FairnessCommitmentSchema),
+  GameAvailability: m('GameAvailability', GameAvailabilitySchema),
+  FeedbackReport: m('FeedbackReport', FeedbackReportSchema),
+  AdminAuditLog: m('AdminAuditLog', AdminAuditLogSchema),
+};

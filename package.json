@@ -1,0 +1,34 @@
+{
+  "name": "vinodamtime",
+  "version": "0.1.0",
+  "private": true,
+  "description": "VinodamTime (వినోదం టైమ్) — Family-friendly online multiplayer digital gaming platform",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "dev:web": "pnpm --filter @vinodam/web dev",
+    "dev:server": "pnpm --filter @vinodam/server dev",
+    "dev:admin": "pnpm --filter @vinodam/admin dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:int": "vitest run --config vitest.integration.config.ts",
+    "test:stats": "vitest run tests/statistical",
+    "test:e2e": "playwright test",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,css}\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "fast-check": "^3.23.2",
+    "prettier": "^3.4.2",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
+  }
+}

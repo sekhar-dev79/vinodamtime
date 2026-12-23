@@ -1,0 +1,526 @@
+export type Locale = 'en' | 'te' | 'hi' | 'ta' | 'kn' | 'ml' | 'bn' | 'mr' | 'gu' | 'pa' | 'or';
+
+export type AppearanceMode = 'light' | 'dark' | 'system';
+
+export type AnimationIntensity = 'off' | 'subtle' | 'full';
+
+export type FontOverride = 'theme' | 'sans' | 'rounded' | 'classic' | 'mono';
+
+export type GlobalTheme =
+  | 'light'
+  | 'dark'
+  | 'system'
+  | 'classic'
+  | 'traditional'
+  | 'playful'
+  | 'minimal'
+  | 'high-contrast'
+  | 'pixar-3d'
+  | 'retro-vintage'
+  | 'retro-arcade'
+  | 'cyberpunk'
+  | 'royal-kingdom'
+  | 'esports-pro'
+  | 'candy-pop'
+  | 'scifi-galaxy'
+  | 'indian-traditional'
+  | 'comic-universe'
+  | 'liquid-glass'
+  | 'neon-arcade'
+  | 'anime-gaming'
+  | 'dark-fantasy'
+  | 'synthwave'
+  | 'wooden-classic'
+  | 'clay-3d'
+  | 'steampunk'
+  | 'neon-sports'
+  | 'ocean-world'
+  | 'jungle-adventure'
+  | 'neo-brutalism'
+  | 'minimal-gaming'
+  | 'paper-craft'
+  | 'holographic'
+  | 'festive-india';
+
+export type TicketTheme =
+  | 'traditional-paper'
+  | 'classic-colorful'
+  | 'modern-minimal'
+  | 'premium'
+  | 'festival'
+  | 'high-contrast';
+
+export type UserRole = 'guest' | 'user' | 'admin';
+
+export type GamingMode =
+  | 'online_private'
+  | 'solo'
+  | 'same_device'
+  | 'offline'
+  | 'online_public'
+  | 'local_network';
+
+export type GameId =
+  | 'jaldi-five'
+  | 'tic-tac-toe'
+  | 'connect-four'
+  | 'memory-match'
+  | 'number-rush'
+  | 'color-rush'
+  | 'reaction-battle'
+  | 'ludo'
+  | 'snake-and-ladder'
+  | 'carrom'
+  | 'word-hunt'
+  | 'quiz-battle'
+  | 'maze-race'
+  | 'battle-2048';
+
+export type GameAvailabilityStatus = 'available' | 'coming_soon' | 'disabled';
+
+export interface GameCatalogItem {
+  id: GameId;
+  name: string;
+  teluguName?: string;
+  shortDescription: string;
+  category: 'traditional' | 'quick' | 'board' | 'brain' | 'party';
+  status: GameAvailabilityStatus;
+  supportedModes: GamingMode[];
+  minPlayers: number;
+  maxPlayers: number;
+  recommendedPlayers: string;
+  approxDurationMinutes: string;
+  offlineCapable: boolean;
+  difficulty?: 'easy' | 'medium' | 'hard' | 'configurable';
+  featured: boolean;
+  popular: boolean;
+  version: string;
+}
+
+export type RoomMode = 'private' | 'party' | 'single_game';
+
+export type RoomStatus =
+  | 'CREATED'
+  | 'LOBBY'
+  | 'CONFIGURING'
+  | 'READY'
+  | 'IN_PROGRESS'
+  | 'PAUSED'
+  | 'COMPLETED'
+  | 'CLOSED';
+
+export type CoinTransactionType =
+  | 'INITIAL_ALLOCATION'
+  | 'ENTRY_RESERVATION'
+  | 'ENTRY_COMMIT'
+  | 'REWARD'
+  | 'REFUND'
+  | 'RESERVATION_RELEASE'
+  | 'ROOM_RESET';
+
+export interface RoomCoinConfig {
+  enabled: boolean;
+  startingCoins: number;
+  resetBetweenRounds: boolean;
+  persistAcrossGames: boolean;
+}
+
+export interface PlayerSessionDto {
+  playerId: string;
+  nickname: string;
+  avatarId: string;
+  role: UserRole;
+  isGuest: boolean;
+  linkedUserId?: string;
+  preferences?: UserPreferences;
+  expiresAt: string;
+}
+
+export interface UserPreferences {
+  locale: Locale;
+  theme: GlobalTheme;
+  appearance: AppearanceMode;
+  customPrimary: string | null;
+  customAccent: string | null;
+  fontOverride: FontOverride;
+  fontScale: number;
+  animationIntensity: AnimationIntensity;
+  celebrationsEnabled: boolean;
+  ticketTheme: TicketTheme;
+  largeText: boolean;
+  reducedMotion: boolean;
+  voiceEnabled: boolean;
+  voiceRate: number;
+  sfxEnabled: boolean;
+  volume: number;
+}
+
+export interface RoomPlayerDto {
+  playerId: string;
+  nickname: string;
+  avatarId: string;
+  isHost: boolean;
+  isReady: boolean;
+  isConnected: boolean;
+  coinBalance: number;
+  reservedCoins: number;
+  partyWins: number;
+  joinedAt: string;
+}
+
+export interface RoomDto {
+  roomCode: string;
+  spectatorCode: string;
+  name: string;
+  mode: RoomMode;
+  status: RoomStatus;
+  hostPlayerId: string;
+  locked: boolean;
+  hasPassword: boolean;
+  maxPlayers: number;
+  selectedGameId: GameId;
+  coinConfig: RoomCoinConfig;
+  players: RoomPlayerDto[];
+  pendingConfig: Record<string, unknown> | null;
+  activeGameId: string | null;
+  lastGameId: string | null;
+  stateVersion: number;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface CoinAccountDto {
+  roomCode: string;
+  playerId: string;
+  balance: number;
+  reserved: number;
+  version: number;
+}
+
+export interface CoinTransactionDto {
+  txId: string;
+  roomCode: string;
+  gameId: string | null;
+  playerId: string;
+  type: CoinTransactionType;
+  amount: number;
+  balanceAfter: number;
+  idempotencyKey: string;
+  meta: Record<string, unknown>;
+  createdAt: string;
+}
+
+export type RewardDistributionMode = 'manual' | 'equal' | 'percentage' | 'preset';
+
+export type TiePolicy = 'same_draw_shared' | 'first_valid_claim' | 'multiple_winners';
+
+export type UnclaimedPolicy = 'refund_proportional' | 'allocate_to_full_house' | 'return_to_contributors';
+
+export type ClaimMode = 'manual' | 'automatic' | 'auto_detect_manual_confirm';
+
+export type CallingMode = 'manual' | 'automatic';
+
+export type TambolaCell = number | null;
+export type TambolaGrid = [
+  [TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell],
+  [TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell],
+  [TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell],
+];
+
+export type JaldiPatternType =
+  | 'early_five'
+  | 'early_seven'
+  | 'early_ten'
+  | 'top_line'
+  | 'middle_line'
+  | 'bottom_line'
+  | 'four_corners'
+  | 'top_corners'
+  | 'bottom_corners'
+  | 'breakfast'
+  | 'lunch'
+  | 'dinner'
+  | 'full_house'
+  | 'second_full_house'
+  | 'third_full_house'
+  | 'center_number'
+  | 'first_column'
+  | 'last_column'
+  | 'top_and_middle'
+  | 'middle_and_bottom'
+  | 'top_and_bottom'
+  | 'odd_numbers'
+  | 'even_numbers'
+  | 'custom';
+
+export interface CustomPatternRule {
+  kind: 'count' | 'range' | 'positions';
+  targetCount?: number;
+  rangeMin?: number;
+  rangeMax?: number;
+  positions?: Array<{ row: 0 | 1 | 2; col: 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 }>;
+  minEligibleCells?: number;
+}
+
+export interface JaldiPatternConfig {
+  id: string;
+  type: JaldiPatternType;
+  label: string;
+  description: string;
+  enabled: boolean;
+  rewardCoins: number;
+  order: number;
+  maxWinners: number;
+  rankRewards?: number[];
+  customRule?: CustomPatternRule;
+}
+
+export interface JaldiFiveConfig {
+  mode: 'classic' | 'custom';
+  ticketsPerPlayer: number;
+  playerTicketOverrides: Record<string, number>;
+  coinsPerTicket: number;
+  coinFree: boolean;
+  rewardDistributionMode: RewardDistributionMode;
+  unclaimedPolicy: UnclaimedPolicy;
+  tiePolicy: TiePolicy;
+  claimMode: ClaimMode;
+  callingMode: CallingMode;
+  autoIntervalSeconds: number;
+  voiceEnabled: boolean;
+  voiceLocale: Locale;
+  autoMark: boolean;
+  allowMultiPatternPerTicket: boolean;
+  allowPriorFullHouseTicket: boolean;
+  allowClaimsDuringPause: boolean;
+  autoPauseOnClaimReview: boolean;
+  finishCondition: 'all_patterns_or_90' | 'full_house_or_90' | 'all_90';
+  distributionConfirmed: boolean;
+  patterns: JaldiPatternConfig[];
+}
+
+export interface JaldiTicketDto {
+  ticketId: string;
+  gameId: string;
+  playerId: string;
+  ticketIndex: number;
+  grid: TambolaGrid;
+  marks: number[];
+  issuedAt: string;
+}
+
+export interface JaldiWinnerDto {
+  claimId: string;
+  patternId: string;
+  patternLabel: string;
+  playerId: string;
+  playerNickname: string;
+  ticketId: string;
+  drawIndex: number;
+  rewardCoins: number;
+  rank: number;
+  claimedAt: string;
+}
+
+export interface JaldiPendingClaimDto {
+  claimId: string;
+  patternId: string;
+  patternLabel: string;
+  playerId: string;
+  playerNickname: string;
+  ticketId: string;
+  drawIndex: number;
+  status: 'accepted' | 'rejected' | 'pending_review';
+  reason?: string;
+  rewardCoins: number;
+  claimedAt: string;
+}
+
+export interface FairnessCommitmentPublicDto {
+  gameId: string;
+  algorithmVersion: string;
+  ruleCommitment: string;
+  ticketCommitment: string;
+  sequenceCommitment: string;
+  masterCommitment: string;
+  publishedAt: string;
+  revealed: boolean;
+  revealedAt?: string;
+}
+
+export interface FairnessRevealDto extends FairnessCommitmentPublicDto {
+  sequence?: number[];
+  nonce?: string;
+  calledNumbers: number[];
+  tickets?: Array<{ ticketId: string; playerId: string; ticketIndex: number; grid: TambolaGrid }>;
+  lockedConfig?: Record<string, unknown>;
+}
+
+export interface JaldiGameStateDto {
+  gameId: string;
+  roomCode: string;
+  gameType: 'jaldi-five';
+  gameVersion: string;
+  status: 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'CANCELLED';
+  config: JaldiFiveConfig;
+  drawnNumbers: number[];
+  currentNumber: number | null;
+  remainingCount: number;
+  totalPool: number;
+  allocatedPool: number;
+  distributedCoins: number;
+  callingMode: CallingMode;
+  autoIntervalSeconds: number;
+  voiceEnabled: boolean;
+  voiceLocale: Locale;
+  totalTickets: number;
+  myTickets: JaldiTicketDto[];
+  allTicketsCountByPlayer: Record<string, number>;
+  winners: JaldiWinnerDto[];
+  recentClaims: JaldiPendingClaimDto[];
+  claimedPatternIds: string[];
+  eligiblePatternsForMe: Array<{ ticketId: string; patternId: string; patternLabel: string }>;
+  fairness: FairnessCommitmentPublicDto;
+  pausedAt: string | null;
+  startedAt: string;
+  completedAt: string | null;
+  stateVersion: number;
+}
+
+export interface SpectatorSnapshotDto {
+  roomCode: string;
+  roomName: string;
+  status: RoomStatus;
+  gameType: GameId;
+  playerCount: number;
+  totalTickets: number;
+  currentNumber: number | null;
+  drawnNumbers: number[];
+  remainingCount: number;
+  totalPool: number;
+  patterns: Array<{ id: string; label: string; rewardCoins: number; claimed: boolean }>;
+  winners: Array<{ patternLabel: string; playerNickname: string; rewardCoins: number; drawIndex: number }>;
+  fairnessMasterCommitment: string | null;
+  stateVersion: number;
+}
+
+export interface GameResultDto {
+  gameId: string;
+  roomCode: string;
+  gameType: GameId;
+  gameName: string;
+  status: 'COMPLETED' | 'CANCELLED';
+  durationMs: number;
+  totalPlayers: number;
+  totalTickets: number;
+  entryCoins: number;
+  totalPool: number;
+  distributedCoins: number;
+  refundedCoins: number;
+  unclaimedHandling: string;
+  duplicateDraws: number;
+  calledNumbers: number[];
+  winners: JaldiWinnerDto[];
+  playerSummaries: Array<{
+    playerId: string;
+    nickname: string;
+    avatarId: string;
+    ticketCount: number;
+    entryPaid: number;
+    wonCoins: number;
+    refundedCoins: number;
+    startingBalance: number;
+    endingBalance: number;
+  }>;
+  lockedConfig: Record<string, unknown>;
+  fairness: FairnessCommitmentPublicDto;
+  completedAt: string;
+}
+
+export interface ApiErrorPayload {
+  code: string;
+  message: string;
+  details?: unknown;
+}
+
+export type ApiResponse<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: ApiErrorPayload };
+
+export type AckCallback<T = unknown> = (response: ApiResponse<T>) => void;
+
+export interface ReactionPayload {
+  roomCode: string;
+  playerId: string;
+  nickname: string;
+  emojiId: string;
+  emoji: string;
+  timestamp: string;
+}
+
+export interface ServerToClientEvents {
+  'room:update': (room: RoomDto) => void;
+  'room:player-joined': (payload: { roomCode: string; player: RoomPlayerDto; stateVersion: number }) => void;
+  'room:player-left': (payload: { roomCode: string; playerId: string; stateVersion: number }) => void;
+  'room:host-transferred': (payload: { roomCode: string; newHostPlayerId: string; stateVersion: number }) => void;
+  'room:reaction': (payload: ReactionPayload) => void;
+  'game:state': (state: JaldiGameStateDto | GenericGameStateDto) => void;
+  'game:complete': (result: GameResultDto) => void;
+  'game:cancel': (payload: { gameId: string; roomCode: string; reason: string; refundedCoins: number }) => void;
+  'jaldi:number-called': (payload: {
+    gameId: string;
+    number: number;
+    drawIndex: number;
+    remainingCount: number;
+    drawnAt: string;
+    stateVersion: number;
+  }) => void;
+  'jaldi:claim-result': (payload: JaldiPendingClaimDto) => void;
+  'jaldi:winner': (payload: { gameId: string; winners: JaldiWinnerDto[]; patternId: string; stateVersion: number }) => void;
+  'coin:balance': (payload: { roomCode: string; accounts: CoinAccountDto[] }) => void;
+  'coin:transaction': (payload: CoinTransactionDto) => void;
+  'spectate:update': (payload: SpectatorSnapshotDto) => void;
+}
+
+export interface ClientToServerEvents {
+  'room:join': (payload: { roomCode: string; password?: string }, cb: AckCallback<RoomDto>) => void;
+  'room:leave': (payload: { roomCode: string }, cb: AckCallback<{ left: boolean }>) => void;
+  'room:reconnect': (payload: { roomCode: string }, cb: AckCallback<{ room: RoomDto; game: JaldiGameStateDto | GenericGameStateDto | null }>) => void;
+  'room:ready': (payload: { roomCode: string; isReady: boolean }, cb: AckCallback<RoomDto>) => void;
+  'room:kick': (payload: { roomCode: string; targetPlayerId: string }, cb: AckCallback<RoomDto>) => void;
+  'room:transfer-host': (payload: { roomCode: string; targetPlayerId: string }, cb: AckCallback<RoomDto>) => void;
+  'room:lock': (payload: { roomCode: string; locked: boolean }, cb: AckCallback<RoomDto>) => void;
+  'room:reaction': (payload: { roomCode: string; emojiId: string }, cb: AckCallback<{ sent: boolean }>) => void;
+  'game:select': (payload: { roomCode: string; gameId: GameId }, cb: AckCallback<RoomDto>) => void;
+  'game:configure': (payload: { roomCode: string; gameId: GameId; config: Record<string, unknown> }, cb: AckCallback<RoomDto>) => void;
+  'game:start': (payload: { roomCode: string; idempotencyKey?: string }, cb: AckCallback<JaldiGameStateDto | GenericGameStateDto>) => void;
+  'game:pause': (payload: { roomCode: string; gameId: string; reason?: string }, cb: AckCallback<JaldiGameStateDto | GenericGameStateDto>) => void;
+  'game:resume': (payload: { roomCode: string; gameId: string }, cb: AckCallback<JaldiGameStateDto | GenericGameStateDto>) => void;
+  'game:cancel': (payload: { roomCode: string; gameId: string; reason?: string }, cb: AckCallback<{ cancelled: boolean }>) => void;
+  'game:rematch': (payload: { roomCode: string; resetCoins?: boolean }, cb: AckCallback<RoomDto>) => void;
+  'game:action': (payload: { roomCode: string; gameId: string; action: Record<string, unknown>; idempotencyKey?: string }, cb: AckCallback<GenericGameStateDto>) => void;
+  'jaldi:draw': (payload: { roomCode: string; gameId: string; idempotencyKey?: string }, cb: AckCallback<{ number: number; drawIndex: number }>) => void;
+  'jaldi:calling-mode': (
+    payload: { roomCode: string; gameId: string; callingMode: CallingMode; autoIntervalSeconds?: number; voiceEnabled?: boolean; voiceLocale?: Locale },
+    cb: AckCallback<JaldiGameStateDto>,
+  ) => void;
+  'jaldi:mark-number': (payload: { roomCode: string; gameId: string; ticketId: string; number: number; marked: boolean }, cb: AckCallback<{ marks: number[] }>) => void;
+  'jaldi:claim': (payload: { roomCode: string; gameId: string; ticketId: string; patternId: string; idempotencyKey?: string }, cb: AckCallback<JaldiPendingClaimDto>) => void;
+  'spectate:join': (payload: { spectatorCode: string }, cb: AckCallback<SpectatorSnapshotDto>) => void;
+}
+
+export interface GenericGameStateDto {
+  gameId: string;
+  roomCode: string;
+  gameType: GameId;
+  gameVersion: string;
+  status: 'IN_PROGRESS' | 'PAUSED' | 'COMPLETED' | 'CANCELLED';
+  state: Record<string, unknown>;
+  currentTurnPlayerId: string | null;
+  playerOrder: string[];
+  winnerPlayerIds: string[];
+  isDraw: boolean;
+  stateVersion: number;
+  startedAt: string;
+  completedAt: string | null;
+}

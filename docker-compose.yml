@@ -1,0 +1,48 @@
+services:
+  mongo:
+    image: mongo:7.0
+    container_name: vinodamtime-mongo
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./infrastructure/mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: vinodamtime-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  server:
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile.server
+    container_name: vinodamtime-server
+    environment:
+      NODE_ENV: production
+      STORAGE_MODE: mongo
+      MONGODB_URI: mongodb://mongo:27017/vinodamtime?replicaSet=rs0
+      REDIS_URL: redis://redis:6379
+      PORT: 4000
+      CORS_ORIGINS: http://localhost:5173,http://localhost:5174
+      SESSION_COOKIE_SECURE: "false"
+    ports:
+      - "4000:4000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+volumes:
+  mongo_data:
+  redis_data:
