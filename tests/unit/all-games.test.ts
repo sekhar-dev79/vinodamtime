@@ -58,6 +58,14 @@ describe('All 14 Games Available & Engine Invariants', () => {
     const afterCap = ludoModule.applyAction(preCapture, 'p1', { type: 'move', tokenIndex: 0 }, ludoModule.defaultConfig, fixedRng);
     expect(afterCap.state.tokens.p2![0]).toBe(-1);
     expect(afterCap.currentTurnPlayerId).toBe('p1'); // extra roll on capture!
+
+    // Verify all 4 bot difficulties return valid actions for Ludo
+    for (const diff of ['easy', 'medium', 'hard', 'difficult'] as const) {
+      const rollAct = ludoModule.getBotAction!(init.state, 'p1', diff, ludoModule.defaultConfig, rng);
+      expect(rollAct).toEqual({ type: 'roll' });
+      const moveAct = ludoModule.getBotAction!(preCapture, 'p1', diff, ludoModule.defaultConfig, rng);
+      expect(moveAct?.type).toBe('move');
+    }
   });
 
   it('Snake & Ladder board has no loops, valid bounds, and accurate boustrophedon coords', () => {
@@ -125,6 +133,13 @@ describe('All 14 Games Available & Engine Invariants', () => {
     });
     expect(carromModule.validateAction(init.state, 'p1', { type: 'shoot', baselineX: 50, angleRad: -1.5, power: 0.8 }).valid).toBe(true);
     expect(carromModule.validateAction(init.state, 'p2', { type: 'shoot', baselineX: 50, angleRad: -1.5, power: 0.8 }).valid).toBe(false);
+
+    // Verify all 4 Carrom bot difficulties return valid shots
+    for (const diff of ['easy', 'medium', 'hard', 'difficult'] as const) {
+      const shot = carromModule.getBotAction!(init.state, 'p1', diff, carromModule.defaultConfig, rng);
+      expect(shot?.type).toBe('shoot');
+      expect(Number.isFinite(shot!.angleRad)).toBe(true);
+    }
   });
 
   it('Word Hunt places words accurately in EN, TE, and HI and scores valid straight lines', () => {

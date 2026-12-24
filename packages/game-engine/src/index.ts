@@ -94,7 +94,7 @@ export interface GameModule<TConfig = Record<string, unknown>, TState = Record<s
   getBotAction?: (
     state: TState,
     botPlayerId: string,
-    difficulty: 'easy' | 'medium' | 'hard',
+    difficulty: 'easy' | 'medium' | 'hard' | 'difficult',
     config: TConfig,
     rng: RandomSource,
   ) => TAction | null;

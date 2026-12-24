@@ -607,18 +607,107 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
     if (state.winnerPlayerId || state.currentTurnPlayerId !== botId) return null;
     const side = state.sides[botId]!;
     const baselineY = side === 'white' ? 84.5 : 15.5;
-    const targets = state.coins.filter((c) => !c.pocketed && (c.kind === side || (c.kind === 'queen' && state.queenPendingCoverBy === null)));
+    const targets = state.coins.filter(
+      (c) => !c.pocketed && (c.kind === side || (c.kind === 'queen' && (state.queenPendingCoverBy === null || state.queenPendingCoverBy === side))),
+    );
     const pool = targets.length > 0 ? targets : state.coins.filter((c) => !c.pocketed);
+    if (pool.length === 0) return null;
+
+    if (difficulty === 'easy') {
+      const chosen = pool[rng.int(0, pool.length)]!;
+      const baselineX = Math.max(20, Math.min(80, chosen.x + (rng.int(0, 25) - 12)));
+      const jitter = ((rng.int(0, 200) - 100) / 100) * 0.16;
+      return {
+        type: 'shoot',
+        baselineX,
+        angleRad: Math.atan2(chosen.y - baselineY, chosen.x - baselineX) + jitter,
+        power: 0.55 + rng.int(0, 35) / 100,
+        speedMode: 'fast',
+      };
+    }
+
+    // Build pocket-aligned candidate shots for Medium / Hard / Difficult!
+    const candidates: Array<CarromAction & { geomScore: number }> = [];
+    for (const coin of pool) {
+      for (const [px, py] of CARROM_POCKETS) {
+        const vx = px - coin.x;
+        const vy = py - coin.y;
+        const distToPocket = Math.hypot(vx, vy) || 1;
+        const ux = vx / distToPocket;
+        const uy = vy / distToPocket;
+        // Ideal contact point right behind the coin facing the pocket
+        const aimX = coin.x - ux * (CARROM_COIN_RADIUS + CARROM_STRIKER_RADIUS);
+        const aimY = coin.y - uy * (CARROM_COIN_RADIUS + CARROM_STRIKER_RADIUS);
+        const denom = aimY - baselineY;
+        if (side === 'white' && denom >= -4) continue;
+        if (side === 'black' && denom <= 4) continue;
+        // Solve baseline X along the ray extending backwards to baselineY
+        if (Math.abs(uy) < 0.18) continue;
+        const t = (baselineY - aimY) / -uy;
+        const bx = aimX - ux * t;
+        if (bx < 18 || bx > 82) continue;
+
+        const shotAngle = Math.atan2(aimY - baselineY, aimX - bx);
+        const shotDist = Math.hypot(aimX - bx, aimY - baselineY);
+        const geomScore = 100 - distToPocket * 0.65 - shotDist * 0.35 + (coin.kind === 'queen' ? 18 : 0);
+        candidates.push({
+          type: 'shoot',
+          baselineX: bx,
+          angleRad: shotAngle,
+          power: Math.min(1, Math.max(0.55, 0.45 + (distToPocket + shotDist) / 145)),
+          speedMode: 'fast',
+          geomScore,
+        });
+      }
+    }
+
+    candidates.sort((a, b) => b.geomScore - a.geomScore);
+
+    // Difficult (Expert): run real deterministic physics lookahead on top 10 pocket-aligned candidates!
+    if (difficulty === 'difficult' && candidates.length > 0) {
+      let bestShot: CarromAction = candidates[0]!;
+      let bestVal = -999;
+      for (const cand of candidates.slice(0, 10)) {
+        const sim = simulateCarromShot(state.coins, side, cand, false);
+        const pocketed = sim.coins.filter((c) => sim.pocketedIds.includes(c.id));
+        const own = pocketed.filter((c) => c.kind === side).length;
+        const q = pocketed.some((c) => c.kind === 'queen') ? 1 : 0;
+        const val = (sim.strikerPocketed ? -50 : 0) + own * 40 + q * 65 + cand.geomScore * 0.15;
+        if (val > bestVal) {
+          bestVal = val;
+          bestShot = {
+            type: 'shoot',
+            baselineX: cand.baselineX,
+            angleRad: cand.angleRad,
+            power: cand.power,
+            speedMode: 'fast',
+          };
+        }
+      }
+      return bestShot;
+    }
+
+    if (candidates.length > 0 && difficulty === 'hard') {
+      const top = candidates[0]!;
+      const jitter = ((rng.int(0, 200) - 100) / 100) * 0.022;
+      return {
+        type: 'shoot',
+        baselineX: top.baselineX,
+        angleRad: top.angleRad + jitter,
+        power: top.power,
+        speedMode: 'fast',
+      };
+    }
+
+    // Medium fallback
     const chosen = pool[rng.int(0, pool.length)]!;
-    const baselineX = Math.max(22, Math.min(78, chosen.x + (rng.int(0, 17) - 8)));
-    const noise = difficulty === 'easy' ? 0.14 : difficulty === 'medium' ? 0.065 : 0.022;
-    const jitter = ((rng.int(0, 200) - 100) / 100) * noise;
-    const angleRad = Math.atan2(chosen.y - baselineY, chosen.x - baselineX) + jitter;
+    const baselineX = Math.max(22, Math.min(78, chosen.x + (rng.int(0, 13) - 6)));
+    const jitter = ((rng.int(0, 200) - 100) / 100) * 0.06;
     return {
       type: 'shoot',
       baselineX,
-      angleRad,
-      power: 0.72 + rng.int(0, 26) / 100,
+      angleRad: Math.atan2(chosen.y - baselineY, chosen.x - baselineX) + jitter,
+      power: 0.72 + rng.int(0, 24) / 100,
       speedMode: 'fast',
     };
   },

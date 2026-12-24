@@ -72,7 +72,7 @@ function dropRow(grid: ReadonlyArray<ReadonlyArray<string | null>>, rows: number
 export function pickConnectFourBotCol(
   state: ConnectFourState,
   botId: string,
-  difficulty: 'easy' | 'medium' | 'hard',
+  difficulty: 'easy' | 'medium' | 'hard' | 'difficult',
   rng: RandomSource,
 ): number | null {
   const validCols: number[] = [];
@@ -97,7 +97,7 @@ export function pickConnectFourBotCol(
     clone[r]![col] = oppId;
     if (findConnectFourWin(clone, state.rows, state.cols, state.connectLength)) return col;
   }
-  if (difficulty === 'hard') {
+  if (difficulty === 'hard' || difficulty === 'difficult') {
     const safeCols = validCols.filter((col) => {
       const r = dropRow(state.grid, state.rows, col);
       if (r <= 0) return true;
@@ -108,6 +108,29 @@ export function pickConnectFourBotCol(
     });
     const pool = safeCols.length > 0 ? safeCols : validCols;
     const center = Math.floor(state.cols / 2);
+
+    // Difficult: score every safe column by double-threat creation + neighbor clustering + center control!
+    if (difficulty === 'difficult') {
+      let bestCol = pool[0]!;
+      let bestScore = -999;
+      for (const col of pool) {
+        const r = dropRow(state.grid, state.rows, col);
+        const clone = state.grid.map((row) => row.slice());
+        clone[r]![col] = botId;
+        let threats = 0;
+        for (let c2 = 0; c2 < state.cols; c2++) {
+          const r2 = dropRow(clone, state.rows, c2);
+          if (r2 < 0) continue;
+          const test = clone.map((row) => row.slice());
+          test[r2]![c2] = botId;
+          if (findConnectFourWin(test, state.rows, state.cols, state.connectLength)) threats++;
+        }
+        const score = threats * 35 + (state.cols - Math.abs(col - center)) * 4 + (r > 0 && state.grid[r - 1]?.[col] === botId ? 6 : 0);
+        if (score > bestScore) { bestScore = score; bestCol = col; }
+      }
+      return bestCol;
+    }
+
     pool.sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
     return pool[0]!;
   }

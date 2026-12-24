@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { ArrowLeft, Bot, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import { GAME_CATALOG } from '@vinodam/config';
 import { fisherYatesShuffle, generateNumberSequence, type RandomSource } from '@vinodam/fairness';
@@ -215,14 +215,51 @@ const SoloJaldiFive: React.FC = () => {
   );
 };
 
+type BotDifficulty = 'easy' | 'medium' | 'hard' | 'difficult';
+
+const BOT_LEVELS: ReadonlyArray<{ id: BotDifficulty; label: string }> = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'hard', label: 'Hard' },
+  { id: 'difficult', label: 'Difficult' },
+];
+
+const BotDifficultyPicker: React.FC<{
+  value: BotDifficulty;
+  onChange: (level: BotDifficulty) => void;
+}> = ({ value, onChange }) => (
+  <div className="flex flex-wrap items-center justify-center gap-1 rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] p-1" role="group" aria-label="Bot difficulty">
+    <span className="inline-flex items-center gap-1 px-1.5 text-[11px] font-bold text-[var(--vt-fg-muted)]">
+      <Bot className="h-3.5 w-3.5" /> Level:
+    </span>
+    {BOT_LEVELS.map((lv) => (
+      <button
+        key={lv.id}
+        type="button"
+        aria-pressed={value === lv.id}
+        onClick={() => onChange(lv.id)}
+        className={cn(
+          'rounded-lg px-2 py-1 text-[11px] font-bold transition-all',
+          value === lv.id
+            ? 'bg-[var(--vt-primary)] text-[var(--vt-primary-fg)] shadow-sm'
+            : 'text-[var(--vt-fg-muted)] hover:bg-[var(--vt-surface-muted)] hover:text-[var(--vt-fg)]',
+        )}
+      >
+        {lv.label}
+      </button>
+    ))}
+  </div>
+);
+
 /* --- 2. Tic-Tac-Toe (Solo vs Bot or Same-Device) --- */
 const SoloTicTacToe: React.FC = () => {
   const [mode, setMode] = useState<'bot' | 'local'>('bot');
-  const [difficulty, setDifficulty] = useState<'easy' | 'medium' | 'hard'>('medium');
+  const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
   const [boardSize, setBoardSize] = useState<3 | 4 | 5>(3);
   const [state, setState] = useState<TicTacToeState>(
     () => ticTacToeModule.createInitialState({ boardSize: 3, winLength: 3, rounds: 1, turnTimerSeconds: 0 }, { playerIds: ['You', 'Bot'], rng: browserRng, nowIso: new Date().toISOString() }).state,
   );
+  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && !state.isDraw && state.currentTurnPlayerId === 'Bot';
 
   const reset = (sz: 3 | 4 | 5 = boardSize, m: 'bot' | 'local' = mode) => {
     const cfg = { boardSize: sz, winLength: sz === 3 ? 3 : sz === 4 ? 3 : 4, rounds: 1, turnTimerSeconds: 0 };
@@ -230,56 +267,75 @@ const SoloTicTacToe: React.FC = () => {
     setState(init);
   };
 
+  // Async Bot turn so user sees their move clearly before Bot replies!
+  useEffect(() => {
+    if (!isBotTurn) return undefined;
+    const t = setTimeout(() => {
+      const cfg = { boardSize, winLength: state.winLength, rounds: 1, turnTimerSeconds: 0 };
+      const botAct = ticTacToeModule.getBotAction?.(state, 'Bot', difficulty, cfg, browserRng);
+      if (!botAct) return;
+      const next = ticTacToeModule.applyAction(state, 'Bot', botAct, cfg);
+      audioManager.playSfx(next.completed ? (next.isDraw ? 'pause' : 'wrong') : 'mark');
+      if (next.completed) {
+        void appendLocalGameHistory({
+          id: `ttt_${Date.now()}`, gameId: 'tic-tac-toe', gameName: 'Tic-Tac-Toe', mode: 'solo',
+          outcome: next.isDraw ? 'Draw' : `${next.winnerPlayerIds[0]} won`, durationMs: 0, playedAt: new Date().toISOString(),
+        });
+      }
+      setState(next.state);
+    }, 440);
+    return () => clearTimeout(t);
+  }, [isBotTurn, state, boardSize, difficulty]);
+
   const handleMove = (idx: number) => {
+    if (isBotTurn) return;
     const cfg = { boardSize, winLength: state.winLength, rounds: 1, turnTimerSeconds: 0 };
     const check = ticTacToeModule.validateAction(state, state.currentTurnPlayerId, { cellIndex: idx }, cfg);
     if (!check.valid) return;
-    let next = ticTacToeModule.applyAction(state, state.currentTurnPlayerId, { cellIndex: idx }, cfg);
+    const next = ticTacToeModule.applyAction(state, state.currentTurnPlayerId, { cellIndex: idx }, cfg);
+    audioManager.playSfx(next.completed ? (next.isDraw ? 'pause' : 'winner') : 'mark');
     if (next.completed) {
       void appendLocalGameHistory({
         id: `ttt_${Date.now()}`, gameId: 'tic-tac-toe', gameName: 'Tic-Tac-Toe', mode: mode === 'bot' ? 'solo' : 'same_device',
         outcome: next.isDraw ? 'Draw' : `${next.winnerPlayerIds[0]} won`, durationMs: 0, playedAt: new Date().toISOString(),
       });
     }
-    if (mode === 'bot' && !next.completed && next.state.currentTurnPlayerId === 'Bot') {
-      const botAct = ticTacToeModule.getBotAction?.(next.state, 'Bot', difficulty, cfg, browserRng);
-      if (botAct) {
-        next = ticTacToeModule.applyAction(next.state, 'Bot', botAct, cfg);
-      }
-    }
     setState(next.state);
   };
 
   return (
     <Card className="p-5 flex flex-col items-center gap-4">
-      <h1 className="font-display text-2xl font-extrabold">Tic-Tac-Toe</h1>
+      <h1 className="vt-heading text-2xl font-extrabold">Tic-Tac-Toe</h1>
       <div className="flex flex-wrap justify-center gap-2">
         <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => { setMode('bot'); reset(boardSize, 'bot'); }}>Vs Bot</Button>
-        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => { setMode('local'); reset(boardSize, 'local'); }}>Pass & Play</Button>
-        {mode === 'bot' && (
-          <select value={difficulty} onChange={(e) => setDifficulty(e.target.value as typeof difficulty)} className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 text-xs font-semibold">
-            <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard (Minimax)</option>
-          </select>
-        )}
+        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => { setMode('local'); reset(boardSize, 'local'); }}>Pass &amp; Play</Button>
         <select value={boardSize} onChange={(e) => { const sz = Number(e.target.value) as 3 | 4 | 5; setBoardSize(sz); reset(sz, mode); }} className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 text-xs font-semibold">
           <option value={3}>3×3</option><option value={4}>4×4 (3 in row)</option><option value={5}>5×5 (4 in row)</option>
         </select>
       </div>
+      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => { setDifficulty(lv); reset(boardSize, 'bot'); }} />}
       <Badge tone={state.winnerPlayerId ? 'success' : state.isDraw ? 'warning' : 'primary'}>
-        {state.winnerPlayerId ? `${state.winnerPlayerId} Won!` : state.isDraw ? 'Draw!' : `Turn: ${state.currentTurnPlayerId} (${state.symbols[state.currentTurnPlayerId]})`}
+        {state.winnerPlayerId
+          ? `${state.winnerPlayerId} Won!`
+          : state.isDraw
+            ? 'Draw!'
+            : isBotTurn
+              ? 'Bot is thinking...'
+              : `Turn: ${state.currentTurnPlayerId} (${state.symbols[state.currentTurnPlayerId]})`}
       </Badge>
       <div className="grid gap-2 w-full max-w-[340px]" style={{ gridTemplateColumns: `repeat(${state.boardSize}, minmax(0, 1fr))` }}>
         {state.board.map((cell, i) => (
           <button
             key={i}
             type="button"
-            disabled={Boolean(cell || state.winnerPlayerId || state.isDraw)}
+            disabled={Boolean(cell || state.winnerPlayerId || state.isDraw || isBotTurn)}
             onClick={() => handleMove(i)}
             className={cn(
               'aspect-square flex items-center justify-center rounded-2xl border-2 text-3xl sm:text-4xl font-extrabold transition-all',
               state.winningLine?.includes(i)
                 ? 'border-emerald-600 bg-emerald-500/20 text-emerald-700'
                 : 'border-[var(--vt-border-strong)] bg-[var(--vt-bg)] hover:bg-[var(--vt-surface-muted)]',
+              cell && 'vt-tile-pop',
               cell && state.symbols[cell] === 'X' && 'text-[var(--vt-primary)]',
               cell && state.symbols[cell] === 'O' && 'text-[var(--vt-accent)]',
             )}
@@ -296,37 +352,53 @@ const SoloTicTacToe: React.FC = () => {
 /* --- 3. Connect Four --- */
 const SoloConnectFour: React.FC = () => {
   const [mode, setMode] = useState<'bot' | 'local'>('bot');
+  const [difficulty, setDifficulty] = useState<BotDifficulty>('hard');
   const [state, setState] = useState<ConnectFourState>(() =>
     connectFourModule.createInitialState({ rows: 6, cols: 7, connectLength: 4 }, { playerIds: ['You', 'Bot'], rng: browserRng, nowIso: new Date().toISOString() }).state,
   );
+  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && !state.isDraw && state.currentTurnPlayerId === 'Bot';
+
   const reset = (m: 'bot' | 'local' = mode) => {
     setState(connectFourModule.createInitialState({ rows: 6, cols: 7, connectLength: 4 }, { playerIds: [m === 'bot' ? 'You' : 'Player 1', m === 'bot' ? 'Bot' : 'Player 2'], rng: browserRng, nowIso: new Date().toISOString() }).state);
   };
+
+  useEffect(() => {
+    if (!isBotTurn) return undefined;
+    const t = setTimeout(() => {
+      const cfg = { rows: 6, cols: 7, connectLength: 4 };
+      const botAct = connectFourModule.getBotAction?.(state, 'Bot', difficulty, cfg, browserRng);
+      if (!botAct) return;
+      const next = connectFourModule.applyAction(state, 'Bot', botAct, cfg);
+      audioManager.playSfx(next.completed ? (next.isDraw ? 'pause' : 'wrong') : 'hop');
+      setState(next.state);
+    }, 480);
+    return () => clearTimeout(t);
+  }, [isBotTurn, state, difficulty]);
+
   const drop = (col: number) => {
+    if (isBotTurn) return;
     const cfg = { rows: 6, cols: 7, connectLength: 4 };
     if (!connectFourModule.validateAction(state, state.currentTurnPlayerId, { col }, cfg).valid) return;
-    let next = connectFourModule.applyAction(state, state.currentTurnPlayerId, { col }, cfg);
-    if (mode === 'bot' && !next.completed && next.state.currentTurnPlayerId === 'Bot') {
-      const botAct = connectFourModule.getBotAction?.(next.state, 'Bot', 'hard', cfg, browserRng);
-      if (botAct) next = connectFourModule.applyAction(next.state, 'Bot', botAct, cfg);
-    }
+    const next = connectFourModule.applyAction(state, state.currentTurnPlayerId, { col }, cfg);
+    audioManager.playSfx(next.completed ? (next.isDraw ? 'pause' : 'winner') : 'hop');
     setState(next.state);
   };
 
   return (
     <Card className="p-5 flex flex-col items-center gap-4">
-      <h1 className="font-display text-2xl font-extrabold">Connect Four</h1>
-      <div className="flex gap-2">
-        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => { setMode('bot'); reset('bot'); }}>Vs Hard Bot</Button>
-        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => { setMode('local'); reset('local'); }}>Pass & Play</Button>
+      <h1 className="vt-heading text-2xl font-extrabold">Connect Four</h1>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => { setMode('bot'); reset('bot'); }}>Vs Bot</Button>
+        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => { setMode('local'); reset('local'); }}>Pass &amp; Play</Button>
       </div>
+      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => { setDifficulty(lv); reset('bot'); }} />}
       <Badge tone={state.winnerPlayerId ? 'success' : state.isDraw ? 'warning' : 'primary'}>
-        {state.winnerPlayerId ? `${state.winnerPlayerId} Won!` : state.isDraw ? 'Draw!' : `Turn: ${state.currentTurnPlayerId}`}
+        {state.winnerPlayerId ? `${state.winnerPlayerId} Won!` : state.isDraw ? 'Draw!' : isBotTurn ? 'Bot is thinking...' : `Turn: ${state.currentTurnPlayerId}`}
       </Badge>
-      <div className="rounded-2xl bg-[#1E40AF] p-2.5 sm:p-3 w-full max-w-[440px]">
+      <div className="rounded-2xl bg-[#1E40AF] p-2.5 sm:p-3 w-full max-w-[440px] shadow-lg">
         <div className="grid grid-cols-7 gap-1.5">
           {Array.from({ length: 7 }, (_, c) => (
-            <button key={c} type="button" onClick={() => drop(c)} disabled={Boolean(state.winnerPlayerId || state.isDraw)} className="rounded bg-white/20 py-1 text-xs font-bold text-white hover:bg-white/35">▼</button>
+            <button key={c} type="button" onClick={() => drop(c)} disabled={Boolean(state.winnerPlayerId || state.isDraw || isBotTurn)} className="rounded bg-white/20 py-1 text-xs font-bold text-white hover:bg-white/35 disabled:opacity-40">▼</button>
           ))}
           {state.grid.flatMap((row, r) =>
             row.map((cell, c) => (
@@ -334,10 +406,11 @@ const SoloConnectFour: React.FC = () => {
                 key={`${r}-${c}`}
                 type="button"
                 aria-label={`Column ${c + 1} Row ${r + 1}`}
+                disabled={isBotTurn}
                 onClick={() => drop(c)}
                 className={cn(
-                  'aspect-square flex items-center justify-center rounded-full text-xs font-extrabold',
-                  cell === null ? 'bg-[#EFF6FF]' : cell === state.playerOrder[0] ? 'bg-[#F59E0B] text-slate-900' : 'bg-[#DC2626] text-white',
+                  'aspect-square flex items-center justify-center rounded-full text-xs font-extrabold transition-all',
+                  cell === null ? 'bg-[#EFF6FF]' : cell === state.playerOrder[0] ? 'bg-[#F59E0B] text-slate-900 vt-tile-pop shadow-inner' : 'bg-[#DC2626] text-white vt-tile-pop shadow-inner',
                   state.winningCells?.some(([wr, wc]) => wr === r && wc === c) && 'ring-4 ring-emerald-400',
                 )}
               >
@@ -631,9 +704,12 @@ const SoloReactionBattle: React.FC = () => {
   );
 };
 
-/* --- 8. Ludo (Solo vs Bots or Pass & Play 2P/4P) --- */
+/* --- 8. Ludo (Solo vs Bots with TRUE step-by-step Bot turns + Pass & Play 2P/4P) --- */
 const SoloLudo: React.FC = () => {
   const [mode, setMode] = useState<'bot' | 'local2' | 'local4'>('bot');
+  const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
+  const [animating, setAnimating] = useState(false);
+
   const makeState = (m: 'bot' | 'local2' | 'local4') => {
     const ids =
       m === 'bot' ? ['You', 'Bot-1', 'Bot-2', 'Bot-3']
@@ -646,20 +722,36 @@ const SoloLudo: React.FC = () => {
     }).state;
   };
   const [state, setState] = useState<LudoState>(() => makeState('bot'));
-  const reset = (m: 'bot' | 'local2' | 'local4' = mode) => { setMode(m); setState(makeState(m)); };
+  const reset = (m: 'bot' | 'local2' | 'local4' = mode) => {
+    setMode(m);
+    setAnimating(false);
+    setState(makeState(m));
+  };
+
+  const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
+  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId.startsWith('Bot');
+
+  // TRUE asynchronous turn-by-turn Bot runner — each Bot rolls its OWN dice and moves step-by-step!
+  useEffect(() => {
+    if (!isBotTurn || animating) return undefined;
+    const delayMs = state.phase === 'roll' ? 780 : 620;
+    const t = setTimeout(() => {
+      const cfg = ludoModule.defaultConfig;
+      const botId = state.currentTurnPlayerId;
+      const botAct = ludoModule.getBotAction?.(state, botId, difficulty, cfg, browserRng);
+      if (!botAct) return;
+      if (!ludoModule.validateAction(state, botId, botAct, cfg).valid) return;
+      const res = ludoModule.applyAction(state, botId, botAct, cfg, browserRng);
+      setState(res.state);
+    }, delayMs);
+    return () => clearTimeout(t);
+  }, [isBotTurn, animating, state, difficulty]);
 
   const runAction = (action: LudoAction) => {
+    if (isBotTurn || animating) return;
     const cfg = ludoModule.defaultConfig;
     if (!ludoModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
-    let res = ludoModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
-    let safety = 0;
-    while (!res.completed && res.state.currentTurnPlayerId.startsWith('Bot') && safety < 14) {
-      safety++;
-      const botId = res.state.currentTurnPlayerId;
-      const botAct = ludoModule.getBotAction?.(res.state, botId, 'medium', cfg, browserRng);
-      if (!botAct) break;
-      res = ludoModule.applyAction(res.state, botId, botAct, cfg, browserRng);
-    }
+    const res = ludoModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
     setState(res.state);
   };
 
@@ -670,21 +762,25 @@ const SoloLudo: React.FC = () => {
         <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs 3 Bots</Button>
         <Button size="sm" variant={mode === 'local2' ? 'primary' : 'outline'} onClick={() => reset('local2')}>2P Pass &amp; Play</Button>
         <Button size="sm" variant={mode === 'local4' ? 'primary' : 'outline'} onClick={() => reset('local4')}>4P Pass &amp; Play</Button>
-        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+        <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Ludo"><RotateCcw className="h-4 w-4" /></Button>
       </div>
+      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
       <LudoGameView
         state={state}
         playerName={(id) => id.replace('-', ' ')}
-        canAct={!state.winnerPlayerId && (mode !== 'bot' || state.currentTurnPlayerId === 'You')}
+        canAct={!state.winnerPlayerId && !isBotTurn && !animating}
+        botThinking={isBotTurn}
         onAction={runAction}
+        onAnimatingChange={handleAnimatingChange}
       />
     </Card>
   );
 };
 
-/* --- 9. Snake & Ladder --- */
+/* --- 9. Snake & Ladder (Async Bot Rolls!) --- */
 const SoloSnakeLadder: React.FC = () => {
   const [mode, setMode] = useState<'bot' | 'local2' | 'local4'>('bot');
+  const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
   const makeState = (m: 'bot' | 'local2' | 'local4') => {
     const ids =
       m === 'bot' ? ['You', 'Bot']
@@ -699,15 +795,24 @@ const SoloSnakeLadder: React.FC = () => {
   const [state, setState] = useState<SnakeLadderState>(() => makeState('bot'));
   const reset = (m: 'bot' | 'local2' | 'local4' = mode) => { setMode(m); setState(makeState(m)); };
 
+  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId.startsWith('Bot');
+
+  useEffect(() => {
+    if (!isBotTurn) return undefined;
+    const t = setTimeout(() => {
+      const cfg = snakeLadderModule.defaultConfig;
+      const botId = state.currentTurnPlayerId;
+      const res = snakeLadderModule.applyAction(state, botId, { type: 'roll' }, cfg, browserRng);
+      setState(res.state);
+    }, 850);
+    return () => clearTimeout(t);
+  }, [isBotTurn, state]);
+
   const runAction = (action: SnakeLadderAction) => {
+    if (isBotTurn) return;
     const cfg = snakeLadderModule.defaultConfig;
     if (!snakeLadderModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
-    let res = snakeLadderModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
-    let safety = 0;
-    while (!res.completed && res.state.currentTurnPlayerId.startsWith('Bot') && safety < 6) {
-      safety++;
-      res = snakeLadderModule.applyAction(res.state, res.state.currentTurnPlayerId, { type: 'roll' }, cfg, browserRng);
-    }
+    const res = snakeLadderModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
     setState(res.state);
   };
 
@@ -718,21 +823,24 @@ const SoloSnakeLadder: React.FC = () => {
         <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs Bot</Button>
         <Button size="sm" variant={mode === 'local2' ? 'primary' : 'outline'} onClick={() => reset('local2')}>2P Local</Button>
         <Button size="sm" variant={mode === 'local4' ? 'primary' : 'outline'} onClick={() => reset('local4')}>4P Local</Button>
-        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+        <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Snake and Ladder"><RotateCcw className="h-4 w-4" /></Button>
       </div>
+      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
       <SnakeLadderGameView
         state={state}
         playerName={(id) => id}
-        canAct={!state.winnerPlayerId}
+        canAct={!state.winnerPlayerId && !isBotTurn}
+        botThinking={isBotTurn}
         onAction={runAction}
       />
     </Card>
   );
 };
 
-/* --- 10. Carrom --- */
+/* --- 10. Carrom (Real Async Bot Shots with 4 AI Levels!) --- */
 const SoloCarrom: React.FC = () => {
   const [mode, setMode] = useState<'bot' | 'local'>('bot');
+  const [difficulty, setDifficulty] = useState<BotDifficulty>('hard');
   const makeState = (m: 'bot' | 'local') =>
     carromModule.createInitialState(carromModule.defaultConfig, {
       playerIds: m === 'bot' ? ['You', 'Bot'] : ['Player 1', 'Player 2'],
@@ -742,17 +850,26 @@ const SoloCarrom: React.FC = () => {
   const [state, setState] = useState<CarromState>(() => makeState('bot'));
   const reset = (m: 'bot' | 'local' = mode) => { setMode(m); setState(makeState(m)); };
 
+  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId === 'Bot';
+
+  // Wait cleanly so player's shot animation finishes before Bot aims & fires visibly!
+  useEffect(() => {
+    if (!isBotTurn) return undefined;
+    const t = setTimeout(() => {
+      const cfg = carromModule.defaultConfig;
+      const botAct = carromModule.getBotAction?.(state, 'Bot', difficulty, cfg, browserRng);
+      if (!botAct) return;
+      const res = carromModule.applyAction(state, 'Bot', botAct, cfg, browserRng);
+      setState(res.state);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [isBotTurn, state, difficulty]);
+
   const runAction = (action: CarromAction) => {
+    if (isBotTurn) return;
     const cfg = carromModule.defaultConfig;
     if (!carromModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
-    let res = carromModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
-    let safety = 0;
-    while (!res.completed && res.state.currentTurnPlayerId === 'Bot' && safety < 5) {
-      safety++;
-      const botAct = carromModule.getBotAction?.(res.state, 'Bot', 'medium', cfg, browserRng);
-      if (!botAct) break;
-      res = carromModule.applyAction(res.state, 'Bot', botAct, cfg, browserRng);
-    }
+    const res = carromModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
     setState(res.state);
   };
 
@@ -762,12 +879,13 @@ const SoloCarrom: React.FC = () => {
       <div className="flex flex-wrap justify-center gap-2">
         <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs Bot</Button>
         <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => reset('local')}>2P Pass &amp; Play</Button>
-        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+        <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Carrom"><RotateCcw className="h-4 w-4" /></Button>
       </div>
+      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
       <CarromGameView
         state={state}
-        playerName={(id) => id}
-        canAct={!state.winnerPlayerId}
+        playerName={(id) => (id === 'Bot' && isBotTurn ? 'Bot (aiming...)' : id)}
+        canAct={!state.winnerPlayerId && !isBotTurn}
         onAction={runAction}
       />
     </Card>

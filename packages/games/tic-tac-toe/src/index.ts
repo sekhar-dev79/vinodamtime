@@ -94,7 +94,7 @@ function minimax3(
 export function pickTicTacToeBotMove(
   state: TicTacToeState,
   botId: string,
-  difficulty: 'easy' | 'medium' | 'hard',
+  difficulty: 'easy' | 'medium' | 'hard' | 'difficult',
   rng: RandomSource,
 ): number | null {
   const empty = state.board
@@ -118,7 +118,8 @@ export function pickTicTacToeBotMove(
     if (findWinningLine(copy, state.boardSize, state.winLength)) return idx;
   }
 
-  if (difficulty === 'hard' && state.boardSize === 3 && state.winLength === 3) {
+  // Hard plays optimal 70% of the time on 3x3; Difficult (Expert) plays 100% unbeatable minimax!
+  if ((difficulty === 'difficult' || (difficulty === 'hard' && rng.int(0, 10) < 7)) && state.boardSize === 3 && state.winLength === 3) {
     let bestScore = -Infinity;
     let bestMoves: number[] = [];
     const copy = state.board.slice();
@@ -134,6 +135,16 @@ export function pickTicTacToeBotMove(
       }
     }
     return bestMoves[rng.int(0, bestMoves.length)]!;
+  }
+
+  // For Difficult on 4x4/5x5 or fallback: prefer center & corners strategically
+  if (difficulty === 'difficult' || difficulty === 'hard') {
+    const center = Math.floor(state.board.length / 2);
+    if (state.board[center] === null) return center;
+    const corners = [0, state.boardSize - 1, state.board.length - state.boardSize, state.board.length - 1].filter(
+      (i) => state.board[i] === null,
+    );
+    if (corners.length > 0) return corners[rng.int(0, corners.length)]!;
   }
 
   const center = Math.floor(state.board.length / 2);

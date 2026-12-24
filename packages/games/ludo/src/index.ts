@@ -379,34 +379,74 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
       currentTurnPlayerId: completed ? null : nextTurn,
     };
   },
-  getBotAction(state, botPlayerId, _difficulty, _config, rng) {
+  getBotAction(state, botPlayerId, difficulty, _config, rng) {
     if (state.currentTurnPlayerId !== botPlayerId || state.winnerPlayerId) return null;
     if (state.phase === 'roll') return { type: 'roll' };
     const dice = state.lastDice ?? 1;
     const color = state.colors[botPlayerId]!;
     const myTokens = state.tokens[botPlayerId]!;
-    let bestIdx = state.movableTokenIndices[0] ?? 0;
-    let bestScore = -999;
+    const movable = state.movableTokenIndices;
+    if (movable.length === 0) return null;
 
-    for (const idx of state.movableTokenIndices) {
+    if (difficulty === 'easy') {
+      return { type: 'move', tokenIndex: movable[rng.int(0, movable.length)]! };
+    }
+
+    let bestIdx = movable[0]!;
+    let bestScore = -9999;
+
+    for (const idx of movable) {
       const cur = myTokens[idx]!;
       const next = cur === -1 ? 0 : cur + dice;
-      let score = next;
-      if (next === LUDO_FINISHED_POS) score += 200;
-      if (cur === -1) score += 80;
+      let score = next * 1.2;
+
+      if (next === LUDO_FINISHED_POS) score += difficulty === 'difficult' ? 350 : 220;
+      if (next >= LUDO_HOME_ENTRY) score += difficulty === 'difficult' ? 95 : 50;
+      if (cur === -1) score += difficulty === 'difficult' ? 120 : 80;
+
       const abs = toAbsoluteTrackSquare(color, next);
       if (abs !== null) {
-        if (LUDO_SAFE_SQUARES.includes(abs)) score += 35;
-        else {
+        if (LUDO_SAFE_SQUARES.includes(abs)) {
+          score += difficulty === 'difficult' ? 65 : 35;
+        } else {
+          // Check capture opportunity
+          let canCapture = false;
+          let dangerAhead = 0;
           for (const opp of state.playerOrder) {
             if (opp === botPlayerId) continue;
-            if (state.tokens[opp]!.some((op) => toAbsoluteTrackSquare(state.colors[opp]!, op) === abs)) {
-              score += 150;
+            const oppCol = state.colors[opp]!;
+            for (const op of state.tokens[opp]!) {
+              const oppAbs = toAbsoluteTrackSquare(oppCol, op);
+              if (oppAbs === null) continue;
+              if (oppAbs === abs) canCapture = true;
+              // For Hard/Difficult, penalize stopping 1-6 squares ahead of an opponent!
+              const distBehind = (abs - oppAbs + 52) % 52;
+              if (distBehind >= 1 && distBehind <= 6) {
+                dangerAhead += difficulty === 'difficult' ? 45 : difficulty === 'hard' ? 25 : 0;
+              }
             }
+          }
+          if (canCapture) score += difficulty === 'difficult' ? 260 : difficulty === 'hard' ? 180 : 120;
+          score -= dangerAhead;
+        }
+      }
+
+      // Bonus for escaping an opponent chasing our current square!
+      const curAbs = toAbsoluteTrackSquare(color, cur);
+      if (curAbs !== null && !LUDO_SAFE_SQUARES.includes(curAbs) && (difficulty === 'hard' || difficulty === 'difficult')) {
+        for (const opp of state.playerOrder) {
+          if (opp === botPlayerId) continue;
+          const oppCol = state.colors[opp]!;
+          for (const op of state.tokens[opp]!) {
+            const oppAbs = toAbsoluteTrackSquare(oppCol, op);
+            if (oppAbs === null) continue;
+            const d = (curAbs - oppAbs + 52) % 52;
+            if (d >= 1 && d <= 6) score += difficulty === 'difficult' ? 55 : 30;
           }
         }
       }
-      score += rng.int(0, 5);
+
+      score += difficulty === 'medium' ? rng.int(0, 45) : rng.int(0, 4);
       if (score > bestScore) {
         bestScore = score;
         bestIdx = idx;

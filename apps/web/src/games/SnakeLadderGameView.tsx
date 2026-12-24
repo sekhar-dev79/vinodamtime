@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Dices } from 'lucide-react';
+import { Bot, Dices } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import {
   SNAKE_PLAYER_COLORS,
@@ -14,6 +14,7 @@ export interface SnakeLadderGameViewProps {
   state: SnakeLadderState;
   playerName: (id: string) => string;
   canAct: boolean;
+  botThinking?: boolean;
   onAction: (action: SnakeLadderAction) => void;
 }
 
@@ -26,6 +27,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
   state,
   playerName,
   canAct,
+  botThinking = false,
   onAction,
 }) => {
   const [diceKey, setDiceKey] = useState(0);
@@ -57,8 +59,13 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
   return (
     <div className="flex flex-col items-center gap-3 w-full">
       <div className="w-full max-w-[440px] flex items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-2">
-        <span className="text-xs sm:text-sm font-extrabold truncate">
-          {state.winnerPlayerId ? `🏆 ${playerName(state.winnerPlayerId)} reached 100!` : `${curTurnName}’s turn`}
+        <span className="text-xs sm:text-sm font-extrabold truncate flex items-center gap-1.5">
+          {state.currentTurnPlayerId.startsWith('Bot') && !state.winnerPlayerId && <Bot className="h-3.5 w-3.5 shrink-0" />}
+          {state.winnerPlayerId
+            ? `🏆 ${playerName(state.winnerPlayerId)} reached 100!`
+            : botThinking
+              ? `${curTurnName} is rolling...`
+              : `${curTurnName}’s turn`}
         </span>
         <Badge
           key={diceKey}
@@ -173,11 +180,13 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
       {/* Controls */}
       <div className="w-full max-w-[440px] flex items-center justify-between gap-3 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-surface)] p-3">
         <p className="text-xs sm:text-sm font-semibold text-[var(--vt-fg)] leading-snug flex-1">{state.lastEvent}</p>
-        {canAct && !state.winnerPlayerId && (
+        {canAct && !state.winnerPlayerId ? (
           <Button size="md" variant="primary" onClick={() => onAction({ type: 'roll' })}>
             <Dices className="h-4 w-4" /> Roll
           </Button>
-        )}
+        ) : !state.winnerPlayerId ? (
+          <Badge tone="neutral">Bot Turn...</Badge>
+        ) : null}
       </div>
 
       {/* Score Strip */}
