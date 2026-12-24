@@ -168,7 +168,15 @@ export class JaldiService {
     }
 
     const rawCfg = room.pendingConfig ?? (createDefaultJaldiFiveConfig() as unknown as Record<string, unknown>);
-    const parsed = jaldiFiveConfigSchema.safeParse(rawCfg);
+    const normalizedRawCfg = {
+      ...(createDefaultJaldiFiveConfig() as unknown as Record<string, unknown>),
+      ...rawCfg,
+      playerTicketOverrides:
+        rawCfg.playerTicketOverrides && typeof rawCfg.playerTicketOverrides === 'object'
+          ? rawCfg.playerTicketOverrides
+          : {},
+    };
+    const parsed = jaldiFiveConfigSchema.safeParse(normalizedRawCfg);
     if (!parsed.success) {
       throw new AppError('INVALID_CONFIG', 'Please check your Jaldi Five configuration before starting.', 400, parsed.error.flatten());
     }

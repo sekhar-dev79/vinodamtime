@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Play, Plus, Trash2 } from 'lucide-react';
 import {
@@ -18,6 +18,7 @@ import type {
   JaldiGameStateDto,
   JaldiPatternConfig,
   Locale,
+  RoomDto,
   TiePolicy,
   UnclaimedPolicy,
 } from '@vinodam/shared-types';
@@ -29,17 +30,50 @@ export const ConfigureGamePage: React.FC = () => {
   const roomCode = (rawCode ?? '').toUpperCase();
   const navigate = useNavigate();
 
+  const session = useAppStore((s) => s.session);
   const room = useAppStore((s) => s.room);
   const setRoom = useAppStore((s) => s.setRoom);
   const setJaldiState = useAppStore((s) => s.setJaldiState);
   const connectSocket = useAppStore((s) => s.connectSocket);
   const pushToast = useAppStore((s) => s.pushToast);
 
-  const [config, setConfig] = useState<JaldiFiveConfig>(() => {
-    const existing = room?.pendingConfig as unknown as JaldiFiveConfig | null;
-    if (existing && Array.isArray(existing.patterns)) return existing;
-    return createDefaultJaldiFiveConfig();
-  });
+  const normalizeConfig = (raw: JaldiFiveConfig | null | undefined): JaldiFiveConfig => {
+    const defaults = createDefaultJaldiFiveConfig();
+    if (!raw) return defaults;
+    return {
+      ...defaults,
+      ...raw,
+      playerTicketOverrides:
+        raw.playerTicketOverrides && typeof raw.playerTicketOverrides === 'object'
+          ? raw.playerTicketOverrides
+          : {},
+      patterns:
+        Array.isArray(raw.patterns) && raw.patterns.length > 0
+          ? raw.patterns
+          : defaults.patterns,
+    };
+  };
+
+  const [config, setConfig] = useState<JaldiFiveConfig>(() =>
+    normalizeConfig(room?.pendingConfig as unknown as JaldiFiveConfig | null),
+  );
+
+  // Auto-reconnect room on direct navigation or page refresh
+  useEffect(() => {
+    if (room || !session || !roomCode) return;
+    const sock = connectSocket();
+    emitWithAck<{ room: RoomDto; game: JaldiGameStateDto | GenericGameStateDto | null }>((cb) =>
+      sock.emit('room:reconnect', { roomCode }, cb),
+    )
+      .then((res) => {
+        if (res.room) {
+          setRoom(res.room);
+          setConfig(normalizeConfig(res.room.pendingConfig as unknown as JaldiFiveConfig | null));
+        }
+      })
+      .catch(() => {});
+  }, [room, session, roomCode, connectSocket, setRoom]);
+
   const [customLabel, setCustomLabel] = useState('');
   const [customKind, setCustomKind] = useState<'count' | 'range'>('range');
   const [customMin, setCustomMin] = useState(1);
@@ -49,12 +83,13 @@ export const ConfigureGamePage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   const players = room?.players ?? [];
-  const coinEnabled = (room?.coinConfig.enabled ?? true) && !config.coinFree;
+  const coinEnabled = (room?.coinConfig?.enabled ?? true) && !config.coinFree;
 
   const ticketCounts = useMemo(() => {
+    const overrides = config.playerTicketOverrides ?? {};
     const map: Record<string, number> = {};
     for (const p of players) {
-      map[p.playerId] = config.playerTicketOverrides[p.playerId] ?? config.ticketsPerPlayer;
+      map[p.playerId] = overrides[p.playerId] ?? config.ticketsPerPlayer;
     }
     return map;
   }, [players, config.playerTicketOverrides, config.ticketsPerPlayer]);

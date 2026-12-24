@@ -528,7 +528,18 @@ export class RoomService {
       maxPlayers: room.maxPlayers,
       selectedGameId: room.selectedGameId,
       coinConfig: room.coinConfig,
-      pendingConfig: room.pendingConfig,
+      pendingConfig:
+        room.selectedGameId === 'jaldi-five' && room.pendingConfig
+          ? {
+              ...(createDefaultJaldiFiveConfig() as unknown as Record<string, unknown>),
+              ...room.pendingConfig,
+              playerTicketOverrides:
+                room.pendingConfig.playerTicketOverrides &&
+                typeof room.pendingConfig.playerTicketOverrides === 'object'
+                  ? room.pendingConfig.playerTicketOverrides
+                  : {},
+            }
+          : room.pendingConfig,
       activeGameId: room.activeGameId,
       lastGameId: room.lastGameId,
       stateVersion: room.stateVersion,

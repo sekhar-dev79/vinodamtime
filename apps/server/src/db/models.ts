@@ -50,7 +50,7 @@ const RoomSchema = new Schema(
     stateVersion: { type: Number, default: 1 },
     expiresAt: { type: Date, required: true, index: { expires: 0 } },
   },
-  { timestamps: true },
+  { timestamps: true, minimize: false },
 );
 RoomSchema.index({ status: 1, expiresAt: 1 });
 
@@ -102,7 +102,7 @@ const GameSessionSchema = new Schema(
     winnerPlayerIds: { type: [String], default: [] },
     isDraw: { type: Boolean, default: false },
   },
-  { timestamps: true },
+  { timestamps: true, minimize: false },
 );
 GameSessionSchema.index({ roomCode: 1, createdAt: -1 });
 
