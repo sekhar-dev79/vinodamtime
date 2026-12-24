@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Flag } from 'lucide-react';
+import { audioManager } from '@vinodam/audio';
 import {
   WALL_BOTTOM,
   WALL_LEFT,
@@ -66,6 +67,13 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({
 
   const N = state.size;
   const mySteps = state.steps[myPlayerId] ?? 0;
+  const prevStepsRef = useRef(mySteps);
+
+  useEffect(() => {
+    if (state.winnerPlayerId && mySteps > prevStepsRef.current) audioManager.playSfx('winner');
+    else if (mySteps > prevStepsRef.current) audioManager.playSfx('step');
+    prevStepsRef.current = mySteps;
+  }, [mySteps, state.winnerPlayerId]);
 
   return (
     <div className="flex flex-col items-center gap-3 w-full">
@@ -121,6 +129,7 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({
                 fill={RACER_COLORS[pIdx % RACER_COLORS.length]}
                 stroke={isMe ? '#FFFFFF' : 'none'}
                 strokeWidth="1"
+                style={{ transition: 'cx 110ms ease-out, cy 110ms ease-out' }}
               />
             );
           })}

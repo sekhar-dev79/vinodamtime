@@ -255,6 +255,28 @@ html[data-pattern='wood'] .vt-surface-pattern {
   animation: vtPop 260ms var(--vt-transition-ease);
 }
 
+@keyframes vtDiceRoll {
+  0% { transform: rotate(0deg) scale(1); }
+  25% { transform: rotate(-18deg) scale(1.12); }
+  50% { transform: rotate(16deg) scale(0.95); }
+  75% { transform: rotate(-8deg) scale(1.06); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+
+.vt-dice-roll {
+  animation: vtDiceRoll 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes vtTilePop {
+  0% { transform: scale(0.75); }
+  65% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+.vt-tile-pop {
+  animation: vtTilePop 180ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
 html[data-anim='off'] *,
 html[data-reduced-motion='true'] * {
   animation-duration: 0.01ms !important;

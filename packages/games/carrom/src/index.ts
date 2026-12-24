@@ -3,6 +3,14 @@ import type { RandomSource } from '@vinodam/fairness';
 import type { GameModule } from '@vinodam/game-engine';
 
 export type CarromCoinKind = 'white' | 'black' | 'queen';
+export type CarromSpeedMode = 'slow' | 'normal' | 'fast' | 'turbo';
+
+export const CARROM_SPEED_MULTIPLIERS: Record<CarromSpeedMode, number> = {
+  slow: 0.72,
+  normal: 1.0,
+  fast: 1.32,
+  turbo: 1.65,
+};
 
 export interface CarromDisc {
   id: string;
@@ -15,16 +23,16 @@ export interface CarromDisc {
 }
 
 export const CARROM_BOARD_SIZE = 100;
-export const CARROM_POCKET_RADIUS = 4.6;
+export const CARROM_POCKET_RADIUS = 4.65;
 export const CARROM_COIN_RADIUS = 2.6;
-export const CARROM_STRIKER_RADIUS = 3.2;
-export const CARROM_WALL_MARGIN = 4.2;
+export const CARROM_STRIKER_RADIUS = 3.25;
+export const CARROM_WALL_MARGIN = 4.4;
 
 export const CARROM_POCKETS: ReadonlyArray<readonly [number, number]> = [
-  [5.2, 5.2],
-  [94.8, 5.2],
-  [5.2, 94.8],
-  [94.8, 94.8],
+  [5.4, 5.4],
+  [94.6, 5.4],
+  [5.4, 94.6],
+  [94.6, 94.6],
 ];
 
 export const carromConfigSchema = z.object({
@@ -33,14 +41,21 @@ export const carromConfigSchema = z.object({
 
 export type CarromConfig = z.infer<typeof carromConfigSchema>;
 
+export interface CarromShotEvent {
+  kind: 'hit' | 'wall' | 'pocket' | 'foul';
+  intensity: number;
+  x?: number;
+  y?: number;
+}
+
 export interface CarromShotFrame {
   striker: [number, number, boolean];
   coins: Array<[number, number, boolean]>;
+  events: CarromShotEvent[];
 }
 
 export interface CarromState {
   playerOrder: string[];
-  /** Team assignment: index % 2 === 0 plays white (bottom/left), index % 2 === 1 plays black (top/right) */
   sides: Record<string, 'white' | 'black'>;
   coins: CarromDisc[];
   scores: Record<string, number>;
@@ -50,7 +65,6 @@ export interface CarromState {
   lastEvent: string;
   shotsCount: number;
   winnerPlayerId: string | null;
-  /** Compact sampled animation frames for the most recent shot */
   lastShotSummary: {
     shooterId: string;
     pocketedKinds: CarromCoinKind[];
@@ -58,27 +72,25 @@ export interface CarromState {
     baselineX: number;
     angleRad: number;
     power: number;
+    speedMode: CarromSpeedMode;
   } | null;
 }
 
 export interface CarromAction {
   type: 'shoot';
-  /** Normalized horizontal baseline position (18..82) */
   baselineX: number;
-  /** Launch angle in radians */
   angleRad: number;
-  /** Power 0.15..1 */
   power: number;
+  speedMode?: CarromSpeedMode;
 }
 
 /** Standard hexagonal Carrom initial rack: 1 Queen center, 6 inner ring, 12 outer ring */
 export function createInitialCarromRack(): CarromDisc[] {
   const cx = 50;
   const cy = 50;
-  const d = CARROM_COIN_RADIUS * 2.08;
+  const d = CARROM_COIN_RADIUS * 2.06;
   const coins: CarromDisc[] = [{ id: 'q0', kind: 'queen', x: cx, y: cy, vx: 0, vy: 0, pocketed: false }];
 
-  // Inner ring of 6 alternating white/black
   let wIdx = 0;
   let bIdx = 0;
   for (let i = 0; i < 6; i++) {
@@ -95,7 +107,6 @@ export function createInitialCarromRack(): CarromDisc[] {
     });
   }
 
-  // Outer ring of 12 (6 white, 6 black)
   const outerDist = d * 1.98;
   for (let i = 0; i < 12; i++) {
     const ang = (Math.PI / 6) * i - Math.PI / 2;
@@ -113,7 +124,84 @@ export function createInitialCarromRack(): CarromDisc[] {
   return coins;
 }
 
-/** Deterministic fixed-timestep Carrom shot physics simulator shared by server and client canvas! */
+export interface CarromAimPreview {
+  hitX: number;
+  hitY: number;
+  hitKind: 'coin' | 'wall' | 'none';
+  coinId?: string;
+  deflectDir?: [number, number];
+}
+
+/** Pro-level ray-cast preview showing exact ghost striker impact point & coin deflection vector */
+export function predictCarromAim(
+  coins: ReadonlyArray<CarromDisc>,
+  side: 'white' | 'black',
+  baselineX: number,
+  angleRad: number,
+): CarromAimPreview {
+  const sx = Math.max(18, Math.min(82, baselineX));
+  const sy = side === 'white' ? 84.5 : 15.5;
+  const dx = Math.cos(angleRad);
+  const dy = Math.sin(angleRad);
+  const minBound = CARROM_WALL_MARGIN + CARROM_STRIKER_RADIUS;
+  const maxBound = CARROM_BOARD_SIZE - CARROM_WALL_MARGIN - CARROM_STRIKER_RADIUS;
+
+  let bestT = 120;
+  let hitKind: 'coin' | 'wall' | 'none' = 'none';
+  let hitCoin: CarromDisc | null = null;
+
+  // Check walls first
+  if (dx < -0.0001) {
+    const t = (minBound - sx) / dx;
+    if (t > 0.5 && t < bestT) { bestT = t; hitKind = 'wall'; }
+  } else if (dx > 0.0001) {
+    const t = (maxBound - sx) / dx;
+    if (t > 0.5 && t < bestT) { bestT = t; hitKind = 'wall'; }
+  }
+  if (dy < -0.0001) {
+    const t = (minBound - sy) / dy;
+    if (t > 0.5 && t < bestT) { bestT = t; hitKind = 'wall'; }
+  } else if (dy > 0.0001) {
+    const t = (maxBound - sy) / dy;
+    if (t > 0.5 && t < bestT) { bestT = t; hitKind = 'wall'; }
+  }
+
+  // Circle ray-cast against all active coins
+  const combinedR = CARROM_STRIKER_RADIUS + CARROM_COIN_RADIUS;
+  for (const c of coins) {
+    if (c.pocketed) continue;
+    const fx = sx - c.x;
+    const fy = sy - c.y;
+    const b = 2 * (fx * dx + fy * dy);
+    const q = fx * fx + fy * fy - combinedR * combinedR;
+    const disc = b * b - 4 * q;
+    if (disc < 0) continue;
+    const t = (-b - Math.sqrt(disc)) * 0.5;
+    if (t > 0.5 && t < bestT) {
+      bestT = t;
+      hitKind = 'coin';
+      hitCoin = c;
+    }
+  }
+
+  const hitX = sx + dx * bestT;
+  const hitY = sy + dy * bestT;
+  if (hitKind === 'coin' && hitCoin) {
+    const nx = hitCoin.x - hitX;
+    const ny = hitCoin.y - hitY;
+    const len = Math.hypot(nx, ny) || 1;
+    return {
+      hitX,
+      hitY,
+      hitKind: 'coin',
+      coinId: hitCoin.id,
+      deflectDir: [nx / len, ny / len],
+    };
+  }
+  return { hitX, hitY, hitKind };
+}
+
+/** Deterministic crisp powdered-plywood Carrom shot physics simulator shared by server & client canvas */
 export function simulateCarromShot(
   coinsInput: ReadonlyArray<CarromDisc>,
   side: 'white' | 'black',
@@ -127,7 +215,12 @@ export function simulateCarromShot(
 } {
   const coins: CarromDisc[] = coinsInput.map((c) => ({ ...c, vx: 0, vy: 0 }));
   const baselineY = side === 'white' ? 84.5 : 15.5;
-  const speed = 38 + Math.max(0.15, Math.min(1, action.power)) * 125;
+  const speedMode: CarromSpeedMode = action.speedMode ?? 'fast';
+  const mult = CARROM_SPEED_MULTIPLIERS[speedMode] ?? 1.0;
+
+  // Snappy tournament impulse (dramatically faster & livelier than before!)
+  const clampedPower = Math.max(0.14, Math.min(1, action.power));
+  const speed = (68 + clampedPower * 205) * mult;
 
   const striker = {
     x: Math.max(18, Math.min(82, action.baselineX)),
@@ -140,126 +233,178 @@ export function simulateCarromShot(
 
   const pocketedIds: string[] = [];
   const frames: CarromShotFrame[] = [];
-  const dt = 0.014;
-  const friction = 0.981;
-  const wallRest = 0.78;
-  const hitRest = 0.88;
+  const dt = 0.011;
+  // Sub-step twice per tick so ultra-fast Turbo shots never tunnel through coins!
+  const subSteps = 2;
+  const subDt = dt / subSteps;
+  const frictionPerSub = Math.pow(0.986, 1 / subSteps);
+  const wallRest = 0.85;
+  const hitRest = 0.92;
   const minX = CARROM_WALL_MARGIN;
   const maxX = CARROM_BOARD_SIZE - CARROM_WALL_MARGIN;
 
-  for (let step = 0; step < 340; step++) {
-    // Move striker
-    if (!striker.pocketed) {
-      striker.x += striker.vx * dt;
-      striker.y += striker.vy * dt;
-      striker.vx *= friction;
-      striker.vy *= friction;
-      if (Math.hypot(striker.vx, striker.vy) < 0.8) {
-        striker.vx = 0;
-        striker.vy = 0;
-      }
-      // Walls
-      if (striker.x - striker.r < minX) { striker.x = minX + striker.r; striker.vx = Math.abs(striker.vx) * wallRest; }
-      if (striker.x + striker.r > maxX) { striker.x = maxX - striker.r; striker.vx = -Math.abs(striker.vx) * wallRest; }
-      if (striker.y - striker.r < minX) { striker.y = minX + striker.r; striker.vy = Math.abs(striker.vy) * wallRest; }
-      if (striker.y + striker.r > maxX) { striker.y = maxX - striker.r; striker.vy = -Math.abs(striker.vy) * wallRest; }
-      // Pocket check
-      if (CARROM_POCKETS.some(([px, py]) => Math.hypot(striker.x - px, striker.y - py) <= CARROM_POCKET_RADIUS)) {
-        striker.pocketed = true;
-        striker.vx = 0;
-        striker.vy = 0;
-      }
-    }
+  for (let step = 0; step < 360; step++) {
+    const events: CarromShotEvent[] = [];
 
-    // Move coins
-    for (const c of coins) {
-      if (c.pocketed) continue;
-      c.x += c.vx * dt;
-      c.y += c.vy * dt;
-      c.vx *= friction;
-      c.vy *= friction;
-      if (Math.hypot(c.vx, c.vy) < 0.7) { c.vx = 0; c.vy = 0; }
-      if (c.x - CARROM_COIN_RADIUS < minX) { c.x = minX + CARROM_COIN_RADIUS; c.vx = Math.abs(c.vx) * wallRest; }
-      if (c.x + CARROM_COIN_RADIUS > maxX) { c.x = maxX - CARROM_COIN_RADIUS; c.vx = -Math.abs(c.vx) * wallRest; }
-      if (c.y - CARROM_COIN_RADIUS < minX) { c.y = minX + CARROM_COIN_RADIUS; c.vy = Math.abs(c.vy) * wallRest; }
-      if (c.y + CARROM_COIN_RADIUS > maxX) { c.y = maxX - CARROM_COIN_RADIUS; c.vy = -Math.abs(c.vy) * wallRest; }
-      if (CARROM_POCKETS.some(([px, py]) => Math.hypot(c.x - px, c.y - py) <= CARROM_POCKET_RADIUS + 0.6)) {
-        c.pocketed = true;
-        c.vx = 0;
-        c.vy = 0;
-        pocketedIds.push(c.id);
+    for (let sub = 0; sub < subSteps; sub++) {
+      // Move striker
+      if (!striker.pocketed) {
+        striker.x += striker.vx * subDt;
+        striker.y += striker.vy * subDt;
+        striker.vx *= frictionPerSub;
+        striker.vy *= frictionPerSub;
+        if (Math.hypot(striker.vx, striker.vy) < 1.1) {
+          striker.vx = 0;
+          striker.vy = 0;
+        }
+        if (striker.x - striker.r < minX) {
+          striker.x = minX + striker.r;
+          const imp = Math.min(1, Math.abs(striker.vx) / 140);
+          striker.vx = Math.abs(striker.vx) * wallRest;
+          if (imp > 0.12) events.push({ kind: 'wall', intensity: imp });
+        }
+        if (striker.x + striker.r > maxX) {
+          striker.x = maxX - striker.r;
+          const imp = Math.min(1, Math.abs(striker.vx) / 140);
+          striker.vx = -Math.abs(striker.vx) * wallRest;
+          if (imp > 0.12) events.push({ kind: 'wall', intensity: imp });
+        }
+        if (striker.y - striker.r < minX) {
+          striker.y = minX + striker.r;
+          const imp = Math.min(1, Math.abs(striker.vy) / 140);
+          striker.vy = Math.abs(striker.vy) * wallRest;
+          if (imp > 0.12) events.push({ kind: 'wall', intensity: imp });
+        }
+        if (striker.y + striker.r > maxX) {
+          striker.y = maxX - striker.r;
+          const imp = Math.min(1, Math.abs(striker.vy) / 140);
+          striker.vy = -Math.abs(striker.vy) * wallRest;
+          if (imp > 0.12) events.push({ kind: 'wall', intensity: imp });
+        }
+        if (CARROM_POCKETS.some(([px, py]) => Math.hypot(striker.x - px, striker.y - py) <= CARROM_POCKET_RADIUS + 0.1)) {
+          striker.pocketed = true;
+          striker.vx = 0;
+          striker.vy = 0;
+          events.push({ kind: 'foul', intensity: 1, x: striker.x, y: striker.y });
+        }
       }
-    }
 
-    // Resolve striker vs coins (mass striker = 1.6, coin = 1.0)
-    if (!striker.pocketed) {
+      // Move coins
       for (const c of coins) {
         if (c.pocketed) continue;
-        const dx = c.x - striker.x;
-        const dy = c.y - striker.y;
-        const dist = Math.hypot(dx, dy);
-        const minDist = striker.r + CARROM_COIN_RADIUS;
-        if (dist > 0.0001 && dist < minDist) {
-          const nx = dx / dist;
-          const ny = dy / dist;
-          const overlap = minDist - dist;
-          striker.x -= nx * overlap * 0.38;
-          striker.y -= ny * overlap * 0.38;
-          c.x += nx * overlap * 0.62;
-          c.y += ny * overlap * 0.62;
+        c.x += c.vx * subDt;
+        c.y += c.vy * subDt;
+        c.vx *= frictionPerSub;
+        c.vy *= frictionPerSub;
+        if (Math.hypot(c.vx, c.vy) < 0.9) { c.vx = 0; c.vy = 0; }
+        if (c.x - CARROM_COIN_RADIUS < minX) {
+          c.x = minX + CARROM_COIN_RADIUS;
+          const imp = Math.min(1, Math.abs(c.vx) / 140);
+          c.vx = Math.abs(c.vx) * wallRest;
+          if (imp > 0.15) events.push({ kind: 'wall', intensity: imp });
+        }
+        if (c.x + CARROM_COIN_RADIUS > maxX) {
+          c.x = maxX - CARROM_COIN_RADIUS;
+          const imp = Math.min(1, Math.abs(c.vx) / 140);
+          c.vx = -Math.abs(c.vx) * wallRest;
+          if (imp > 0.15) events.push({ kind: 'wall', intensity: imp });
+        }
+        if (c.y - CARROM_COIN_RADIUS < minX) {
+          c.y = minX + CARROM_COIN_RADIUS;
+          const imp = Math.min(1, Math.abs(c.vy) / 140);
+          c.vy = Math.abs(c.vy) * wallRest;
+          if (imp > 0.15) events.push({ kind: 'wall', intensity: imp });
+        }
+        if (c.y + CARROM_COIN_RADIUS > maxX) {
+          c.y = maxX - CARROM_COIN_RADIUS;
+          const imp = Math.min(1, Math.abs(c.vy) / 140);
+          c.vy = -Math.abs(c.vy) * wallRest;
+          if (imp > 0.15) events.push({ kind: 'wall', intensity: imp });
+        }
+        if (CARROM_POCKETS.some(([px, py]) => Math.hypot(c.x - px, c.y - py) <= CARROM_POCKET_RADIUS + 0.7)) {
+          c.pocketed = true;
+          c.vx = 0;
+          c.vy = 0;
+          pocketedIds.push(c.id);
+          events.push({ kind: 'pocket', intensity: 1, x: c.x, y: c.y });
+        }
+      }
 
-          const rvx = c.vx - striker.vx;
-          const rvy = c.vy - striker.vy;
-          const velNorm = rvx * nx + rvy * ny;
-          if (velNorm < 0) {
-            const j = (-(1 + hitRest) * velNorm) / (1 / 1.6 + 1 / 1.0);
-            striker.vx -= (j / 1.6) * nx;
-            striker.vy -= (j / 1.6) * ny;
-            c.vx += j * nx;
-            c.vy += j * ny;
+      // Striker vs coins (striker mass 1.75x heavier than coin)
+      if (!striker.pocketed) {
+        for (const c of coins) {
+          if (c.pocketed) continue;
+          const dx = c.x - striker.x;
+          const dy = c.y - striker.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = striker.r + CARROM_COIN_RADIUS;
+          if (dist > 0.0001 && dist < minDist) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const overlap = minDist - dist;
+            striker.x -= nx * overlap * 0.36;
+            striker.y -= ny * overlap * 0.36;
+            c.x += nx * overlap * 0.64;
+            c.y += ny * overlap * 0.64;
+
+            const rvx = c.vx - striker.vx;
+            const rvy = c.vy - striker.vy;
+            const velNorm = rvx * nx + rvy * ny;
+            if (velNorm < 0) {
+              const j = (-(1 + hitRest) * velNorm) / (1 / 1.75 + 1 / 1.0);
+              striker.vx -= (j / 1.75) * nx;
+              striker.vy -= (j / 1.75) * ny;
+              c.vx += j * nx;
+              c.vy += j * ny;
+              const imp = Math.min(1, Math.abs(velNorm) / 140);
+              if (imp > 0.08) events.push({ kind: 'hit', intensity: imp, x: c.x, y: c.y });
+            }
+          }
+        }
+      }
+
+      // Coin vs coin
+      for (let i = 0; i < coins.length; i++) {
+        const a = coins[i]!;
+        if (a.pocketed) continue;
+        for (let j = i + 1; j < coins.length; j++) {
+          const b = coins[j]!;
+          if (b.pocketed) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+          const minDist = CARROM_COIN_RADIUS * 2;
+          if (dist > 0.0001 && dist < minDist) {
+            const nx = dx / dist;
+            const ny = dy / dist;
+            const overlap = (minDist - dist) * 0.5;
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+            b.x += nx * overlap;
+            b.y += ny * overlap;
+
+            const rvx = b.vx - a.vx;
+            const rvy = b.vy - a.vy;
+            const velNorm = rvx * nx + rvy * ny;
+            if (velNorm < 0) {
+              const impulse = (-(1 + hitRest) * velNorm) / 2;
+              a.vx -= impulse * nx;
+              a.vy -= impulse * ny;
+              b.vx += impulse * nx;
+              b.vy += impulse * ny;
+              const imp = Math.min(1, Math.abs(velNorm) / 120);
+              if (imp > 0.1) events.push({ kind: 'hit', intensity: imp, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+            }
           }
         }
       }
     }
 
-    // Resolve coin vs coin
-    for (let i = 0; i < coins.length; i++) {
-      const a = coins[i]!;
-      if (a.pocketed) continue;
-      for (let j = i + 1; j < coins.length; j++) {
-        const b = coins[j]!;
-        if (b.pocketed) continue;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy);
-        const minDist = CARROM_COIN_RADIUS * 2;
-        if (dist > 0.0001 && dist < minDist) {
-          const nx = dx / dist;
-          const ny = dy / dist;
-          const overlap = (minDist - dist) * 0.5;
-          a.x -= nx * overlap;
-          a.y -= ny * overlap;
-          b.x += nx * overlap;
-          b.y += ny * overlap;
-
-          const rvx = b.vx - a.vx;
-          const rvy = b.vy - a.vy;
-          const velNorm = rvx * nx + rvy * ny;
-          if (velNorm < 0) {
-            const impulse = (-(1 + hitRest) * velNorm) / 2;
-            a.vx -= impulse * nx;
-            a.vy -= impulse * ny;
-            b.vx += impulse * nx;
-            b.vy += impulse * ny;
-          }
-        }
-      }
-    }
-
-    if (recordFrames && step % 2 === 0) {
+    if (recordFrames) {
       frames.push({
         striker: [Math.round(striker.x * 100) / 100, Math.round(striker.y * 100) / 100, striker.pocketed],
         coins: coins.map((c) => [Math.round(c.x * 100) / 100, Math.round(c.y * 100) / 100, c.pocketed]),
+        events,
       });
     }
 
@@ -278,7 +423,6 @@ function returnCoinToCenter(coins: CarromDisc[], kind: CarromCoinKind): void {
   target.pocketed = false;
   target.vx = 0;
   target.vy = 0;
-  // Find free spot near (50,50)
   for (let r = 0; r < 24; r += 3) {
     for (let a = 0; a < 8; a++) {
       const x = 50 + Math.cos((a * Math.PI) / 4) * r;
@@ -299,15 +443,15 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
   id: 'carrom',
   name: 'Carrom',
   description: 'Physics-based striker gameplay with queen cover rules and classic scoring.',
-  version: '1.0.0',
+  version: '1.1.0',
   supportedModes: ['online_private', 'solo', 'same_device', 'offline'],
   minPlayers: 1,
   maxPlayers: 4,
   offlineCapable: true,
   instructions: [
-    'Slide the striker along your baseline, drag to aim, and release to shoot.',
-    'White coins belong to Player 1 (and teammate) and Black coins to Player 2 (and teammate).',
-    'Pocket the Red Queen (3 bonus points) and cover it by pocketing your own coin on the same or next turn!',
+    'Touch or hold the striker on your baseline to slide it left or right.',
+    'Pull back behind the striker to aim in the opposite direction — release to strike!',
+    'White coins belong to Player 1 and Black coins to Player 2. Pocket the Queen (+3) and cover it on the same or next shot.',
     'Pocketing the striker is a foul: lose one coin to the center and forfeit your turn.',
   ],
   defaultConfig: { targetScore: 9 },
@@ -331,7 +475,7 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
         currentTurnPlayerId: first,
         queenOwner: null,
         queenPendingCoverBy: null,
-        lastEvent: 'Slide striker & aim at the rack!',
+        lastEvent: 'Drag striker along line, pull back & release!',
         shotsCount: 0,
         winnerPlayerId: null,
         lastShotSummary: null,
@@ -350,7 +494,8 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
   },
   applyAction(state, playerId, action) {
     const side = state.sides[playerId]!;
-    const sim = simulateCarromShot(state.coins, side, action, false);
+    const speedMode: CarromSpeedMode = action.speedMode ?? 'fast';
+    const sim = simulateCarromShot(state.coins, side, { ...action, speedMode }, false);
     const nextCoins = sim.coins;
     const pocketedObjs = nextCoins.filter((c) => sim.pocketedIds.includes(c.id));
     const pocketedKinds = pocketedObjs.map((c) => c.kind);
@@ -449,6 +594,7 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
           baselineX: action.baselineX,
           angleRad: action.angleRad,
           power: action.power,
+          speedMode,
         },
       },
       winnerPlayerIds: winnerPlayerId ? [winnerPlayerId] : [],
@@ -465,14 +611,15 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
     const pool = targets.length > 0 ? targets : state.coins.filter((c) => !c.pocketed);
     const chosen = pool[rng.int(0, pool.length)]!;
     const baselineX = Math.max(22, Math.min(78, chosen.x + (rng.int(0, 17) - 8)));
-    const noise = difficulty === 'easy' ? 0.14 : difficulty === 'medium' ? 0.07 : 0.025;
+    const noise = difficulty === 'easy' ? 0.14 : difficulty === 'medium' ? 0.065 : 0.022;
     const jitter = ((rng.int(0, 200) - 100) / 100) * noise;
     const angleRad = Math.atan2(chosen.y - baselineY, chosen.x - baselineX) + jitter;
     return {
       type: 'shoot',
       baselineX,
       angleRad,
-      power: 0.72 + rng.int(0, 25) / 100,
+      power: 0.72 + rng.int(0, 26) / 100,
+      speedMode: 'fast',
     };
   },
 };

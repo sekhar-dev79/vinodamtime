@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Dices, Star } from 'lucide-react';
+import { audioManager } from '@vinodam/audio';
 import {
   getTokenBoardCoord,
   LUDO_SAFE_SQUARES,
@@ -34,6 +35,23 @@ export interface LudoGameViewProps {
 }
 
 export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, canAct, onAction }) => {
+  const [diceAnim, setDiceAnim] = useState(0);
+  const prevMovesRef = useRef(state.movesCount);
+  const prevEventRef = useRef(state.lastEvent);
+
+  useEffect(() => {
+    if (state.movesCount === prevMovesRef.current) return;
+    prevMovesRef.current = state.movesCount;
+    if (state.lastEvent !== prevEventRef.current) {
+      prevEventRef.current = state.lastEvent;
+      if (state.winnerPlayerId) audioManager.playSfx('winner');
+      else if (state.lastEvent.includes('captured')) audioManager.playSfx('capture');
+      else if (state.lastEvent.includes('HOME')) audioManager.playSfx('correct');
+      else if (state.phase === 'move') { audioManager.playSfx('dice'); setDiceAnim((k) => k + 1); }
+      else audioManager.playSfx('hop');
+    }
+  }, [state.movesCount, state.lastEvent, state.phase, state.winnerPlayerId]);
+
   // Build safe-square coordinate lookup
   const safeSet = new Set(
     LUDO_SAFE_SQUARES.map((idx) => {
@@ -169,7 +187,13 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, c
       {/* Controls: Animated Dice + Quick Token Selector (great for small phones!) */}
       <div className="w-full max-w-[440px] flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-surface)] p-3">
         <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-white shadow-inner">
+          <div
+            key={diceAnim}
+            className={cn(
+              'flex h-12 w-12 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-white shadow-md transition-transform',
+              diceAnim > 0 && 'vt-dice-roll',
+            )}
+          >
             {state.lastDice ? (
               <svg viewBox="0 0 100 100" className="h-9 w-9">
                 {(DICE_PIPS[state.lastDice] ?? []).map(([x, y], i) => (

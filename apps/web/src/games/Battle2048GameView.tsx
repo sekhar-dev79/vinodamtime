@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
+import { audioManager } from '@vinodam/audio';
 import type { Battle2048Action, Battle2048State, Dir2048 } from '@vinodam/game-battle-2048';
 import { Badge, cn } from '@vinodam/ui';
 
@@ -35,6 +36,17 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
 }) => {
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const myBoard = state.boards[myPlayerId] ?? state.boards[state.playerOrder[0]!]!;
+  const prevScoreRef = useRef(myBoard.score);
+  const prevMovesRef = useRef(myBoard.moves);
+
+  useEffect(() => {
+    if (myBoard.moves === prevMovesRef.current) return;
+    prevMovesRef.current = myBoard.moves;
+    if (myBoard.reachedTarget) audioManager.playSfx('winner');
+    else if (myBoard.score > prevScoreRef.current) audioManager.playSfx('merge');
+    else audioManager.playSfx('step');
+    prevScoreRef.current = myBoard.score;
+  }, [myBoard.moves, myBoard.score, myBoard.reachedTarget]);
 
   useEffect(() => {
     if (!canAct || myBoard.done) return;
@@ -101,10 +113,11 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
           const style = TILE_STYLE[val] ?? { bg: '#3C3A32', fg: '#FFFFFF' };
           return (
             <div
-              key={idx}
+              key={`${idx}-${val}`}
               style={{ backgroundColor: style.bg, color: style.fg }}
               className={cn(
-                'flex items-center justify-center rounded-xl font-display font-extrabold tabular-nums transition-all',
+                'flex items-center justify-center rounded-xl font-display font-extrabold tabular-nums transition-all duration-150',
+                val > 0 && 'vt-tile-pop shadow-sm',
                 val >= 1024 ? 'text-xl sm:text-2xl' : val >= 128 ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl',
               )}
             >

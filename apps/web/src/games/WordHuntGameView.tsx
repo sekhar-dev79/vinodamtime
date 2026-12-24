@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
+import { audioManager } from '@vinodam/audio';
 import { resolveStraightLineCells, type WordHuntAction, type WordHuntState } from '@vinodam/game-word-hunt';
 import { Badge, cn } from '@vinodam/ui';
 
@@ -18,6 +19,15 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
 }) => {
   const [startIdx, setStartIdx] = useState<number | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const prevFoundRef = useRef(state.foundCount);
+
+  useEffect(() => {
+    if (state.foundCount > prevFoundRef.current) {
+      if (state.foundCount >= state.words.length) audioManager.playSfx('winner');
+      else audioManager.playSfx('word');
+    }
+    prevFoundRef.current = state.foundCount;
+  }, [state.foundCount, state.words.length]);
 
   const foundCellSet = useMemo(() => {
     const s = new Set<number>();

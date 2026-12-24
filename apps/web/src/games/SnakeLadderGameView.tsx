@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Dices } from 'lucide-react';
+import { audioManager } from '@vinodam/audio';
 import {
   SNAKE_PLAYER_COLORS,
   SNAKE_PLAYER_SYMBOLS,
@@ -27,6 +28,20 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
   canAct,
   onAction,
 }) => {
+  const [diceKey, setDiceKey] = useState(0);
+  const prevMovesRef = useRef(state.movesCount);
+
+  useEffect(() => {
+    if (state.movesCount === prevMovesRef.current) return;
+    prevMovesRef.current = state.movesCount;
+    setDiceKey((k) => k + 1);
+    if (state.lastEventKind === 'finish') audioManager.playSfx('winner');
+    else if (state.lastEventKind === 'ladder') audioManager.playSfx('ladder');
+    else if (state.lastEventKind === 'snake') audioManager.playSfx('snake');
+    else if (state.lastEventKind === 'bounce' || state.lastEventKind === 'forfeit') audioManager.playSfx('wrong');
+    else audioManager.playSfx('dice');
+  }, [state.movesCount, state.lastEventKind]);
+
   const curTurnName = playerName(state.currentTurnPlayerId);
 
   // Build 10×10 cells top-left to bottom-right
@@ -45,7 +60,11 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
         <span className="text-xs sm:text-sm font-extrabold truncate">
           {state.winnerPlayerId ? `🏆 ${playerName(state.winnerPlayerId)} reached 100!` : `${curTurnName}’s turn`}
         </span>
-        <Badge tone={state.lastEventKind === 'ladder' ? 'success' : state.lastEventKind === 'snake' ? 'danger' : 'primary'}>
+        <Badge
+          key={diceKey}
+          className={diceKey > 0 ? 'vt-dice-roll' : ''}
+          tone={state.lastEventKind === 'ladder' ? 'success' : state.lastEventKind === 'snake' ? 'danger' : 'primary'}
+        >
           {state.lastDice ? `Rolled ${state.lastDice}` : 'Ready'}
         </Badge>
       </div>

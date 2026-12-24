@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { battle2048Module, hasAny2048Move, slide2048Grid } from '../../packages/games/battle-2048/src/index.js';
-import { carromModule, createInitialCarromRack, simulateCarromShot } from '../../packages/games/carrom/src/index.js';
+import { carromModule, createInitialCarromRack, predictCarromAim, simulateCarromShot } from '../../packages/games/carrom/src/index.js';
 import { GAME_CATALOG } from '../../packages/config/src/index.js';
 import { createNodeCsprng } from '../../packages/fairness/src/node.js';
 import {
@@ -101,10 +101,22 @@ describe('All 14 Games Available & Engine Invariants', () => {
       baselineX: 50,
       angleRad: -Math.PI / 2,
       power: 0.9,
-    });
-    // Breaking shot straight up must scatter coins off center (50,50)
+      speedMode: 'fast',
+    }, true);
+    // Breaking shot straight up must scatter coins off center (50,50) and record collision events
     const moved = sim.coins.some((c, i) => Math.hypot(c.x - rack[i]!.x, c.y - rack[i]!.y) > 1);
     expect(moved).toBe(true);
+    expect(sim.frames.some((f) => f.events.some((e) => e.kind === 'hit'))).toBe(true);
+
+    // Pro ray-cast aim preview must detect a coin straight above baseline center
+    const preview = predictCarromAim(rack, 'white', 50, -Math.PI / 2);
+    expect(preview.hitKind).toBe('coin');
+    expect(preview.deflectDir).toBeDefined();
+
+    // Speed multiplier verification: turbo frame reaches further distance than slow in first 10 frames
+    const slow = simulateCarromShot(rack, 'white', { type: 'shoot', baselineX: 50, angleRad: -Math.PI / 2, power: 0.8, speedMode: 'slow' }, true);
+    const turbo = simulateCarromShot(rack, 'white', { type: 'shoot', baselineX: 50, angleRad: -Math.PI / 2, power: 0.8, speedMode: 'turbo' }, true);
+    expect(turbo.frames[4]!.striker[1]).toBeLessThan(slow.frames[4]!.striker[1]);
 
     const init = carromModule.createInitialState(carromModule.defaultConfig, {
       playerIds: ['p1', 'p2'],

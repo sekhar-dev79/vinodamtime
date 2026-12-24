@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ArrowRight, CheckCircle2, Trophy, XCircle } from 'lucide-react';
+import { audioManager } from '@vinodam/audio';
 import type { QuizBattleAction, QuizBattleState } from '@vinodam/game-quiz-battle';
 import { Badge, Button, cn } from '@vinodam/ui';
 
@@ -26,6 +27,18 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({
   const myChoice = roundAnswers[myPlayerId];
   const isReveal = state.phase === 'reveal';
   const isFinished = state.phase === 'finished';
+  const prevPhaseRef = useRef(state.phase);
+
+  useEffect(() => {
+    if (state.phase === prevPhaseRef.current) return;
+    prevPhaseRef.current = state.phase;
+    if (state.phase === 'finished') {
+      audioManager.playSfx('winner');
+    } else if (state.phase === 'reveal') {
+      const right = q && myChoice === q.correctIndex;
+      audioManager.playSfx(right ? 'correct' : 'wrong');
+    }
+  }, [state.phase, q, myChoice]);
 
   const ranked = state.playerOrder
     .slice()

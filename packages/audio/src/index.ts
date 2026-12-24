@@ -1,7 +1,25 @@
 import { getNumberAnnouncementText, getSpeechLangTag } from '@vinodam/localization';
 import type { Locale } from '@vinodam/shared-types';
 
-export type SfxType = 'draw' | 'mark' | 'claim' | 'winner' | 'start' | 'complete' | 'error' | 'pause';
+export type SfxType =
+  | 'draw'
+  | 'mark'
+  | 'claim'
+  | 'winner'
+  | 'start'
+  | 'complete'
+  | 'error'
+  | 'pause'
+  | 'dice'
+  | 'hop'
+  | 'capture'
+  | 'ladder'
+  | 'snake'
+  | 'correct'
+  | 'wrong'
+  | 'merge'
+  | 'word'
+  | 'step';
 
 /**
  * Serialized browser audio & TTS manager.
@@ -114,9 +132,139 @@ class VinodamAudioManager {
           playTone(220, 0, 0.14, 'sawtooth', 0.08);
           playTone(185, 0.12, 0.18, 'sawtooth', 0.08);
           break;
+        case 'dice':
+          for (let i = 0; i < 5; i++) {
+            playTone(300 + (i % 3) * 140 + Math.random() * 80, i * 0.045, 0.035, 'square', 0.06);
+          }
+          playTone(180, 0.24, 0.06, 'triangle', 0.12);
+          break;
+        case 'hop':
+          playTone(480, 0, 0.055, 'sine', 0.1);
+          playTone(620, 0.025, 0.045, 'triangle', 0.08);
+          break;
+        case 'capture':
+          playTone(340, 0, 0.07, 'sawtooth', 0.11);
+          playTone(180, 0.05, 0.12, 'triangle', 0.14);
+          playTone(740, 0.11, 0.16, 'sine', 0.12);
+          break;
+        case 'ladder':
+          playTone(392, 0, 0.09, 'triangle', 0.14);
+          playTone(493.88, 0.08, 0.09, 'triangle', 0.14);
+          playTone(587.33, 0.16, 0.09, 'triangle', 0.15);
+          playTone(783.99, 0.24, 0.22, 'sine', 0.18);
+          break;
+        case 'snake':
+          playTone(560, 0, 0.12, 'sawtooth', 0.08);
+          playTone(420, 0.09, 0.12, 'sawtooth', 0.08);
+          playTone(280, 0.18, 0.14, 'sawtooth', 0.08);
+          playTone(190, 0.28, 0.22, 'sine', 0.11);
+          break;
+        case 'correct':
+          playTone(587.33, 0, 0.09, 'triangle', 0.15);
+          playTone(880, 0.08, 0.2, 'sine', 0.18);
+          break;
+        case 'wrong':
+          playTone(240, 0, 0.12, 'sawtooth', 0.09);
+          playTone(170, 0.1, 0.2, 'sawtooth', 0.09);
+          break;
+        case 'merge':
+          playTone(520, 0, 0.07, 'sine', 0.13);
+          playTone(780, 0.04, 0.11, 'triangle', 0.14);
+          break;
+        case 'word':
+          playTone(523.25, 0, 0.08, 'sine', 0.13);
+          playTone(659.25, 0.06, 0.09, 'sine', 0.14);
+          playTone(1046.5, 0.12, 0.22, 'triangle', 0.16);
+          break;
+        case 'step':
+          playTone(420, 0, 0.032, 'sine', 0.065);
+          break;
       }
     } catch {
       // Never break gameplay due to audio hardware errors
+    }
+  }
+
+  /** Realistic turned-wood Carrom coin clack scaled by collision impact intensity (0.1..1) */
+  playCarromHit(intensity = 0.6): void {
+    if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
+    try {
+      if (!this.unlocked) this.unlock();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const power = Math.max(0.15, Math.min(1, intensity));
+      // Short filtered wooden click + resonant body pop
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1100 + power * 700, now);
+      osc.frequency.exponentialRampToValueAtTime(340, now + 0.038);
+      gain.gain.setValueAtTime(Math.max(0.001, this.volume * 0.24 * power), now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.045);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.05);
+    } catch {
+      // ignore
+    }
+  }
+
+  /** Deep wooden rail bounce thunk */
+  playCarromWall(intensity = 0.5): void {
+    if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
+    try {
+      if (!this.unlocked) this.unlock();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const power = Math.max(0.15, Math.min(1, intensity));
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(240 + power * 110, now);
+      osc.frequency.exponentialRampToValueAtTime(95, now + 0.06);
+      gain.gain.setValueAtTime(Math.max(0.001, this.volume * 0.2 * power), now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.07);
+    } catch {
+      // ignore
+    }
+  }
+
+  /** Crisp hollow pocket drop sound */
+  playCarromPocket(): void {
+    if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
+    try {
+      if (!this.unlocked) this.unlock();
+      if (!this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+      gain.gain.setValueAtTime(Math.max(0.001, this.volume * 0.26), now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.17);
+      // subtle chime confirmation
+      const chime = this.ctx.createOscillator();
+      const cg = this.ctx.createGain();
+      chime.type = 'triangle';
+      chime.frequency.setValueAtTime(920, now + 0.05);
+      cg.gain.setValueAtTime(Math.max(0.001, this.volume * 0.12), now + 0.05);
+      cg.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+      chime.connect(cg);
+      cg.connect(this.ctx.destination);
+      chime.start(now + 0.05);
+      chime.stop(now + 0.23);
+    } catch {
+      // ignore
     }
   }
 
