@@ -620,7 +620,7 @@ export const ConfigureGamePage: React.FC = () => {
       </details>
 
       {/* Sticky Bottom Launch Bar */}
-      <div className="fixed bottom-16 md:bottom-0 inset-x-0 z-30 border-t border-[var(--vt-border)] bg-[var(--vt-surface)] px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+      <div className="fixed bottom-16 md:bottom-0 inset-x-0 z-30 border-t border-[var(--vt-border)] bg-[var(--vt-surface)] px-4 pt-3 pb-4 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
         <div className="mx-auto max-w-3xl flex flex-col gap-1.5">
           {error && <p role="alert" className="text-xs font-bold text-[#DC2626]">{error}</p>}
           <div className="flex items-center justify-between gap-3">

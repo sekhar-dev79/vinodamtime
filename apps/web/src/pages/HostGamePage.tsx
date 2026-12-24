@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  ChevronDown,
   Maximize2,
   Minimize2,
   Pause,
@@ -232,7 +233,7 @@ export const HostGamePage: React.FC = () => {
       </div>
 
       {/* Always-accessible Sticky Caller Bar (one thumb on mobile!) */}
-      <Card className="p-3 sm:p-4 space-y-3">
+      <Card className="sticky top-2 z-30 p-3 sm:p-4 space-y-3 bg-[var(--vt-surface)]/95 backdrop-blur-md">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <NumberBall value={jaldiState.currentNumber} size={tvMode ? 'xl' : 'md'} pulse />
@@ -275,16 +276,22 @@ export const HostGamePage: React.FC = () => {
           <Button size="sm" variant={jaldiState.callingMode === 'automatic' ? 'accent' : 'outline'} onClick={() => handleModeToggle('automatic')}>
             Auto ({jaldiState.autoIntervalSeconds}s)
           </Button>
-          <select
-            aria-label="Auto call interval"
-            value={jaldiState.autoIntervalSeconds}
-            onChange={(e) => handleModeToggle(jaldiState.callingMode, Number(e.target.value))}
-            className="h-9 rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 text-xs font-bold"
-          >
-            {AUTO_CALL_PRESET_SECONDS.map((s) => (
-              <option key={s} value={s}>{s}s</option>
-            ))}
-          </select>
+          <div className="relative inline-flex items-center">
+            <select
+              aria-label="Auto call interval"
+              value={jaldiState.autoIntervalSeconds}
+              onChange={(e) => handleModeToggle(jaldiState.callingMode, Number(e.target.value))}
+              className="appearance-none h-9 rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] pl-2.5 pr-6 py-0 text-xs font-bold leading-9 text-[var(--vt-fg)] cursor-pointer"
+            >
+              {AUTO_CALL_PRESET_SECONDS.map((s) => (
+                <option key={s} value={s}>{s}s</option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-1.5 h-3.5 w-3.5 text-[var(--vt-fg-muted)]"
+            />
+          </div>
           <Button
             size="sm"
             variant="outline"

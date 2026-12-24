@@ -172,7 +172,7 @@ export const RoomLobbyPage: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-4xl px-3 sm:px-4 py-4 sm:py-6 pb-28 sm:pb-10 space-y-4">
+    <div className="mx-auto max-w-4xl px-3 sm:px-4 py-4 sm:py-6 pb-36 sm:pb-12 space-y-4">
       {/* Compact Mobile-First Room Code Card */}
       <Card className="p-4 sm:p-5 space-y-3">
         <div className="flex items-start justify-between gap-3">
@@ -444,11 +444,11 @@ export const RoomLobbyPage: React.FC = () => {
       </Card>
 
       {/* Sticky Thumb-Friendly Bottom Action Bar */}
-      <div className="fixed bottom-16 md:bottom-0 inset-x-0 z-30 border-t border-[var(--vt-border)] bg-[var(--vt-surface)] px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+      <div className="fixed bottom-16 md:bottom-0 inset-x-0 z-30 border-t border-[var(--vt-border)] bg-[var(--vt-surface)] px-4 pt-3 pb-4 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
         <div className="mx-auto max-w-4xl flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase text-[var(--vt-fg-muted)]">
-              {isJaldi ? `${totalTickets} tickets` : `${room.players.length} players`}
+              {isJaldi ? `${totalTickets} ticket${totalTickets === 1 ? '' : 's'}` : `${room.players.length} player${room.players.length === 1 ? '' : 's'}`}
             </p>
             <p className="font-display text-lg font-extrabold text-[var(--vt-primary)] leading-tight tabular-nums truncate">
               {isJaldi ? (ticketCost > 0 ? `Pool: ${totalPool}` : 'Free Fun Game') : selectedGame?.name}
