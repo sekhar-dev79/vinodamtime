@@ -44,13 +44,32 @@ export class VinodamApiClient {
       headers.Authorization = `Bearer ${this.bearerToken}`;
     }
 
-    const res = await fetch(`${this.baseUrl}${path}`, {
-      ...init,
-      headers,
-      credentials: 'include',
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${this.baseUrl}${path}`, {
+        ...init,
+        headers,
+        credentials: 'include',
+      });
+    } catch {
+      throw new ApiClientError(
+        'BACKEND_UNAVAILABLE',
+        'Cannot reach the live multiplayer server right now. Check your connection or make sure the backend server (VITE_API_URL) is running.',
+        0,
+      );
+    }
 
-    const json = (await res.json().catch(() => null)) as ApiResponse<T> | null;
+    const contentType = res.headers.get('content-type') ?? '';
+    const json = contentType.includes('application/json')
+      ? ((await res.json().catch(() => null)) as ApiResponse<T> | null)
+      : null;
+    if (!json && !contentType.includes('application/json')) {
+      throw new ApiClientError(
+        'BACKEND_UNAVAILABLE',
+        'Live multiplayer backend is not connected on this deployment yet. Solo & Offline games work right now — connect apps/server (VITE_API_URL / VITE_SOCKET_URL) to enable online rooms.',
+        res.status,
+      );
+    }
     if (!res.ok || !json || !json.ok) {
       const err = json && !json.ok ? json.error : { code: 'NETWORK_ERROR', message: 'Request failed.' };
       throw new ApiClientError(err.code, err.message, res.status, err.details);

@@ -178,7 +178,7 @@ export function createExpressApp(deps: {
       const { session, token } = await roomService.createGuestSession(parsed.data);
       res.cookie(env.SESSION_COOKIE_NAME, token, {
         httpOnly: true,
-        sameSite: 'lax',
+        sameSite: env.SESSION_COOKIE_SECURE ? 'none' : 'lax',
         secure: env.SESSION_COOKIE_SECURE,
         maxAge: env.SESSION_TTL_HOURS * 3600_000,
         path: '/',

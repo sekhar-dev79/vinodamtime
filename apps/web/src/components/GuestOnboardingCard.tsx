@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ApiClientError } from '@vinodam/api-client';
 import { AvatarPicker, Button, Card, Input } from '@vinodam/ui';
 import { useAppStore } from '../state/useAppStore';
 
@@ -12,10 +14,12 @@ export const GuestOnboardingCard: React.FC<{
   const [avatarId, setAvatarId] = useState('peacock');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [backendOffline, setBackendOffline] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setBackendOffline(false);
     const trimmed = nickname.trim();
     if (trimmed.length < 2) {
       setError('Please pick a nickname with at least 2 characters.');
@@ -26,6 +30,9 @@ export const GuestOnboardingCard: React.FC<{
       await ensureGuestSession(trimmed, avatarId);
       await onComplete();
     } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'BACKEND_UNAVAILABLE') {
+        setBackendOffline(true);
+      }
       setError(err instanceof Error ? err.message : 'Unable to start guest session.');
     } finally {
       setLoading(false);
@@ -45,13 +52,34 @@ export const GuestOnboardingCard: React.FC<{
           value={nickname}
           onChange={(e) => setNickname(e.target.value)}
           maxLength={24}
-          error={error ?? undefined}
           autoFocus
         />
         <div>
           <span className="mb-2 block text-sm font-semibold">Avatar</span>
           <AvatarPicker value={avatarId} onChange={setAvatarId} />
         </div>
+        {error && (
+          <div
+            role="alert"
+            className="rounded-xl border border-[#DC2626]/40 bg-[#DC2626]/10 p-3 text-sm font-semibold text-[#DC2626] space-y-2.5"
+          >
+            <p>{error}</p>
+            {backendOffline && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Link to="/solo/jaldi-five">
+                  <Button type="button" size="sm" variant="accent">
+                    Play Jaldi Five Solo Now
+                  </Button>
+                </Link>
+                <Link to="/solo">
+                  <Button type="button" size="sm" variant="outline">
+                    All Solo / Offline Games
+                  </Button>
+                </Link>
+              </div>
+            )}
+          </div>
+        )}
         <Button type="submit" size="lg" loading={loading}>
           {submitLabel}
         </Button>
