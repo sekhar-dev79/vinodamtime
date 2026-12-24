@@ -189,6 +189,10 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     const token = typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null;
     if (!token) {
+      // Gently warm up remote backend on first visit (never blocks UI or errors on static-only preview)
+      if (import.meta.env.VITE_API_URL) {
+        void apiClient.getHealth().catch(() => {});
+      }
       set({ session: null, sessionChecked: true });
       return;
     }

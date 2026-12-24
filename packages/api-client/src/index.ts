@@ -44,18 +44,41 @@ export class VinodamApiClient {
       headers.Authorization = `Bearer ${this.bearerToken}`;
     }
 
-    let res: Response;
-    try {
-      res = await fetch(`${this.baseUrl}${path}`, {
-        ...init,
-        headers,
-        credentials: 'include',
-      });
-    } catch {
+    let res: Response | null = null;
+    let lastError: unknown = null;
+    const method = (init.method ?? 'GET').toUpperCase();
+    // Retry once on transient network / free-tier cold-start failures for idempotent or guest bootstrap calls
+    const maxAttempts = method === 'GET' || path === '/auth/guest' ? 2 : 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 35_000);
+        try {
+          res = await fetch(`${this.baseUrl}${path}`, {
+            ...init,
+            headers,
+            credentials: 'include',
+            signal: controller.signal,
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+        break;
+      } catch (err) {
+        lastError = err;
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+      }
+    }
+
+    if (!res) {
       throw new ApiClientError(
         'BACKEND_UNAVAILABLE',
-        'Cannot reach the live multiplayer server right now. Check your connection or make sure the backend server (VITE_API_URL) is running.',
+        'Cannot reach the live multiplayer server right now. If using free hosting, it may be waking up (~30s) — please try again in a moment.',
         0,
+        lastError instanceof Error ? lastError.message : undefined,
       );
     }
 

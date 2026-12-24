@@ -1,5 +1,24 @@
 # Deployment Guide — VinodamTime
 
+## 100% Free Multi-City Stack (Hyderabad / Bangalore / Vizag on Mobile Data)
+
+Total cost: **\$0.00/month** (no credit card required). Uses HTTPS + WSS WebSockets over port 443 so players on **Jio, Airtel, Vi, and broadband Wi-Fi** never hit WebRTC NAT blocks.
+
+1. **Frontend (Already Live — \$0):** Vercel Hobby (`https://vinodamtime.vercel.app`), auto-deployed from `sekhar-dev79/vinodamtime`.
+2. **Database (\$0 Free Tier):** MongoDB Atlas **M0 Free** cluster in **AWS Mumbai (`ap-south-1`)** for lowest latency across India (built-in replica set for atomic coin transactions).
+   - Create DB user → Network Access: allow `0.0.0.0/0` → copy `mongodb+srv://...` URI.
+3. **Real-Time Server (\$0 Free Tier):** Render Free Web Service in **Singapore** (defined in `render.yaml`).
+   - Connect `sekhar-dev79/vinodamtime` via **New → Blueprint**.
+   - Paste `MONGODB_URI` when prompted and deploy.
+   - Verify `https://<your-render-url>/api/v1/health` returns `{"ok":true,...}`.
+4. **Link Frontend → Backend:** In Vercel (`vinodamtime` → Settings → Environment Variables), add:
+   - `VITE_API_URL=https://<your-render-url>/api/v1`
+   - `VITE_SOCKET_URL=https://<your-render-url>`
+   - Trigger a production **Redeploy**.
+5. **Optional Zero-Sleep Keep-Alive (\$0):** Add a free **UptimeRobot** HTTP monitor pinging `https://<your-render-url>/api/v1/health` every 10 minutes (1 service fits inside Render's 750 free hours/month).
+
+---
+
 ## Recommended Initial Architecture (Cost-Effective Single Instance)
 
 - **Frontend (`apps/web` & `apps/admin`):** Static build (`dist/`) served via CDN/static host (HTTPS mandatory) or Nginx/Caddy with SPA fallback and `sw.js` served with `Cache-Control: no-cache`.

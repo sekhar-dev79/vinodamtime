@@ -78,6 +78,10 @@ export function createExpressApp(deps: {
         if (env.corsOriginList.includes(origin) || env.NODE_ENV !== 'production') {
           return cb(null, true);
         }
+        // Allow Vercel preview URLs specifically for this project when deployed on Vercel
+        if (/^https:\/\/vinodamtime(-[a-z0-9-]+)?\.vercel\.app$/.test(origin)) {
+          return cb(null, true);
+        }
         return cb(new Error('Not allowed by CORS'));
       },
       credentials: true,
@@ -405,7 +409,7 @@ export function createExpressApp(deps: {
       });
       res.cookie(ADMIN_COOKIE_NAME, token, {
         httpOnly: true,
-        sameSite: 'lax',
+        sameSite: env.SESSION_COOKIE_SECURE ? 'none' : 'lax',
         secure: env.SESSION_COOKIE_SECURE,
         maxAge: 8 * 3600_000,
         path: '/',

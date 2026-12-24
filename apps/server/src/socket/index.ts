@@ -62,7 +62,12 @@ export function attachSocketServer(deps: {
     {
       cors: {
         origin: (origin, cb) => {
-          if (!origin || env.corsOriginList.includes(origin) || env.NODE_ENV !== 'production') {
+          if (
+            !origin ||
+            env.corsOriginList.includes(origin) ||
+            env.NODE_ENV !== 'production' ||
+            /^https:\/\/vinodamtime(-[a-z0-9-]+)?\.vercel\.app$/.test(origin)
+          ) {
             cb(null, true);
           } else {
             cb(new Error('Origin not permitted'));

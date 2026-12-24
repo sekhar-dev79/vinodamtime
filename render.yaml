@@ -2,6 +2,7 @@ services:
   - type: web
     name: vinodamtime-server
     runtime: docker
+    region: singapore
     dockerfilePath: ./infrastructure/Dockerfile.server
     dockerContext: .
     plan: free
