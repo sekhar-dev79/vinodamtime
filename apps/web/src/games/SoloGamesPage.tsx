@@ -4,6 +4,8 @@ import { ArrowLeft, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import { GAME_CATALOG } from '@vinodam/config';
 import { fisherYatesShuffle, generateNumberSequence, type RandomSource } from '@vinodam/fairness';
+import { battle2048Module, type Battle2048Action, type Battle2048State } from '@vinodam/game-battle-2048';
+import { carromModule, type CarromAction, type CarromState } from '@vinodam/game-carrom';
 import { createColorRushPrompt, COLOR_OPTIONS } from '@vinodam/game-color-rush';
 import { connectFourModule, type ConnectFourState } from '@vinodam/game-connect-four';
 import {
@@ -11,10 +13,15 @@ import {
   evaluatePattern,
   generateTambolaTicket,
 } from '@vinodam/game-jaldi-five';
+import { ludoModule, type LudoAction, type LudoState } from '@vinodam/game-ludo';
+import { mazeRaceModule, type MazeRaceAction, type MazeRaceState } from '@vinodam/game-maze-race';
 import { createMemoryDeck, type MemoryCard, type MemoryTheme } from '@vinodam/game-memory-match';
 import { createNumberRushBoard, getNextExpectedNumber } from '@vinodam/game-number-rush';
+import { quizBattleModule, type QuizBattleAction, type QuizBattleState, type QuizCategory } from '@vinodam/game-quiz-battle';
 import { computeAverageReactionMs, sampleReactionDelayMs, type ReactionRoundResult } from '@vinodam/game-reaction-battle';
+import { snakeLadderModule, type SnakeLadderAction, type SnakeLadderState } from '@vinodam/game-snake-and-ladder';
 import { ticTacToeModule, type TicTacToeState } from '@vinodam/game-tic-tac-toe';
+import { wordHuntModule, type WordHuntAction, type WordHuntLanguage, type WordHuntState } from '@vinodam/game-word-hunt';
 import type { JaldiTicketDto } from '@vinodam/shared-types';
 import { appendLocalGameHistory } from '@vinodam/storage';
 import { Badge, Button, Card, cn } from '@vinodam/ui';
@@ -23,6 +30,13 @@ import { TambolaBoard } from '../components/TambolaBoard';
 import { NumberBall } from '../components/NumberBall';
 import { TambolaTicketView } from '../components/TambolaTicketView';
 import { useAppStore } from '../state/useAppStore';
+import { Battle2048GameView } from './Battle2048GameView';
+import { CarromGameView } from './CarromGameView';
+import { LudoGameView } from './LudoGameView';
+import { MazeRaceGameView } from './MazeRaceGameView';
+import { QuizBattleGameView } from './QuizBattleGameView';
+import { SnakeLadderGameView } from './SnakeLadderGameView';
+import { WordHuntGameView } from './WordHuntGameView';
 
 // Local browser CSPRNG implementing RandomSource via crypto.getRandomValues (rejection-sampled, unbiased)
 const browserRng: RandomSource = {
@@ -81,6 +95,13 @@ export const SoloGamesPage: React.FC = () => {
       {gameId === 'number-rush' && <SoloNumberRush />}
       {gameId === 'color-rush' && <SoloColorRush />}
       {gameId === 'reaction-battle' && <SoloReactionBattle />}
+      {gameId === 'ludo' && <SoloLudo />}
+      {gameId === 'snake-and-ladder' && <SoloSnakeLadder />}
+      {gameId === 'carrom' && <SoloCarrom />}
+      {gameId === 'word-hunt' && <SoloWordHunt />}
+      {gameId === 'quiz-battle' && <SoloQuizBattle />}
+      {gameId === 'maze-race' && <SoloMazeRace />}
+      {gameId === 'battle-2048' && <SoloBattle2048 />}
     </div>
   );
 };
@@ -606,6 +627,277 @@ const SoloReactionBattle: React.FC = () => {
           <RotateCcw className="h-4 w-4" /> Play Again
         </Button>
       )}
+    </Card>
+  );
+};
+
+/* --- 8. Ludo (Solo vs Bots or Pass & Play 2P/4P) --- */
+const SoloLudo: React.FC = () => {
+  const [mode, setMode] = useState<'bot' | 'local2' | 'local4'>('bot');
+  const makeState = (m: 'bot' | 'local2' | 'local4') => {
+    const ids =
+      m === 'bot' ? ['You', 'Bot-1', 'Bot-2', 'Bot-3']
+      : m === 'local2' ? ['Player 1', 'Player 2']
+      : ['Player 1', 'Player 2', 'Player 3', 'Player 4'];
+    return ludoModule.createInitialState(ludoModule.defaultConfig, {
+      playerIds: ids,
+      rng: browserRng,
+      nowIso: new Date().toISOString(),
+    }).state;
+  };
+  const [state, setState] = useState<LudoState>(() => makeState('bot'));
+  const reset = (m: 'bot' | 'local2' | 'local4' = mode) => { setMode(m); setState(makeState(m)); };
+
+  const runAction = (action: LudoAction) => {
+    const cfg = ludoModule.defaultConfig;
+    if (!ludoModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
+    let res = ludoModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
+    let safety = 0;
+    while (!res.completed && res.state.currentTurnPlayerId.startsWith('Bot') && safety < 14) {
+      safety++;
+      const botId = res.state.currentTurnPlayerId;
+      const botAct = ludoModule.getBotAction?.(res.state, botId, 'medium', cfg, browserRng);
+      if (!botAct) break;
+      res = ludoModule.applyAction(res.state, botId, botAct, cfg, browserRng);
+    }
+    setState(res.state);
+  };
+
+  return (
+    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+      <h1 className="vt-heading text-2xl font-extrabold">Ludo</h1>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs 3 Bots</Button>
+        <Button size="sm" variant={mode === 'local2' ? 'primary' : 'outline'} onClick={() => reset('local2')}>2P Pass &amp; Play</Button>
+        <Button size="sm" variant={mode === 'local4' ? 'primary' : 'outline'} onClick={() => reset('local4')}>4P Pass &amp; Play</Button>
+        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+      </div>
+      <LudoGameView
+        state={state}
+        playerName={(id) => id.replace('-', ' ')}
+        canAct={!state.winnerPlayerId && (mode !== 'bot' || state.currentTurnPlayerId === 'You')}
+        onAction={runAction}
+      />
+    </Card>
+  );
+};
+
+/* --- 9. Snake & Ladder --- */
+const SoloSnakeLadder: React.FC = () => {
+  const [mode, setMode] = useState<'bot' | 'local2' | 'local4'>('bot');
+  const makeState = (m: 'bot' | 'local2' | 'local4') => {
+    const ids =
+      m === 'bot' ? ['You', 'Bot']
+      : m === 'local2' ? ['Player 1', 'Player 2']
+      : ['Player 1', 'Player 2', 'Player 3', 'Player 4'];
+    return snakeLadderModule.createInitialState(snakeLadderModule.defaultConfig, {
+      playerIds: ids,
+      rng: browserRng,
+      nowIso: new Date().toISOString(),
+    }).state;
+  };
+  const [state, setState] = useState<SnakeLadderState>(() => makeState('bot'));
+  const reset = (m: 'bot' | 'local2' | 'local4' = mode) => { setMode(m); setState(makeState(m)); };
+
+  const runAction = (action: SnakeLadderAction) => {
+    const cfg = snakeLadderModule.defaultConfig;
+    if (!snakeLadderModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
+    let res = snakeLadderModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
+    let safety = 0;
+    while (!res.completed && res.state.currentTurnPlayerId.startsWith('Bot') && safety < 6) {
+      safety++;
+      res = snakeLadderModule.applyAction(res.state, res.state.currentTurnPlayerId, { type: 'roll' }, cfg, browserRng);
+    }
+    setState(res.state);
+  };
+
+  return (
+    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+      <h1 className="vt-heading text-2xl font-extrabold">Snake &amp; Ladder</h1>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs Bot</Button>
+        <Button size="sm" variant={mode === 'local2' ? 'primary' : 'outline'} onClick={() => reset('local2')}>2P Local</Button>
+        <Button size="sm" variant={mode === 'local4' ? 'primary' : 'outline'} onClick={() => reset('local4')}>4P Local</Button>
+        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+      </div>
+      <SnakeLadderGameView
+        state={state}
+        playerName={(id) => id}
+        canAct={!state.winnerPlayerId}
+        onAction={runAction}
+      />
+    </Card>
+  );
+};
+
+/* --- 10. Carrom --- */
+const SoloCarrom: React.FC = () => {
+  const [mode, setMode] = useState<'bot' | 'local'>('bot');
+  const makeState = (m: 'bot' | 'local') =>
+    carromModule.createInitialState(carromModule.defaultConfig, {
+      playerIds: m === 'bot' ? ['You', 'Bot'] : ['Player 1', 'Player 2'],
+      rng: browserRng,
+      nowIso: new Date().toISOString(),
+    }).state;
+  const [state, setState] = useState<CarromState>(() => makeState('bot'));
+  const reset = (m: 'bot' | 'local' = mode) => { setMode(m); setState(makeState(m)); };
+
+  const runAction = (action: CarromAction) => {
+    const cfg = carromModule.defaultConfig;
+    if (!carromModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
+    let res = carromModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
+    let safety = 0;
+    while (!res.completed && res.state.currentTurnPlayerId === 'Bot' && safety < 5) {
+      safety++;
+      const botAct = carromModule.getBotAction?.(res.state, 'Bot', 'medium', cfg, browserRng);
+      if (!botAct) break;
+      res = carromModule.applyAction(res.state, 'Bot', botAct, cfg, browserRng);
+    }
+    setState(res.state);
+  };
+
+  return (
+    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+      <h1 className="vt-heading text-2xl font-extrabold">Carrom</h1>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs Bot</Button>
+        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => reset('local')}>2P Pass &amp; Play</Button>
+        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+      </div>
+      <CarromGameView
+        state={state}
+        playerName={(id) => id}
+        canAct={!state.winnerPlayerId}
+        onAction={runAction}
+      />
+    </Card>
+  );
+};
+
+/* --- 11. Word Hunt --- */
+const SoloWordHunt: React.FC = () => {
+  const [lang, setLang] = useState<WordHuntLanguage>('en');
+  const makeState = (l: WordHuntLanguage) =>
+    wordHuntModule.createInitialState(
+      { gridSize: 8, language: l, category: 'mixed', wordCount: 6 },
+      { playerIds: ['You'], rng: browserRng, nowIso: new Date().toISOString() },
+    ).state;
+  const [state, setState] = useState<WordHuntState>(() => makeState('en'));
+  const reset = (l: WordHuntLanguage = lang) => { setLang(l); setState(makeState(l)); };
+
+  const runAction = (action: WordHuntAction) => {
+    const cfg = { gridSize: 8 as const, language: lang, category: 'mixed' as const, wordCount: 6 };
+    if (!wordHuntModule.validateAction(state, 'You', action, cfg).valid) return;
+    const res = wordHuntModule.applyAction(state, 'You', action, cfg, browserRng);
+    setState(res.state);
+  };
+
+  return (
+    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+      <h1 className="vt-heading text-2xl font-extrabold">Word Hunt</h1>
+      <div className="flex flex-wrap justify-center gap-2">
+        {([['en', 'English'], ['te', 'తెలుగు'], ['hi', 'हिन्दी']] as const).map(([code, label]) => (
+          <Button key={code} size="sm" variant={lang === code ? 'primary' : 'outline'} onClick={() => reset(code)}>
+            {label}
+          </Button>
+        ))}
+        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+      </div>
+      <WordHuntGameView state={state} playerName={(id) => id} canAct onAction={runAction} />
+    </Card>
+  );
+};
+
+/* --- 12. Quiz Battle --- */
+const SoloQuizBattle: React.FC = () => {
+  const [cat, setCat] = useState<QuizCategory>('all');
+  const makeState = (c: QuizCategory) =>
+    quizBattleModule.createInitialState(
+      { category: c, questionCount: 6 },
+      { playerIds: ['You'], rng: browserRng, nowIso: new Date().toISOString() },
+    ).state;
+  const [state, setState] = useState<QuizBattleState>(() => makeState('all'));
+  const reset = (c: QuizCategory = cat) => { setCat(c); setState(makeState(c)); };
+
+  const runAction = (action: QuizBattleAction) => {
+    const cfg = { category: cat, questionCount: 6 };
+    if (!quizBattleModule.validateAction(state, 'You', action, cfg).valid) return;
+    const res = quizBattleModule.applyAction(state, 'You', action, cfg, browserRng);
+    setState(res.state);
+  };
+
+  return (
+    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+      <h1 className="vt-heading text-2xl font-extrabold">Quiz Battle</h1>
+      <div className="flex flex-wrap justify-center gap-1.5">
+        {(['all', 'india', 'festivals', 'science', 'sports', 'fun'] as const).map((c) => (
+          <Button key={c} size="sm" variant={cat === c ? 'primary' : 'outline'} onClick={() => reset(c)} className="capitalize">
+            {c}
+          </Button>
+        ))}
+        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+      </div>
+      <QuizBattleGameView state={state} myPlayerId="You" isHost playerName={(id) => id} onAction={runAction} />
+    </Card>
+  );
+};
+
+/* --- 13. Maze Race --- */
+const SoloMazeRace: React.FC = () => {
+  const [size, setSize] = useState<9 | 11 | 13>(11);
+  const makeState = (sz: 9 | 11 | 13) =>
+    mazeRaceModule.createInitialState({ size: sz }, { playerIds: ['You'], rng: browserRng, nowIso: new Date().toISOString() }).state;
+  const [state, setState] = useState<MazeRaceState>(() => makeState(11));
+  const reset = (sz: 9 | 11 | 13 = size) => { setSize(sz); setState(makeState(sz)); };
+
+  const runAction = (action: MazeRaceAction) => {
+    const cfg = { size };
+    if (!mazeRaceModule.validateAction(state, 'You', action, cfg).valid) return;
+    setState(mazeRaceModule.applyAction(state, 'You', action, cfg, browserRng).state);
+  };
+
+  return (
+    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+      <h1 className="vt-heading text-2xl font-extrabold">Maze Race</h1>
+      <div className="flex flex-wrap justify-center gap-2">
+        {([9, 11, 13] as const).map((sz) => (
+          <Button key={sz} size="sm" variant={size === sz ? 'primary' : 'outline'} onClick={() => reset(sz)}>
+            {sz}×{sz}
+          </Button>
+        ))}
+        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+      </div>
+      <MazeRaceGameView state={state} myPlayerId="You" playerName={(id) => id} canAct onAction={runAction} />
+    </Card>
+  );
+};
+
+/* --- 14. 2048 Battle --- */
+const SoloBattle2048: React.FC = () => {
+  const [target, setTarget] = useState<512 | 1024 | 2048>(2048);
+  const makeState = (t: 512 | 1024 | 2048) =>
+    battle2048Module.createInitialState({ targetTile: t }, { playerIds: ['You'], rng: browserRng, nowIso: new Date().toISOString() }).state;
+  const [state, setState] = useState<Battle2048State>(() => makeState(2048));
+  const reset = (t: 512 | 1024 | 2048 = target) => { setTarget(t); setState(makeState(t)); };
+
+  const runAction = (action: Battle2048Action) => {
+    const cfg = { targetTile: target };
+    if (!battle2048Module.validateAction(state, 'You', action, cfg).valid) return;
+    setState(battle2048Module.applyAction(state, 'You', action, cfg, browserRng).state);
+  };
+
+  return (
+    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+      <h1 className="vt-heading text-2xl font-extrabold">2048 Battle</h1>
+      <div className="flex flex-wrap justify-center gap-2">
+        {([512, 1024, 2048] as const).map((t) => (
+          <Button key={t} size="sm" variant={target === t ? 'primary' : 'outline'} onClick={() => reset(t)}>
+            Goal {t}
+          </Button>
+        ))}
+        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+      </div>
+      <Battle2048GameView state={state} myPlayerId="You" playerName={(id) => id} canAct onAction={runAction} />
     </Card>
   );
 };

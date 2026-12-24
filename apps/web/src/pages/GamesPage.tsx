@@ -6,13 +6,14 @@ import { Badge, Button, Card } from '@vinodam/ui';
 import { GameArtwork } from '../components/GameArtwork';
 
 export const GamesPage: React.FC = () => {
-  const [filter, setFilter] = useState<'all' | 'available' | 'online' | 'offline' | 'coming_soon'>('all');
+  const [filter, setFilter] = useState<'all' | 'online' | 'offline' | 'traditional' | 'brain'>('all');
 
   const filtered = GAME_CATALOG.filter((g) => {
-    if (filter === 'available') return g.status === 'available';
-    if (filter === 'online') return g.status === 'available' && g.supportedModes.includes('online_private');
-    if (filter === 'offline') return g.status === 'available' && g.offlineCapable;
-    if (filter === 'coming_soon') return g.status === 'coming_soon';
+    if (g.status !== 'available') return false;
+    if (filter === 'online') return g.supportedModes.includes('online_private');
+    if (filter === 'offline') return g.offlineCapable;
+    if (filter === 'traditional') return g.category === 'traditional';
+    if (filter === 'brain') return g.category === 'brain' || g.category === 'party';
     return true;
   });
 
@@ -20,16 +21,16 @@ export const GamesPage: React.FC = () => {
     <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
       <h1 className="font-display text-3xl font-extrabold">Explore Games</h1>
       <p className="mt-1 text-sm sm:text-base text-[var(--vt-fg-muted)]">
-        Playable multiplayer & offline games today, plus planned family favorites clearly marked as Coming Soon.
+        All {GAME_CATALOG.length} family digital games are live and playable — online with friends, solo, or offline!
       </p>
 
       <div className="mt-5 flex flex-wrap gap-2" role="tablist" aria-label="Filter games">
         {[
-          { id: 'all', label: 'All (14)' },
-          { id: 'available', label: 'Playable Now (7)' },
+          { id: 'all', label: `All (${GAME_CATALOG.length})` },
           { id: 'online', label: 'Online Rooms' },
           { id: 'offline', label: 'Offline Ready' },
-          { id: 'coming_soon', label: 'Coming Soon' },
+          { id: 'traditional', label: 'Traditional' },
+          { id: 'brain', label: 'Brain & Quiz' },
         ].map((tab) => (
           <Button
             key={tab.id}

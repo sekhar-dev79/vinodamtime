@@ -249,7 +249,7 @@ export function attachSocketServer(deps: {
         if (game.gameType === 'jaldi-five') {
           return { room, game: await jaldiService.getProjectedState(game.gameId, session.playerId) };
         }
-        return { room, game: turnGameService.toDto(game) };
+        return { room, game: turnGameService.toDto(game, session.playerId) };
       });
     });
 
@@ -386,10 +386,18 @@ export function attachSocketServer(deps: {
         const roomCode = roomCodeSchema.parse(payload?.roomCode);
         const roomRec = await roomService.assertHost(roomCode, session.playerId);
         if (turnGameService.supports(roomRec.selectedGameId)) {
-          const state = await turnGameService.startGame(roomCode, session.playerId);
+          const { raw, dto } = await turnGameService.startGame(roomCode, session.playerId);
           await broadcastRoom(roomCode);
-          io.to(`room:${roomCode}`).emit('game:state', state);
-          return state;
+          if (turnGameService.needsPerPlayerSanitization(raw.gameType)) {
+            const sockets = await io.in(`room:${roomCode}`).fetchSockets();
+            for (const s of sockets) {
+              const pid = s.data.session?.playerId;
+              s.emit('game:state', turnGameService.toDto(raw, pid));
+            }
+          } else {
+            io.to(`room:${roomCode}`).emit('game:state', dto);
+          }
+          return dto;
         }
         const state = await jaldiService.startGame(roomCode, session.playerId, payload?.idempotencyKey);
         await broadcastRoom(roomCode);
@@ -455,17 +463,25 @@ export function attachSocketServer(deps: {
       handle(socket.id, cb, async () => {
         const session = requirePlayer();
         const parsed = socketGameActionSchema.parse(payload);
-        const state = await turnGameService.applyAction(
+        const { raw, dto } = await turnGameService.applyAction(
           parsed.roomCode,
           parsed.gameId,
           session.playerId,
           parsed.action,
         );
-        io.to(`room:${parsed.roomCode}`).emit('game:state', state);
-        if (state.status === 'COMPLETED') {
+        if (turnGameService.needsPerPlayerSanitization(raw.gameType)) {
+          const sockets = await io.in(`room:${parsed.roomCode}`).fetchSockets();
+          for (const s of sockets) {
+            const pid = s.data.session?.playerId;
+            s.emit('game:state', turnGameService.toDto(raw, pid));
+          }
+        } else {
+          io.to(`room:${parsed.roomCode}`).emit('game:state', dto);
+        }
+        if (dto.status === 'COMPLETED') {
           await broadcastRoom(parsed.roomCode);
         }
-        return state;
+        return dto;
       });
     });
 

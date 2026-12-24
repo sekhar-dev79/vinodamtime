@@ -105,19 +105,115 @@ export const GameArtwork: React.FC<{ gameId: GameId; className?: string }> = ({ 
             <path d="M94 22L74 52H90L86 74L108 42H92L94 22Z" fill={p.fg} />
           </>
         )}
-        {gameId !== 'jaldi-five' &&
-          gameId !== 'tic-tac-toe' &&
-          gameId !== 'connect-four' &&
-          gameId !== 'memory-match' &&
-          gameId !== 'number-rush' &&
-          gameId !== 'color-rush' &&
-          gameId !== 'reaction-battle' && (
-            <>
-              <rect x="46" y="20" width="88" height="56" rx="14" fill="#FFF" stroke={p.fg} strokeWidth="3" strokeDasharray="6 4" />
-              <circle cx="90" cy="48" r="12" fill={p.accent} />
-              <text x="90" y="52" textAnchor="middle" fill="#FFF" fontSize="10" fontWeight="800">★</text>
-            </>
-          )}
+        {gameId === 'ludo' && (
+          <>
+            <rect x="52" y="10" width="76" height="76" rx="10" fill="#FFFDF9" stroke="#334155" strokeWidth="2.5" />
+            <rect x="56" y="14" width="28" height="28" rx="5" fill="#DC2626" />
+            <rect x="96" y="14" width="28" height="28" rx="5" fill="#16A34A" />
+            <rect x="56" y="54" width="28" height="28" rx="5" fill="#2563EB" />
+            <rect x="96" y="54" width="28" height="28" rx="5" fill="#EAB308" />
+            <polygon points="84,42 96,42 90,48" fill="#16A34A" />
+            <polygon points="96,42 96,54 90,48" fill="#EAB308" />
+            <polygon points="84,54 96,54 90,48" fill="#2563EB" />
+            <polygon points="84,42 84,54 90,48" fill="#DC2626" />
+            <circle cx="70" cy="28" r="5" fill="#FFF" />
+            <circle cx="110" cy="68" r="5" fill="#FFF" />
+          </>
+        )}
+        {gameId === 'snake-and-ladder' && (
+          <>
+            <rect x="44" y="12" width="92" height="72" rx="10" fill="#FFFDF9" stroke={p.fg} strokeWidth="2.5" />
+            <line x1="66" y1="74" x2="88" y2="24" stroke="#B45309" strokeWidth="4" strokeLinecap="round" />
+            <line x1="78" y1="74" x2="100" y2="24" stroke="#B45309" strokeWidth="4" strokeLinecap="round" />
+            {[0, 1, 2, 3].map((k) => (
+              <line key={k} x1={69 + k * 5.5} y1={66 - k * 12} x2={81 + k * 5.5} y2={66 - k * 12} stroke="#B45309" strokeWidth="2.5" />
+            ))}
+            <path d="M122 22 C108 32, 130 44, 112 56 C100 64, 122 72, 110 78" stroke="#DC2626" strokeWidth="5" strokeLinecap="round" />
+            <circle cx="122" cy="22" r="4" fill="#DC2626" />
+          </>
+        )}
+        {gameId === 'carrom' && (
+          <>
+            <rect x="46" y="10" width="88" height="76" rx="10" fill="#FEF3C7" stroke="#78350F" strokeWidth="5" />
+            <circle cx="56" cy="20" r="6" fill="#1E293B" />
+            <circle cx="124" cy="20" r="6" fill="#1E293B" />
+            <circle cx="56" cy="76" r="6" fill="#1E293B" />
+            <circle cx="124" cy="76" r="6" fill="#1E293B" />
+            <circle cx="90" cy="48" r="7" fill="#BE123C" />
+            <circle cx="81" cy="43" r="4.5" fill="#F8FAFC" stroke="#475569" strokeWidth="1.2" />
+            <circle cx="99" cy="43" r="4.5" fill="#1E293B" />
+            <circle cx="90" cy="68" r="6" fill="#38BDF8" stroke="#0F172A" strokeWidth="1.5" />
+          </>
+        )}
+        {gameId === 'word-hunt' && (
+          <>
+            {[0, 1, 2, 3].map((c) =>
+              [0, 1, 2].map((r) => {
+                const hi = r === 1;
+                const letters = ['S', 'M', 'I', 'L', 'W', 'O', 'R', 'D', 'G', 'A', 'M', 'E'];
+                return (
+                  <g key={`${r}-${c}`}>
+                    <rect
+                      x={42 + c * 25}
+                      y={16 + r * 22}
+                      width="22"
+                      height="19"
+                      rx="5"
+                      fill={hi ? p.accent : '#FFF'}
+                      stroke={p.fg}
+                      strokeOpacity={hi ? 1 : 0.35}
+                      strokeWidth="1.5"
+                    />
+                    <text
+                      x={53 + c * 25}
+                      y={30 + r * 22}
+                      textAnchor="middle"
+                      fill={hi ? '#FFF' : p.fg}
+                      fontSize="11"
+                      fontWeight="800"
+                    >
+                      {letters[r * 4 + c]}
+                    </text>
+                  </g>
+                );
+              }),
+            )}
+          </>
+        )}
+        {gameId === 'quiz-battle' && (
+          <>
+            <rect x="44" y="16" width="92" height="64" rx="14" fill={p.fg} />
+            <circle cx="90" cy="46" r="21" fill="#FFF" />
+            <text x="90" y="54" textAnchor="middle" fill={p.fg} fontSize="26" fontWeight="900">?</text>
+            <circle cx="58" cy="28" r="4" fill="#FACC15" />
+            <circle cx="122" cy="68" r="4" fill="#34D399" />
+          </>
+        )}
+        {gameId === 'maze-race' && (
+          <>
+            <rect x="46" y="14" width="88" height="68" rx="8" fill="#FFF" stroke={p.fg} strokeWidth="3" />
+            <path d="M46 36 H96 M72 14 V58 M112 36 V82 M72 60 H92 M92 58 V82" stroke={p.fg} strokeWidth="3" strokeLinecap="round" />
+            <circle cx="59" cy="25" r="5" fill="#DC2626" />
+            <rect x="118" y="65" width="10" height="10" rx="2" fill="#16A34A" />
+          </>
+        )}
+        {gameId === 'battle-2048' && (
+          <>
+            {[
+              { x: 46, y: 14, v: '2', bg: '#EEE4DA', fg: '#776E65' },
+              { x: 92, y: 14, v: '4', bg: '#EDE0C8', fg: '#776E65' },
+              { x: 46, y: 50, v: '8', bg: '#F2B179', fg: '#FFF' },
+              { x: 92, y: 50, v: '2048', bg: '#EDC22E', fg: '#FFF' },
+            ].map((t) => (
+              <g key={t.v}>
+                <rect x={t.x} y={t.y} width="42" height="32" rx="7" fill={t.bg} />
+                <text x={t.x + 21} y={t.y + 21} textAnchor="middle" fill={t.fg} fontSize={t.v.length > 2 ? '11' : '15'} fontWeight="900">
+                  {t.v}
+                </text>
+              </g>
+            ))}
+          </>
+        )}
       </svg>
     </div>
   );

@@ -84,6 +84,12 @@ importers:
       '@vinodam/fairness':
         specifier: workspace:*
         version: link:../../packages/fairness
+      '@vinodam/game-battle-2048':
+        specifier: workspace:*
+        version: link:../../packages/games/battle-2048
+      '@vinodam/game-carrom':
+        specifier: workspace:*
+        version: link:../../packages/games/carrom
       '@vinodam/game-connect-four':
         specifier: workspace:*
         version: link:../../packages/games/connect-four
@@ -93,9 +99,24 @@ importers:
       '@vinodam/game-jaldi-five':
         specifier: workspace:*
         version: link:../../packages/games/jaldi-five
+      '@vinodam/game-ludo':
+        specifier: workspace:*
+        version: link:../../packages/games/ludo
+      '@vinodam/game-maze-race':
+        specifier: workspace:*
+        version: link:../../packages/games/maze-race
+      '@vinodam/game-quiz-battle':
+        specifier: workspace:*
+        version: link:../../packages/games/quiz-battle
+      '@vinodam/game-snake-and-ladder':
+        specifier: workspace:*
+        version: link:../../packages/games/snake-and-ladder
       '@vinodam/game-tic-tac-toe':
         specifier: workspace:*
         version: link:../../packages/games/tic-tac-toe
+      '@vinodam/game-word-hunt':
+        specifier: workspace:*
+        version: link:../../packages/games/word-hunt
       '@vinodam/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
@@ -169,6 +190,12 @@ importers:
       '@vinodam/fairness':
         specifier: workspace:*
         version: link:../../packages/fairness
+      '@vinodam/game-battle-2048':
+        specifier: workspace:*
+        version: link:../../packages/games/battle-2048
+      '@vinodam/game-carrom':
+        specifier: workspace:*
+        version: link:../../packages/games/carrom
       '@vinodam/game-color-rush':
         specifier: workspace:*
         version: link:../../packages/games/color-rush
@@ -178,18 +205,33 @@ importers:
       '@vinodam/game-jaldi-five':
         specifier: workspace:*
         version: link:../../packages/games/jaldi-five
+      '@vinodam/game-ludo':
+        specifier: workspace:*
+        version: link:../../packages/games/ludo
+      '@vinodam/game-maze-race':
+        specifier: workspace:*
+        version: link:../../packages/games/maze-race
       '@vinodam/game-memory-match':
         specifier: workspace:*
         version: link:../../packages/games/memory-match
       '@vinodam/game-number-rush':
         specifier: workspace:*
         version: link:../../packages/games/number-rush
+      '@vinodam/game-quiz-battle':
+        specifier: workspace:*
+        version: link:../../packages/games/quiz-battle
       '@vinodam/game-reaction-battle':
         specifier: workspace:*
         version: link:../../packages/games/reaction-battle
+      '@vinodam/game-snake-and-ladder':
+        specifier: workspace:*
+        version: link:../../packages/games/snake-and-ladder
       '@vinodam/game-tic-tac-toe':
         specifier: workspace:*
         version: link:../../packages/games/tic-tac-toe
+      '@vinodam/game-word-hunt':
+        specifier: workspace:*
+        version: link:../../packages/games/word-hunt
       '@vinodam/localization':
         specifier: workspace:*
         version: link:../../packages/localization
@@ -312,6 +354,30 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
 
+  packages/games/battle-2048:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/games/carrom:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
   packages/games/color-rush:
     dependencies:
       '@vinodam/fairness':
@@ -339,6 +405,30 @@ importers:
         specifier: workspace:*
         version: link:../../shared-types
 
+  packages/games/ludo:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/games/maze-race:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
   packages/games/memory-match:
     dependencies:
       '@vinodam/fairness':
@@ -357,13 +447,49 @@ importers:
         specifier: workspace:*
         version: link:../../fairness
 
+  packages/games/quiz-battle:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
   packages/games/reaction-battle:
     dependencies:
       '@vinodam/fairness':
         specifier: workspace:*
         version: link:../../fairness
 
+  packages/games/snake-and-ladder:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
   packages/games/tic-tac-toe:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/games/word-hunt:
     dependencies:
       '@vinodam/fairness':
         specifier: workspace:*

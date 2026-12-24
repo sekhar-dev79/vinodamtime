@@ -1,8 +1,15 @@
 import crypto from 'node:crypto';
 import { createNodeCsprng } from '@vinodam/fairness/node';
 import { GameRegistry } from '@vinodam/game-engine';
+import { battle2048Module } from '@vinodam/game-battle-2048';
+import { carromModule } from '@vinodam/game-carrom';
 import { connectFourModule } from '@vinodam/game-connect-four';
+import { ludoModule } from '@vinodam/game-ludo';
+import { mazeRaceModule } from '@vinodam/game-maze-race';
+import { quizBattleModule } from '@vinodam/game-quiz-battle';
+import { snakeLadderModule } from '@vinodam/game-snake-and-ladder';
 import { ticTacToeModule } from '@vinodam/game-tic-tac-toe';
+import { wordHuntModule } from '@vinodam/game-word-hunt';
 import type { GameId, GenericGameStateDto } from '@vinodam/shared-types';
 import type { DataStore, GameRecord } from '../db/store.js';
 import { AppError } from '../utils/errors.js';
@@ -11,6 +18,13 @@ import type { RoomService } from './roomService.js';
 export const turnGameRegistry = new GameRegistry();
 turnGameRegistry.register(ticTacToeModule);
 turnGameRegistry.register(connectFourModule);
+turnGameRegistry.register(ludoModule);
+turnGameRegistry.register(snakeLadderModule);
+turnGameRegistry.register(carromModule);
+turnGameRegistry.register(wordHuntModule);
+turnGameRegistry.register(quizBattleModule);
+turnGameRegistry.register(mazeRaceModule);
+turnGameRegistry.register(battle2048Module);
 
 export class TurnGameService {
   constructor(
@@ -22,7 +36,11 @@ export class TurnGameService {
     return turnGameRegistry.has(gameId);
   }
 
-  async startGame(roomCode: string, hostPlayerId: string): Promise<GenericGameStateDto> {
+  needsPerPlayerSanitization(gameId: GameId): boolean {
+    return Boolean(turnGameRegistry.get(gameId)?.sanitizeStateForPlayer);
+  }
+
+  async startGame(roomCode: string, hostPlayerId: string): Promise<{ raw: GameRecord; dto: GenericGameStateDto }> {
     const room = await this.roomService.assertHost(roomCode, hostPlayerId);
     const mod = turnGameRegistry.get(room.selectedGameId);
     if (!mod) throw new AppError('UNSUPPORTED_GAME', 'This game is not configured for room play.', 400);
@@ -45,6 +63,7 @@ export class TurnGameService {
     });
 
     const gameId = `tg_${crypto.randomBytes(8).toString('hex')}`;
+    const stateOrder = (state as { playerOrder?: string[] }).playerOrder;
     const game: GameRecord = {
       gameId,
       roomCode: room.roomCode,
@@ -71,7 +90,7 @@ export class TurnGameService {
       pausedAt: null,
       startedAt: nowIso,
       completedAt: null,
-      playerOrder: selectedPlayers,
+      playerOrder: Array.isArray(stateOrder) ? stateOrder : selectedPlayers,
       currentTurnPlayerId,
       winnerPlayerIds: [],
       isDraw: false,
@@ -84,7 +103,7 @@ export class TurnGameService {
       stateVersion: room.stateVersion + 1,
     });
 
-    return this.toDto(game);
+    return { raw: game, dto: this.toDto(game, hostPlayerId) };
   }
 
   async applyAction(
@@ -92,7 +111,7 @@ export class TurnGameService {
     gameId: string,
     playerId: string,
     action: Record<string, unknown>,
-  ): Promise<GenericGameStateDto> {
+  ): Promise<{ raw: GameRecord; dto: GenericGameStateDto }> {
     await this.roomService.assertMember(roomCode, playerId);
     const game = await this.store.getGame(gameId);
     if (!game || game.roomCode !== roomCode.toUpperCase()) {
@@ -109,7 +128,27 @@ export class TurnGameService {
       throw new AppError('INVALID_MOVE', check.reason ?? 'Invalid move.', 400);
     }
 
-    const res = mod.applyAction(game.genericState ?? {}, playerId, action, game.config);
+    const rng = createNodeCsprng();
+    let res = mod.applyAction(game.genericState ?? {}, playerId, action, game.config, rng);
+
+    // If a solo room player is playing against a Bot opponent (e.g., Ludo, Snake & Ladder, Carrom), auto-play Bot turns
+    let safety = 0;
+    while (
+      !res.completed &&
+      mod.getBotAction &&
+      res.currentTurnPlayerId &&
+      res.currentTurnPlayerId.startsWith('Bot') &&
+      safety < 12
+    ) {
+      safety++;
+      const botId = res.currentTurnPlayerId;
+      const botAct = mod.getBotAction(res.state, botId, 'medium', game.config, rng);
+      if (!botAct) break;
+      const botCheck = mod.validateAction(res.state, botId, botAct, game.config);
+      if (!botCheck.valid) break;
+      res = mod.applyAction(res.state, botId, botAct, game.config, rng);
+    }
+
     const nowIso = new Date().toISOString();
     const updated = (await this.store.updateGame(gameId, {
       genericState: res.state as Record<string, unknown>,
@@ -137,17 +176,23 @@ export class TurnGameService {
       }
     }
 
-    return this.toDto(updated);
+    return { raw: updated, dto: this.toDto(updated, playerId) };
   }
 
-  toDto(game: GameRecord): GenericGameStateDto {
+  toDto(game: GameRecord, viewerPlayerId?: string): GenericGameStateDto {
+    const mod = turnGameRegistry.get(game.gameType);
+    const projectedState =
+      mod?.sanitizeStateForPlayer && viewerPlayerId
+        ? (mod.sanitizeStateForPlayer(game.genericState ?? {}, viewerPlayerId) as Record<string, unknown>)
+        : (game.genericState ?? {});
+
     return {
       gameId: game.gameId,
       roomCode: game.roomCode,
       gameType: game.gameType,
       gameVersion: game.gameVersion,
       status: game.status,
-      state: game.genericState ?? {},
+      state: projectedState,
       currentTurnPlayerId: game.currentTurnPlayerId,
       playerOrder: game.playerOrder,
       winnerPlayerIds: game.winnerPlayerIds,

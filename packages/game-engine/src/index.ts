@@ -88,7 +88,9 @@ export interface GameModule<TConfig = Record<string, unknown>, TState = Record<s
     playerId: string,
     action: TAction,
     config: TConfig,
+    rng?: RandomSource,
   ) => GameActionResult<TState>;
+  sanitizeStateForPlayer?: (state: TState, playerId: string) => unknown;
   getBotAction?: (
     state: TState,
     botPlayerId: string,

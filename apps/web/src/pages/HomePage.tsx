@@ -96,7 +96,6 @@ export const HomePage: React.FC = () => {
 
   const featured = GAME_CATALOG.filter((g) => g.status === 'available' && g.featured);
   const quickOffline = GAME_CATALOG.filter((g) => g.status === 'available' && !g.featured);
-  const comingSoon = GAME_CATALOG.filter((g) => g.status === 'coming_soon');
 
   const handleInstall = async () => {
     if (!installPrompt) return;
@@ -284,23 +283,6 @@ export const HomePage: React.FC = () => {
             Open Fairness Verifier →
           </Link>
         </Card>
-      </section>
-
-      {/* Coming Soon */}
-      <section aria-labelledby="soon-heading">
-        <div className="mb-4">
-          <h2 id="soon-heading" className="font-display text-2xl font-extrabold">
-            {t('home.comingSoonTitle')}
-          </h2>
-          <p className="text-sm text-[var(--vt-fg-muted)]">
-            Planned games clearly marked as Coming Soon until built and verified.
-          </p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {comingSoon.map((g) => (
-            <GameCatalogCard key={g.id} game={g} />
-          ))}
-        </div>
       </section>
     </div>
   );
