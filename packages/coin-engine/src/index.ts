@@ -147,36 +147,88 @@ export function distributePoolByPercentages(
 }
 
 /**
- * Recommended preset weights inspired by traditional family Jaldi Five games.
+ * Smart Priority Preset (real Indian family Tambola order):
+ * 1. Highest reward: Full House (~35%)
+ * 2. Second priority: Early Five (~20%)
+ * 3. Strictly equal trio: Top Line === Middle Line === Bottom Line (~15% each)
+ * 4. Remaining enabled patterns share proportionally; rounding remainder always goes to Full House.
+ * Exact integer math: sum(rewards) === totalPool always!
  */
 export function applyRecommendedPreset(
   totalPool: number,
   patterns: ReadonlyArray<JaldiPatternConfig>,
 ): JaldiPatternConfig[] {
+  assertSafeNonNegativeInt(totalPool, 'totalPool');
+  const enabled = patterns.filter((p) => p.enabled);
+  if (enabled.length === 0) return patterns.map((p) => ({ ...p, rewardCoins: 0 }));
+
+  const lineTypes = new Set(['top_line', 'middle_line', 'bottom_line']);
+  const isLine = (p: JaldiPatternConfig) => lineTypes.has(p.type);
+  const fullHouse = enabled.find((p) => p.type === 'full_house');
+  const earlyFive = enabled.find((p) => p.type === 'early_five');
+  const lines = enabled.filter(isLine);
+  const extras = enabled.filter((p) => p !== fullHouse && p !== earlyFive && !isLine(p));
+
   const weights: Record<string, number> = {
+    full_house: 35,
     early_five: 20,
-    early_seven: 15,
-    early_ten: 15,
-    top_line: 20,
-    middle_line: 20,
-    bottom_line: 20,
-    four_corners: 15,
-    top_corners: 10,
-    bottom_corners: 10,
-    breakfast: 15,
-    lunch: 15,
-    dinner: 15,
-    full_house: 40,
-    second_full_house: 25,
+    top_line: 15,
+    middle_line: 15,
+    bottom_line: 15,
+    four_corners: 12,
+    early_seven: 12,
+    early_ten: 12,
+    top_corners: 8,
+    bottom_corners: 8,
+    breakfast: 12,
+    lunch: 12,
+    dinner: 12,
+    second_full_house: 22,
     third_full_house: 15,
   };
-  const pctMap: Record<string, number> = {};
-  for (const p of patterns) {
-    if (p.enabled) {
-      pctMap[p.id] = weights[p.type] ?? 10;
+
+  // Compute exact weighted share keeping all active lines strictly EQUAL
+  const lineWeight = lines.length > 0 ? 15 : 0;
+  const fhWeight = fullHouse ? 35 : 0;
+  const e5Weight = earlyFive ? 20 : 0;
+  const extraWeightSum = extras.reduce((s, p) => s + (weights[p.type] ?? 10), 0);
+  const totalWeight = fhWeight + e5Weight + lineWeight * lines.length + extraWeightSum;
+
+  const alloc = new Map<string, number>();
+  let used = 0;
+
+  if (lines.length > 0) {
+    const perLine = Math.floor((totalPool * lineWeight) / totalWeight);
+    for (const lp of lines) {
+      alloc.set(lp.id, perLine);
+      used += perLine;
     }
   }
-  return distributePoolByPercentages(totalPool, patterns, pctMap);
+  if (earlyFive) {
+    const amt = Math.floor((totalPool * e5Weight) / totalWeight);
+    alloc.set(earlyFive.id, amt);
+    used += amt;
+  }
+  for (const ex of extras) {
+    const w = weights[ex.type] ?? 10;
+    const amt = Math.floor((totalPool * w) / totalWeight);
+    alloc.set(ex.id, amt);
+    used += amt;
+  }
+
+  // Assign remainder (rounding) to Full House so FH is strictly highest and lines remain equal!
+  const remaining = totalPool - used;
+  if (fullHouse) {
+    alloc.set(fullHouse.id, remaining);
+  } else {
+    const target = earlyFive ?? extras[extras.length - 1] ?? lines[lines.length - 1];
+    if (target) alloc.set(target.id, (alloc.get(target.id) ?? 0) + remaining);
+  }
+
+  return patterns.map((p) => ({
+    ...p,
+    rewardCoins: p.enabled ? (alloc.get(p.id) ?? 0) : 0,
+  }));
 }
 
 /**

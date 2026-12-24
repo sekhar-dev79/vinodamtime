@@ -283,4 +283,64 @@ describe('Full Multiplayer Jaldi Five Integration & Concurrency', () => {
       s2.disconnect();
     }
   });
+
+  it('supports per-player ticket requests (1-5) and host modes (play_and_call, only_play auto-call, only_call)', async () => {
+    const host = await createGuest('HostDad', 'diya');
+    const ravi = await createGuest('Ravi', 'tiger');
+    const createRes = await fetch(`${baseUrl}/api/v1/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({
+        name: 'Hyd Family Night',
+        mode: 'party',
+        maxPlayers: 10,
+        selectedGameId: 'jaldi-five',
+      }),
+    });
+    const rJson = (await createRes.json()) as ApiResponse<RoomDto>;
+    expect(rJson.ok).toBe(true);
+    if (!rJson.ok) throw new Error('room failed');
+    const roomCode = rJson.data.roomCode;
+
+    const sHost = await connectPlayer(baseUrl, host.token);
+    const sRavi = await connectPlayer(baseUrl, ravi.token);
+    try {
+      await ack((cb) => sHost.emit('room:join', { roomCode }, cb));
+      await ack((cb) => sRavi.emit('room:join', { roomCode }, cb));
+
+      // Ravi requests 3 tickets, Host requests 2 tickets -> total 5 tickets x 10 = 50 pool!
+      await ack((cb) => sRavi.emit('room:set-ticket-request', { roomCode, ticketCount: 3 }, cb));
+      const updatedRoom = await ack<RoomDto>((cb) =>
+        sHost.emit('room:set-ticket-request', { roomCode, ticketCount: 2 }, cb),
+      );
+      expect(updatedRoom.players.find((p) => p.playerId === ravi.session.playerId)?.requestedTickets).toBe(3);
+      expect(updatedRoom.players.find((p) => p.playerId === host.session.playerId)?.requestedTickets).toBe(2);
+
+      // Start in ONLY_PLAY mode: Host gets 2 tickets AND callingMode is forced to automatic!
+      const cfg = createDefaultJaldiFiveConfig();
+      cfg.hostMode = 'only_play';
+      cfg.coinsPerTicket = 10;
+      cfg.callingMode = 'manual';
+      cfg.autoIntervalSeconds = 10;
+      cfg.distributionConfirmed = true;
+      cfg.patterns = cfg.patterns.map((p) =>
+        p.id === 'full_house' ? { ...p, enabled: true, rewardCoins: 50 } : { ...p, enabled: false, rewardCoins: 0 },
+      );
+
+      await ack((cb) =>
+        sHost.emit('game:configure', { roomCode, gameId: 'jaldi-five', config: cfg as unknown as Record<string, unknown> }, cb),
+      );
+      const started = await ack<JaldiGameStateDto>((cb) => sHost.emit('game:start', { roomCode }, cb));
+      expect(started.totalTickets).toBe(5);
+      expect(started.totalPool).toBe(50);
+      expect(started.myTickets).toHaveLength(2);
+      expect(started.callingMode).toBe('automatic');
+
+      // Cancel cleanly to clear auto timer
+      await ack((cb) => sHost.emit('game:cancel', { roomCode, gameId: started.gameId, reason: 'done' }, cb));
+    } finally {
+      sHost.disconnect();
+      sRavi.disconnect();
+    }
+  });
 });

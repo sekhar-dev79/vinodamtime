@@ -1,19 +1,35 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Play, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronDown,
+  Crown,
+  Gamepad2,
+  Mic,
+  Minus,
+  Play,
+  Plus,
+  Trash2,
+  Trophy,
+} from 'lucide-react';
 import {
   applyRecommendedPreset,
   calculateRewardPool,
-  distributePoolByPercentages,
   distributePoolEqually,
 } from '@vinodam/coin-engine';
-import { AUTO_CALL_PRESET_SECONDS, MAX_TICKETS_PER_PLAYER, SUPPORTED_LOCALES_META } from '@vinodam/config';
+import {
+  AUTO_CALL_PRESET_SECONDS,
+  MAX_TICKETS_PER_PLAYER,
+  SUPPORTED_LOCALES_META,
+  TICKET_COST_PRESETS,
+} from '@vinodam/config';
 import { createDefaultJaldiFiveConfig } from '@vinodam/game-jaldi-five';
 import { createIdempotencyKey, emitWithAck } from '@vinodam/multiplayer';
 import type {
   CallingMode,
   ClaimMode,
   GenericGameStateDto,
+  HostParticipationMode,
   JaldiFiveConfig,
   JaldiGameStateDto,
   JaldiPatternConfig,
@@ -22,8 +38,24 @@ import type {
   TiePolicy,
   UnclaimedPolicy,
 } from '@vinodam/shared-types';
-import { Badge, Button, Card, Input, Select, Switch } from '@vinodam/ui';
+import { Avatar, Badge, Button, Card, cn, Input, Select, Switch } from '@vinodam/ui';
 import { useAppStore } from '../state/useAppStore';
+
+function normalizeConfig(raw: JaldiFiveConfig | null | undefined): JaldiFiveConfig {
+  const defaults = createDefaultJaldiFiveConfig();
+  if (!raw) return defaults;
+  return {
+    ...defaults,
+    ...raw,
+    hostMode: raw.hostMode ?? 'play_and_call',
+    playerTicketOverrides:
+      raw.playerTicketOverrides && typeof raw.playerTicketOverrides === 'object'
+        ? raw.playerTicketOverrides
+        : {},
+    patterns:
+      Array.isArray(raw.patterns) && raw.patterns.length > 0 ? raw.patterns : defaults.patterns,
+  };
+}
 
 export const ConfigureGamePage: React.FC = () => {
   const { roomCode: rawCode } = useParams();
@@ -37,28 +69,19 @@ export const ConfigureGamePage: React.FC = () => {
   const connectSocket = useAppStore((s) => s.connectSocket);
   const pushToast = useAppStore((s) => s.pushToast);
 
-  const normalizeConfig = (raw: JaldiFiveConfig | null | undefined): JaldiFiveConfig => {
-    const defaults = createDefaultJaldiFiveConfig();
-    if (!raw) return defaults;
-    return {
-      ...defaults,
-      ...raw,
-      playerTicketOverrides:
-        raw.playerTicketOverrides && typeof raw.playerTicketOverrides === 'object'
-          ? raw.playerTicketOverrides
-          : {},
-      patterns:
-        Array.isArray(raw.patterns) && raw.patterns.length > 0
-          ? raw.patterns
-          : defaults.patterns,
-    };
-  };
-
   const [config, setConfig] = useState<JaldiFiveConfig>(() =>
     normalizeConfig(room?.pendingConfig as unknown as JaldiFiveConfig | null),
   );
+  const [autoMode, setAutoMode] = useState<'priority' | 'equal' | 'manual'>('priority');
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [customLabel, setCustomLabel] = useState('');
+  const [customKind, setCustomKind] = useState<'count' | 'range'>('range');
+  const [customMin, setCustomMin] = useState(1);
+  const [customMax, setCustomMax] = useState(45);
+  const [customCount, setCustomCount] = useState(6);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  // Auto-reconnect room on direct navigation or page refresh
   useEffect(() => {
     if (room || !session || !roomCode) return;
     const sock = connectSocket();
@@ -74,90 +97,86 @@ export const ConfigureGamePage: React.FC = () => {
       .catch(() => {});
   }, [room, session, roomCode, connectSocket, setRoom]);
 
-  const [customLabel, setCustomLabel] = useState('');
-  const [customKind, setCustomKind] = useState<'count' | 'range'>('range');
-  const [customMin, setCustomMin] = useState(1);
-  const [customMax, setCustomMax] = useState(45);
-  const [customCount, setCustomCount] = useState(6);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const players = room?.players ?? [];
   const coinEnabled = (room?.coinConfig?.enabled ?? true) && !config.coinFree;
 
+  // Compute live per-player ticket counts honoring Host Participation Mode + Lobby requests!
   const ticketCounts = useMemo(() => {
     const overrides = config.playerTicketOverrides ?? {};
     const map: Record<string, number> = {};
     for (const p of players) {
-      map[p.playerId] = overrides[p.playerId] ?? config.ticketsPerPlayer;
+      if (p.isHost && config.hostMode === 'only_call') {
+        map[p.playerId] = 0;
+      } else {
+        const requested = overrides[p.playerId] ?? (p.requestedTickets >= 1 ? p.requestedTickets : 1);
+        map[p.playerId] = Math.max(1, Math.min(MAX_TICKETS_PER_PLAYER, requested));
+      }
     }
     return map;
-  }, [players, config.playerTicketOverrides, config.ticketsPerPlayer]);
+  }, [players, config.playerTicketOverrides, config.hostMode]);
+
+  const totalTickets = Object.values(ticketCounts).reduce((s, c) => s + c, 0);
+  const totalPool = coinEnabled ? totalTickets * config.coinsPerTicket : 0;
+
+  // Live auto-apply Smart Priority or Equal Split whenever pool or enabled patterns change!
+  const effectivePatterns = useMemo(() => {
+    if (!coinEnabled || totalPool <= 0) return config.patterns;
+    if (autoMode === 'priority') return applyRecommendedPreset(totalPool, config.patterns);
+    if (autoMode === 'equal') return distributePoolEqually(totalPool, config.patterns);
+    return config.patterns;
+  }, [coinEnabled, totalPool, autoMode, config.patterns]);
 
   const poolSummary = useMemo(
-    () => calculateRewardPool(ticketCounts, config.coinsPerTicket, !coinEnabled, config.patterns),
-    [ticketCounts, config.coinsPerTicket, coinEnabled, config.patterns],
+    () => calculateRewardPool(ticketCounts, config.coinsPerTicket, !coinEnabled, effectivePatterns),
+    [ticketCounts, config.coinsPerTicket, coinEnabled, effectivePatterns],
   );
 
   if (!room) {
     return (
-      <div className="mx-auto max-w-2xl px-4 py-12 text-center space-y-4">
-        <p>Open the room lobby first to configure Jaldi Five.</p>
+      <div className="mx-auto max-w-md px-4 py-12 text-center space-y-4">
+        <p className="text-sm text-[var(--vt-fg-muted)]">Loading room {roomCode}...</p>
         <Link to={`/rooms/${roomCode}`}><Button>Back to Lobby</Button></Link>
       </div>
     );
   }
 
+  const sock = connectSocket();
+
+  const handleAdjustPlayerTicket = (playerId: string, nextCount: number) => {
+    const clamped = Math.max(1, Math.min(MAX_TICKETS_PER_PLAYER, nextCount));
+    setConfig((prev) => ({
+      ...prev,
+      playerTicketOverrides: { ...(prev.playerTicketOverrides ?? {}), [playerId]: clamped },
+    }));
+    // Sync straight to lobby so every player sees the host's distribution live!
+    sock.emit('room:set-ticket-request', { roomCode: room.roomCode, ticketCount: clamped, targetPlayerId: playerId }, () => {});
+  };
+
   const updatePattern = (id: string, patch: Partial<JaldiPatternConfig>) => {
     setConfig((prev) => ({
       ...prev,
-      distributionConfirmed: false,
       patterns: prev.patterns.map((p) => (p.id === id ? { ...p, ...patch } : p)),
     }));
   };
 
-  const handleApplyPreset = (mode: 'recommended' | 'equal' | 'classic_pct') => {
-    let nextPatterns = config.patterns;
-    if (mode === 'recommended') {
-      nextPatterns = applyRecommendedPreset(poolSummary.totalPool, config.patterns);
-    } else if (mode === 'equal') {
-      nextPatterns = distributePoolEqually(poolSummary.totalPool, config.patterns);
-    } else {
-      const pcts: Record<string, number> = {};
-      for (const p of config.patterns) {
-        if (!p.enabled) continue;
-        pcts[p.id] = p.type === 'full_house' ? 40 : p.type === 'early_five' ? 20 : 15;
-      }
-      nextPatterns = distributePoolByPercentages(poolSummary.totalPool, config.patterns, pcts);
-    }
-    setConfig((prev) => ({
-      ...prev,
-      rewardDistributionMode: mode === 'equal' ? 'equal' : mode === 'classic_pct' ? 'percentage' : 'preset',
-      distributionConfirmed: false,
-      patterns: nextPatterns,
-    }));
-  };
-
-  const handleAutoAllocateRemaining = () => {
-    if (poolSummary.remainingPool <= 0) return;
-    const enabled = config.patterns.filter((p) => p.enabled);
-    const target = enabled.find((p) => p.type === 'full_house') ?? enabled[enabled.length - 1];
-    if (!target) return;
-    updatePattern(target.id, { rewardCoins: target.rewardCoins + poolSummary.remainingPool });
+  const handleManualRewardChange = (id: string, val: number) => {
+    const base = effectivePatterns.map((p) => (p.id === id ? { ...p, rewardCoins: Math.max(0, Math.floor(val) || 0) } : p));
+    setAutoMode('manual');
+    setConfig((prev) => ({ ...prev, rewardDistributionMode: 'manual', patterns: base }));
   };
 
   const handleAddCustomPattern = () => {
     const clean = customLabel.trim();
     if (clean.length < 2) return;
-    const id = `custom_${clean.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24)}_${Date.now().toString(36).slice(-3)}`;
+    const id = `custom_${clean.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 22)}_${Date.now().toString(36).slice(-3)}`;
     const newPattern: JaldiPatternConfig = {
       id,
       type: 'custom',
       label: clean,
       description:
         customKind === 'count'
-          ? `First ${customCount} called numbers present on your ticket.`
-          : `All ticket numbers between ${customMin} and ${customMax} (min 1 required).`,
+          ? `First ${customCount} called numbers present on ticket.`
+          : `All ticket numbers between ${customMin} and ${customMax}.`,
       enabled: true,
       rewardCoins: 0,
       order: config.patterns.length + 1,
@@ -167,35 +186,34 @@ export const ConfigureGamePage: React.FC = () => {
           ? { kind: 'count', targetCount: customCount }
           : { kind: 'range', rangeMin: customMin, rangeMax: customMax, minEligibleCells: 1 },
     };
-    setConfig((prev) => ({
-      ...prev,
-      distributionConfirmed: false,
-      patterns: [...prev.patterns, newPattern],
-    }));
+    setConfig((prev) => ({ ...prev, patterns: [...prev.patterns, newPattern] }));
     setCustomLabel('');
   };
 
-  const handleSaveAndStart = async () => {
+  const handleStart = async () => {
     setError(null);
-    if (!poolSummary.valid) {
-      setError(poolSummary.errors[0] ?? 'Fix reward pool errors before starting.');
+    if (totalTickets < 1) {
+      setError('Give at least 1 player a ticket before starting.');
       return;
     }
-    if (coinEnabled && !config.distributionConfirmed) {
-      setError('Please check "Confirm Reward Distribution" before starting.');
+    if (!poolSummary.valid) {
+      setError(poolSummary.errors[0] ?? 'Please fix reward distribution errors.');
       return;
     }
     setSubmitting(true);
     try {
-      const sock = connectSocket();
-      const updatedRoom = await emitWithAck<typeof room>((cb) =>
+      const finalCfg: JaldiFiveConfig = {
+        ...config,
+        coinFree: !coinEnabled,
+        callingMode: config.hostMode === 'only_play' ? 'automatic' : config.callingMode,
+        playerTicketOverrides: ticketCounts,
+        patterns: effectivePatterns,
+        distributionConfirmed: true,
+      };
+      const updatedRoom = await emitWithAck<RoomDto>((cb) =>
         sock.emit(
           'game:configure',
-          {
-            roomCode: room.roomCode,
-            gameId: 'jaldi-five',
-            config: { ...config, coinFree: !coinEnabled } as unknown as Record<string, unknown>,
-          },
+          { roomCode: room.roomCode, gameId: 'jaldi-five', config: finalCfg as unknown as Record<string, unknown> },
           cb,
         ),
       );
@@ -205,8 +223,14 @@ export const ConfigureGamePage: React.FC = () => {
         sock.emit('game:start', { roomCode: room.roomCode, idempotencyKey: createIdempotencyKey('jf-start') }, cb),
       );
       if ('drawnNumbers' in started) setJaldiState(started);
-      pushToast('Tickets generated & fairness commitment locked!', 'success');
-      navigate(`/rooms/${room.roomCode}/host`);
+      pushToast('Tickets distributed & fairness locked! Let’s play!', 'success');
+
+      // Route host cleanly based on chosen participation mode
+      if (finalCfg.hostMode === 'only_play') {
+        navigate(`/rooms/${room.roomCode}/play`);
+      } else {
+        navigate(`/rooms/${room.roomCode}/host`);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start Jaldi Five.');
     } finally {
@@ -214,323 +238,410 @@ export const ConfigureGamePage: React.FC = () => {
     }
   };
 
+  const HOST_MODES: ReadonlyArray<{
+    id: HostParticipationMode;
+    title: string;
+    desc: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { id: 'play_and_call', title: 'Play & Call', desc: 'Get tickets + call numbers', icon: Crown },
+    { id: 'only_play', title: 'Only Play', desc: 'Get tickets + Auto-Call ON', icon: Gamepad2 },
+    { id: 'only_call', title: 'Only Call', desc: 'Caller & TV screen (0 tickets)', icon: Mic },
+  ];
+
+  const sortedEnabled = effectivePatterns
+    .filter((p) => p.enabled)
+    .slice()
+    .sort((a, b) => b.rewardCoins - a.rewardCoins);
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Link to={`/rooms/${room.roomCode}`} className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]">
-            <ArrowLeft className="h-4 w-4" /> Back to Lobby
-          </Link>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold">Configure Jaldi Five</h1>
-          <p className="text-sm text-[var(--vt-fg-muted)]">
-            Rules, ticket counts, and reward distribution lock once the first number is drawn.
-          </p>
-        </div>
-        <Badge tone="primary">{players.length} player(s) · {poolSummary.totalTickets} ticket(s)</Badge>
+    <div className="mx-auto max-w-3xl px-3 sm:px-4 py-4 sm:py-6 pb-32 sm:pb-12 space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <Link to={`/rooms/${room.roomCode}`} className="inline-flex items-center gap-1.5 text-sm font-bold text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]">
+          <ArrowLeft className="h-4 w-4" /> Lobby
+        </Link>
+        <Badge tone="primary" className="font-mono">{room.roomCode}</Badge>
       </div>
 
-      {/* Live Pool Banner */}
-      <Card className="border-2 border-[var(--vt-gold)]/50 bg-[var(--vt-bg)] p-4 sm:p-5">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-          <div>
-            <span className="text-xs font-semibold text-[var(--vt-fg-muted)]">Total Tickets</span>
-            <p className="font-display text-2xl font-extrabold tabular-nums">{poolSummary.totalTickets}</p>
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-[var(--vt-fg-muted)]">Total Pool</span>
-            <p className="font-display text-2xl font-extrabold tabular-nums text-[var(--vt-primary)]">
-              {coinEnabled ? `${poolSummary.totalPool}` : 'Free'}
-            </p>
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-[var(--vt-fg-muted)]">Allocated</span>
-            <p className="font-display text-2xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
-              {coinEnabled ? `${poolSummary.allocatedPool}` : '—'}
-            </p>
-          </div>
-          <div>
-            <span className="text-xs font-semibold text-[var(--vt-fg-muted)]">Remaining</span>
-            <p className="font-display text-2xl font-extrabold tabular-nums text-amber-700 dark:text-amber-400">
-              {coinEnabled ? `${poolSummary.remainingPool}` : '—'}
-            </p>
-          </div>
+      <div>
+        <h1 className="vt-heading text-2xl sm:text-3xl font-extrabold">Distribute Tickets &amp; Rewards</h1>
+        <p className="text-xs sm:text-sm text-[var(--vt-fg-muted)]">
+          Set ticket value, confirm each member&apos;s tickets (1–5), and review priority rewards.
+        </p>
+      </div>
+
+      {/* 1. Host Mode Selector */}
+      <Card className="p-4 space-y-2.5">
+        <h2 className="vt-heading text-base font-bold">1. How do you want to participate?</h2>
+        <div className="grid grid-cols-3 gap-2">
+          {HOST_MODES.map((m) => {
+            const Icon = m.icon;
+            const active = config.hostMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    hostMode: m.id,
+                    callingMode: m.id === 'only_play' ? 'automatic' : prev.callingMode,
+                  }))
+                }
+                className={cn(
+                  'flex flex-col items-center gap-1 rounded-2xl border-2 p-2.5 sm:p-3 text-center transition-all',
+                  active
+                    ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/12 text-[var(--vt-fg)] shadow-sm'
+                    : 'border-[var(--vt-border)] bg-[var(--vt-bg)] text-[var(--vt-fg-muted)] hover:border-[var(--vt-border-strong)]',
+                )}
+              >
+                <Icon className={cn('h-5 w-5', active && 'text-[var(--vt-primary)]')} />
+                <span className="text-xs sm:text-sm font-extrabold leading-tight">{m.title}</span>
+                <span className="text-[10px] leading-tight opacity-85 hidden sm:block">{m.desc}</span>
+              </button>
+            );
+          })}
         </div>
-        {!poolSummary.valid && (
-          <ul className="mt-3 space-y-1 text-xs font-semibold text-[#DC2626]" role="alert">
-            {poolSummary.errors.map((e, i) => <li key={i}>• {e}</li>)}
-          </ul>
+        {config.hostMode === 'only_play' && (
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--vt-accent)]/12 px-3 py-2 text-xs font-semibold">
+            <span>Auto-call enabled! Interval:</span>
+            <select
+              aria-label="Auto-call speed"
+              value={config.autoIntervalSeconds}
+              onChange={(e) => setConfig((prev) => ({ ...prev, autoIntervalSeconds: Number(e.target.value) }))}
+              className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-surface)] px-2 py-1 text-xs font-bold"
+            >
+              {AUTO_CALL_PRESET_SECONDS.map((s) => (
+                <option key={s} value={s}>{s}s</option>
+              ))}
+            </select>
+          </div>
         )}
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left: Core settings */}
-        <div className="lg:col-span-5 space-y-5">
-          <Card className="p-5 space-y-4">
-            <h2 className="font-display text-lg font-bold">Tickets & Coins</h2>
-            <Switch
-              label="Free Game Mode (No Coins Required)"
-              description="Play purely for fun patterns with zero coin entry."
-              checked={config.coinFree || !room.coinConfig.enabled}
-              disabled={!room.coinConfig.enabled}
-              onChange={(v) => setConfig((prev) => ({ ...prev, coinFree: v, distributionConfirmed: false }))}
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <Input
-                label="Tickets / Player"
+      {/* 2. Per-Ticket Value */}
+      <Card className="p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="vt-heading text-base font-bold">2. Ticket Value (Per Ticket)</h2>
+          <Switch
+            checked={config.coinFree}
+            onChange={(v) => setConfig((prev) => ({ ...prev, coinFree: v }))}
+            label="Free"
+          />
+        </div>
+        {!config.coinFree && (
+          <>
+            <div className="flex flex-wrap gap-2">
+              {TICKET_COST_PRESETS.map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  onClick={() => setConfig((prev) => ({ ...prev, coinsPerTicket: amt }))}
+                  className={cn(
+                    'min-h-[40px] min-w-[54px] rounded-xl border-2 px-3 text-sm font-extrabold tabular-nums transition-all',
+                    config.coinsPerTicket === amt
+                      ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]'
+                      : 'border-[var(--vt-border)] bg-[var(--vt-bg)] hover:border-[var(--vt-border-strong)]',
+                  )}
+                >
+                  {amt}
+                </button>
+              ))}
+              <input
                 type="number"
+                aria-label="Custom ticket value"
                 min={1}
-                max={MAX_TICKETS_PER_PLAYER}
-                value={config.ticketsPerPlayer}
+                max={10000}
+                value={config.coinsPerTicket}
                 onChange={(e) =>
-                  setConfig((prev) => ({
-                    ...prev,
-                    ticketsPerPlayer: Math.max(1, Math.min(MAX_TICKETS_PER_PLAYER, Number(e.target.value) || 1)),
-                    distributionConfirmed: false,
-                  }))
+                  setConfig((prev) => ({ ...prev, coinsPerTicket: Math.max(0, Math.floor(Number(e.target.value) || 0)) }))
                 }
+                className="min-h-[40px] w-24 rounded-xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-bg)] px-3 text-center text-sm font-extrabold tabular-nums"
+                placeholder="Custom"
               />
-              {coinEnabled && (
-                <Input
-                  label="Coins / Ticket"
-                  type="number"
-                  min={0}
-                  max={10000}
-                  value={config.coinsPerTicket}
-                  onChange={(e) =>
-                    setConfig((prev) => ({
-                      ...prev,
-                      coinsPerTicket: Math.max(0, Math.floor(Number(e.target.value) || 0)),
-                      distributionConfirmed: false,
-                    }))
-                  }
-                />
-              )}
             </div>
-          </Card>
+            <p className="text-[11px] text-[var(--vt-fg-muted)]">
+              Friendly group score tracking only — no real-money payments or wallets inside VinodamTime.
+            </p>
+          </>
+        )}
+      </Card>
 
-          <Card className="p-5 space-y-4">
-            <h2 className="font-display text-lg font-bold">Calling & Gameplay Rules</h2>
-            <div className="grid grid-cols-2 gap-3">
-              <Select
-                label="Calling Mode"
-                value={config.callingMode}
-                onChange={(e) => setConfig((prev) => ({ ...prev, callingMode: e.target.value as CallingMode }))}
+      {/* 3. Per-Member Ticket Distribution (Host sees everyone's raised count!) */}
+      <Card className="p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="vt-heading text-base font-bold">3. Tickets per Member (1–5)</h2>
+          <Badge tone="accent">{totalTickets} total ticket{totalTickets === 1 ? '' : 's'}</Badge>
+        </div>
+        <ul className="space-y-2">
+          {players.map((p) => {
+            const cnt = ticketCounts[p.playerId] ?? 0;
+            const hostExcluded = p.isHost && config.hostMode === 'only_call';
+            return (
+              <li
+                key={p.playerId}
+                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-2"
               >
-                <option value="manual">Manual Next Draw</option>
-                <option value="automatic">Automatic Timer</option>
-              </Select>
-              <Select
-                label="Auto Speed (sec)"
-                value={config.autoIntervalSeconds}
-                onChange={(e) => setConfig((prev) => ({ ...prev, autoIntervalSeconds: Number(e.target.value) }))}
-              >
-                {AUTO_CALL_PRESET_SECONDS.map((s) => (
-                  <option key={s} value={s}>{s} seconds</option>
-                ))}
-              </Select>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Avatar avatarId={p.avatarId} size="sm" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-extrabold truncate flex items-center gap-1">
+                      {p.nickname} {p.isHost && <Crown className="h-3.5 w-3.5 text-amber-500" />}
+                    </p>
+                    <p className="text-xs text-[var(--vt-fg-muted)] tabular-nums">
+                      {hostExcluded
+                        ? 'Caller only (0 tickets)'
+                        : coinEnabled
+                          ? `${cnt} × ${config.coinsPerTicket} = ${cnt * config.coinsPerTicket}`
+                          : `${cnt} ticket${cnt === 1 ? '' : 's'}`}
+                    </p>
+                  </div>
+                </div>
+                {!hostExcluded && (
+                  <div className="inline-flex items-center rounded-xl border border-[var(--vt-border-strong)] bg-[var(--vt-surface)] p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-label={`Decrease tickets for ${p.nickname}`}
+                      disabled={cnt <= 1}
+                      onClick={() => handleAdjustPlayerTicket(p.playerId, cnt - 1)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--vt-surface-muted)] disabled:opacity-35"
+                    >
+                      <Minus className="h-4 w-4" />
+                    </button>
+                    <span className="w-7 text-center text-sm font-extrabold tabular-nums">{cnt}</span>
+                    <button
+                      type="button"
+                      aria-label={`Increase tickets for ${p.nickname}`}
+                      disabled={cnt >= MAX_TICKETS_PER_PLAYER}
+                      onClick={() => handleAdjustPlayerTicket(p.playerId, cnt + 1)}
+                      className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--vt-surface-muted)] disabled:opacity-35"
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+
+      {/* 4. Auto Priority Rewards */}
+      <Card className="p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="vt-heading text-base font-bold flex items-center gap-1.5">
+            <Trophy className="h-4 w-4 text-amber-500" />
+            4. Rewards ({coinEnabled ? `${poolSummary.allocatedPool}/${totalPool}` : 'Free'})
+          </h2>
+          {coinEnabled && (
+            <div className="flex gap-1.5">
+              <Button size="sm" variant={autoMode === 'priority' ? 'primary' : 'outline'} onClick={() => setAutoMode('priority')}>
+                Smart Priority
+              </Button>
+              <Button size="sm" variant={autoMode === 'equal' ? 'primary' : 'outline'} onClick={() => setAutoMode('equal')}>
+                Equal
+              </Button>
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <Select
-                label="Claim Mode"
-                value={config.claimMode}
-                onChange={(e) => setConfig((prev) => ({ ...prev, claimMode: e.target.value as ClaimMode }))}
-              >
-                <option value="manual">Manual Claim</option>
-                <option value="auto_detect_manual_confirm">Auto Detect + Confirm</option>
-                <option value="automatic">Automatic Claim</option>
-              </Select>
-              <Select
-                label="Voice Language"
-                value={config.voiceLocale}
-                onChange={(e) => setConfig((prev) => ({ ...prev, voiceLocale: e.target.value as Locale }))}
-              >
-                {SUPPORTED_LOCALES_META.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.nativeLabel} ({l.label})
-                  </option>
-                ))}
-              </Select>
-            </div>
-
-            <Select
-              label="Tie Policy"
-              value={config.tiePolicy}
-              onChange={(e) => setConfig((prev) => ({ ...prev, tiePolicy: e.target.value as TiePolicy }))}
-            >
-              <option value="same_draw_shared">Same-draw shared reward (Recommended)</option>
-              <option value="first_valid_claim">First valid claim wins</option>
-              <option value="multiple_winners">Multiple fixed winners</option>
-            </Select>
-
-            <Select
-              label="Unclaimed Rewards Policy"
-              value={config.unclaimedPolicy}
-              onChange={(e) => setConfig((prev) => ({ ...prev, unclaimedPolicy: e.target.value as UnclaimedPolicy }))}
-            >
-              <option value="refund_proportional">Refund proportionally to contributors</option>
-              <option value="allocate_to_full_house">Allocate to Full House winner(s)</option>
-            </Select>
-
-            <Switch
-              label="Voice Announcements"
-              checked={config.voiceEnabled}
-              onChange={(v) => setConfig((prev) => ({ ...prev, voiceEnabled: v }))}
-            />
-            <Switch
-              label="Automatic Ticket Marking"
-              description="Server auto-marks matching called numbers on every player ticket."
-              checked={config.autoMark}
-              onChange={(v) => setConfig((prev) => ({ ...prev, autoMark: v }))}
-            />
-            <Switch
-              label="Allow Multiple Wins per Ticket"
-              checked={config.allowMultiPatternPerTicket}
-              onChange={(v) => setConfig((prev) => ({ ...prev, allowMultiPatternPerTicket: v }))}
-            />
-          </Card>
+          )}
         </div>
 
-        {/* Right: Patterns & reward allocation */}
-        <div className="lg:col-span-7 space-y-5">
-          <Card className="p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-lg font-bold">Winning Patterns & Rewards</h2>
-              {coinEnabled && (
-                <div className="flex flex-wrap gap-1.5">
-                  <Button size="sm" variant="outline" onClick={() => handleApplyPreset('recommended')}>Recommended</Button>
-                  <Button size="sm" variant="outline" onClick={() => handleApplyPreset('equal')}>Equal Split</Button>
-                  {poolSummary.remainingPool > 0 && (
-                    <Button size="sm" variant="secondary" onClick={handleAutoAllocateRemaining}>
-                      + Put {poolSummary.remainingPool} on Full House
-                    </Button>
-                  )}
-                </div>
+        <p className="text-[11px] text-[var(--vt-fg-muted)]">
+          Priority order: <strong>Full House (highest)</strong> → <strong>Early Five</strong> → <strong>Top / Middle / Bottom Lines (equal)</strong> → extra patterns.
+        </p>
+
+        {/* Clean Enabled Summary List */}
+        <div className="space-y-2">
+          {sortedEnabled.map((p) => (
+            <div
+              key={p.id}
+              className={cn(
+                'flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5',
+                p.type === 'full_house'
+                  ? 'border-[var(--vt-accent)] bg-[var(--vt-accent)]/10'
+                  : 'border-[var(--vt-border)] bg-[var(--vt-bg)]',
+              )}
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold truncate">
+                  {p.type === 'full_house' ? '👑 ' : p.type === 'early_five' ? '⚡ ' : ''}
+                  {p.label}
+                </p>
+                <p className="text-[11px] text-[var(--vt-fg-muted)] truncate">{p.description}</p>
+              </div>
+              {coinEnabled ? (
+                <input
+                  type="number"
+                  aria-label={`Reward for ${p.label}`}
+                  min={0}
+                  max={100000}
+                  value={p.rewardCoins}
+                  onChange={(e) => handleManualRewardChange(p.id, Number(e.target.value))}
+                  className="w-20 min-h-[38px] shrink-0 rounded-lg border border-[var(--vt-border-strong)] bg-[var(--vt-surface)] px-2 text-right text-sm font-extrabold tabular-nums"
+                />
+              ) : (
+                <Badge tone="neutral">Fun Win</Badge>
               )}
             </div>
+          ))}
+        </div>
 
-            <div className="max-h-[430px] overflow-y-auto pr-1 space-y-2">
+        {!poolSummary.valid && (
+          <p role="alert" className="text-xs font-bold text-[#DC2626]">
+            {poolSummary.errors[0]}
+          </p>
+        )}
+      </Card>
+
+      {/* Expandable More Patterns & Rules (keeps mobile super clean!) */}
+      <details
+        open={showAdvanced}
+        onToggle={(e) => setShowAdvanced((e.target as HTMLDetailsElement).open)}
+        className="vt-card overflow-hidden"
+      >
+        <summary className="flex cursor-pointer items-center justify-between px-4 py-3 text-sm font-extrabold list-none">
+          <span>More Patterns, Calling Speed &amp; Voice Options</span>
+          <ChevronDown className={cn('h-4 w-4 transition-transform', showAdvanced && 'rotate-180')} />
+        </summary>
+        <div className="border-t border-[var(--vt-border)] p-4 space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Select
+              label="Calling Mode"
+              value={config.hostMode === 'only_play' ? 'automatic' : config.callingMode}
+              disabled={config.hostMode === 'only_play'}
+              onChange={(e) => setConfig((prev) => ({ ...prev, callingMode: e.target.value as CallingMode }))}
+            >
+              <option value="manual">Manual Next</option>
+              <option value="automatic">Auto Timer</option>
+            </Select>
+            <Select
+              label="Speed (sec)"
+              value={config.autoIntervalSeconds}
+              onChange={(e) => setConfig((prev) => ({ ...prev, autoIntervalSeconds: Number(e.target.value) }))}
+            >
+              {AUTO_CALL_PRESET_SECONDS.map((s) => (
+                <option key={s} value={s}>{s}s</option>
+              ))}
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Select
+              label="Claim Mode"
+              value={config.claimMode}
+              onChange={(e) => setConfig((prev) => ({ ...prev, claimMode: e.target.value as ClaimMode }))}
+            >
+              <option value="manual">Manual Claim</option>
+              <option value="auto_detect_manual_confirm">Auto Detect</option>
+              <option value="automatic">Auto Award</option>
+            </Select>
+            <Select
+              label="Voice Language"
+              value={config.voiceLocale}
+              onChange={(e) => setConfig((prev) => ({ ...prev, voiceLocale: e.target.value as Locale }))}
+            >
+              {SUPPORTED_LOCALES_META.map((l) => (
+                <option key={l.code} value={l.code}>{l.nativeLabel}</option>
+              ))}
+            </Select>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <Select label="Tie Policy" value={config.tiePolicy} onChange={(e) => setConfig((prev) => ({ ...prev, tiePolicy: e.target.value as TiePolicy }))}>
+              <option value="same_draw_shared">Split on Same Draw</option>
+              <option value="first_valid_claim">First Claim Wins</option>
+            </Select>
+            <Select label="Unclaimed Policy" value={config.unclaimedPolicy} onChange={(e) => setConfig((prev) => ({ ...prev, unclaimedPolicy: e.target.value as UnclaimedPolicy }))}>
+              <option value="refund_proportional">Refund Proportionally</option>
+              <option value="allocate_to_full_house">Add to Full House</option>
+            </Select>
+          </div>
+          <Switch label="Voice Announcements" checked={config.voiceEnabled} onChange={(v) => setConfig((prev) => ({ ...prev, voiceEnabled: v }))} />
+          <Switch label="Auto-Mark Tickets" checked={config.autoMark} onChange={(v) => setConfig((prev) => ({ ...prev, autoMark: v }))} />
+          <Switch label="Allow Multiple Wins / Ticket" checked={config.allowMultiPatternPerTicket} onChange={(v) => setConfig((prev) => ({ ...prev, allowMultiPatternPerTicket: v }))} />
+
+          {/* Enable/disable extra patterns */}
+          <div className="space-y-1.5 pt-2 border-t border-[var(--vt-border)]">
+            <p className="text-xs font-bold uppercase text-[var(--vt-fg-muted)]">Toggle Patterns</p>
+            <div className="grid grid-cols-2 gap-1.5 max-h-56 overflow-y-auto">
               {config.patterns.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] p-3"
-                >
-                  <label className="flex items-start gap-2.5 cursor-pointer flex-1 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={p.enabled}
-                      onChange={(e) =>
-                        updatePattern(p.id, {
-                          enabled: e.target.checked,
-                          rewardCoins: e.target.checked ? p.rewardCoins : 0,
-                        })
-                      }
-                      className="mt-1 h-4 w-4 accent-[var(--vt-primary)]"
-                    />
-                    <span className="min-w-0">
-                      <span className="block text-sm font-bold">{p.label}</span>
-                      <span className="block text-xs text-[var(--vt-fg-muted)]">{p.description}</span>
-                    </span>
-                  </label>
-                  {coinEnabled && p.enabled && (
-                    <input
-                      type="number"
-                      aria-label={`Reward coins for ${p.label}`}
-                      min={0}
-                      max={100000}
-                      value={p.rewardCoins}
-                      onChange={(e) =>
-                        updatePattern(p.id, { rewardCoins: Math.max(0, Math.floor(Number(e.target.value) || 0)) })
-                      }
-                      className="w-20 min-h-[38px] rounded-lg border border-[var(--vt-border-strong)] bg-[var(--vt-surface)] px-2 text-right font-bold tabular-nums"
-                    />
-                  )}
+                <label key={p.id} className="flex items-center gap-2 rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2.5 py-1.5 text-xs font-semibold cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={p.enabled}
+                    onChange={(e) => updatePattern(p.id, { enabled: e.target.checked })}
+                    className="accent-[var(--vt-primary)]"
+                  />
+                  <span className="truncate flex-1">{p.label}</span>
                   {p.type === 'custom' && (
                     <button
                       type="button"
-                      aria-label={`Remove ${p.label}`}
-                      onClick={() =>
-                        setConfig((prev) => ({
-                          ...prev,
-                          distributionConfirmed: false,
-                          patterns: prev.patterns.filter((x) => x.id !== p.id),
-                        }))
-                      }
-                      className="p-1 text-[#DC2626] hover:bg-red-500/10 rounded"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setConfig((prev) => ({ ...prev, patterns: prev.patterns.filter((x) => x.id !== p.id) }));
+                      }}
+                      className="text-[#DC2626]"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   )}
-                </div>
+                </label>
               ))}
             </div>
+          </div>
 
-            {/* Safe declarative custom pattern builder */}
-            <div className="rounded-xl border border-dashed border-[var(--vt-border-strong)] p-3 space-y-2">
-              <p className="text-xs font-bold text-[var(--vt-fg)]">Add Safe Custom Pattern (No Code)</p>
-              <div className="grid gap-2 sm:grid-cols-4">
-                <input
-                  placeholder="Pattern name"
-                  value={customLabel}
-                  onChange={(e) => setCustomLabel(e.target.value)}
-                  className="sm:col-span-2 min-h-[38px] rounded-lg border border-[var(--vt-border-strong)] bg-[var(--vt-bg)] px-2.5 text-sm"
-                />
-                <select
-                  value={customKind}
-                  onChange={(e) => setCustomKind(e.target.value as 'count' | 'range')}
-                  className="min-h-[38px] rounded-lg border border-[var(--vt-border-strong)] bg-[var(--vt-bg)] px-2 text-sm"
-                >
-                  <option value="range">Number Range</option>
-                  <option value="count">Called Count</option>
-                </select>
-                <Button size="sm" variant="secondary" type="button" onClick={handleAddCustomPattern}>
-                  <Plus className="h-4 w-4" /> Add
-                </Button>
-              </div>
-              {customKind === 'range' ? (
-                <div className="flex items-center gap-2 text-xs">
-                  <span>Min</span>
-                  <input type="number" min={1} max={90} value={customMin} onChange={(e) => setCustomMin(Number(e.target.value))} className="w-16 rounded border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 py-1" />
-                  <span>Max</span>
-                  <input type="number" min={1} max={90} value={customMax} onChange={(e) => setCustomMax(Number(e.target.value))} className="w-16 rounded border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 py-1" />
-                </div>
-              ) : (
-                <div className="flex items-center gap-2 text-xs">
-                  <span>First N ticket numbers called:</span>
-                  <input type="number" min={1} max={15} value={customCount} onChange={(e) => setCustomCount(Number(e.target.value))} className="w-16 rounded border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 py-1" />
-                </div>
-              )}
-            </div>
-          </Card>
-
-          {/* Confirm & Launch */}
-          <Card className="p-5 space-y-4">
-            {coinEnabled && (
-              <label className="flex items-start gap-2.5 cursor-pointer text-sm">
-                <input
-                  type="checkbox"
-                  checked={config.distributionConfirmed}
-                  onChange={(e) => setConfig((prev) => ({ ...prev, distributionConfirmed: e.target.checked }))}
-                  className="mt-1 h-4 w-4 accent-[var(--vt-primary)]"
-                />
-                <span>
-                  I confirm the ticket counts, winning patterns, and reward distribution ({poolSummary.allocatedPool}/{poolSummary.totalPool} coins allocated). Rules lock once started.
-                </span>
-              </label>
+          {/* Safe declarative custom pattern */}
+          <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--vt-border)]">
+            <input
+              placeholder="Custom pattern name"
+              value={customLabel}
+              onChange={(e) => setCustomLabel(e.target.value)}
+              className="flex-1 min-w-[140px] h-9 rounded-lg border border-[var(--vt-border-strong)] bg-[var(--vt-bg)] px-2.5 text-xs"
+            />
+            <select
+              value={customKind}
+              onChange={(e) => setCustomKind(e.target.value as 'count' | 'range')}
+              className="h-9 rounded-lg border border-[var(--vt-border-strong)] bg-[var(--vt-bg)] px-2 text-xs"
+            >
+              <option value="range">Range</option>
+              <option value="count">Count</option>
+            </select>
+            {customKind === 'range' ? (
+              <>
+                <input type="number" min={1} max={90} value={customMin} onChange={(e) => setCustomMin(Number(e.target.value))} className="w-14 h-9 rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 text-xs" />
+                <input type="number" min={1} max={90} value={customMax} onChange={(e) => setCustomMax(Number(e.target.value))} className="w-14 h-9 rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 text-xs" />
+              </>
+            ) : (
+              <input type="number" min={1} max={15} value={customCount} onChange={(e) => setCustomCount(Number(e.target.value))} className="w-14 h-9 rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 text-xs" />
             )}
-            {error && <p role="alert" className="text-sm font-semibold text-[#DC2626]">{error}</p>}
+            <Button size="sm" variant="secondary" type="button" onClick={handleAddCustomPattern}>
+              <Plus className="h-3.5 w-3.5" /> Add
+            </Button>
+          </div>
+        </div>
+      </details>
+
+      {/* Sticky Bottom Launch Bar */}
+      <div className="fixed bottom-16 md:bottom-0 inset-x-0 z-30 border-t border-[var(--vt-border)] bg-[var(--vt-surface)] px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+        <div className="mx-auto max-w-3xl flex flex-col gap-1.5">
+          {error && <p role="alert" className="text-xs font-bold text-[#DC2626]">{error}</p>}
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase text-[var(--vt-fg-muted)]">
+                {totalTickets} ticket{totalTickets === 1 ? '' : 's'} · {config.hostMode.replace(/_/g, ' ')}
+              </p>
+              <p className="font-display text-lg font-extrabold text-[var(--vt-primary)] tabular-nums truncate">
+                {coinEnabled ? `Pool: ${totalPool}` : 'Free Fun Mode'}
+              </p>
+            </div>
             <Button
               size="lg"
               variant="primary"
-              className="w-full"
               loading={submitting}
-              disabled={!poolSummary.valid || (coinEnabled && !config.distributionConfirmed)}
-              onClick={handleSaveAndStart}
+              disabled={!poolSummary.valid || totalTickets < 1}
+              onClick={handleStart}
             >
-              {poolSummary.valid ? <CheckCircle2 className="h-5 w-5" /> : <Play className="h-5 w-5" />}
-              Lock Tickets, Commit Fairness & Start Game
+              <Play className="h-5 w-5" /> Start Game
             </Button>
-          </Card>
+          </div>
         </div>
       </div>
     </div>

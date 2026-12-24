@@ -162,6 +162,7 @@ export interface RoomPlayerDto {
   isHost: boolean;
   isReady: boolean;
   isConnected: boolean;
+  requestedTickets: number;
   coinBalance: number;
   reservedCoins: number;
   partyWins: number;
@@ -220,6 +221,8 @@ export type ClaimMode = 'manual' | 'automatic' | 'auto_detect_manual_confirm';
 
 export type CallingMode = 'manual' | 'automatic';
 
+export type HostParticipationMode = 'play_and_call' | 'only_play' | 'only_call';
+
 export type TambolaCell = number | null;
 export type TambolaGrid = [
   [TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell],
@@ -277,6 +280,7 @@ export interface JaldiPatternConfig {
 
 export interface JaldiFiveConfig {
   mode: 'classic' | 'custom';
+  hostMode: HostParticipationMode;
   ticketsPerPlayer: number;
   playerTicketOverrides: Record<string, number>;
   coinsPerTicket: number;
@@ -487,6 +491,10 @@ export interface ClientToServerEvents {
   'room:leave': (payload: { roomCode: string }, cb: AckCallback<{ left: boolean }>) => void;
   'room:reconnect': (payload: { roomCode: string }, cb: AckCallback<{ room: RoomDto; game: JaldiGameStateDto | GenericGameStateDto | null }>) => void;
   'room:ready': (payload: { roomCode: string; isReady: boolean }, cb: AckCallback<RoomDto>) => void;
+  'room:set-ticket-request': (
+    payload: { roomCode: string; ticketCount: number; targetPlayerId?: string },
+    cb: AckCallback<RoomDto>,
+  ) => void;
   'room:kick': (payload: { roomCode: string; targetPlayerId: string }, cb: AckCallback<RoomDto>) => void;
   'room:transfer-host': (payload: { roomCode: string; targetPlayerId: string }, cb: AckCallback<RoomDto>) => void;
   'room:lock': (payload: { roomCode: string; locked: boolean }, cb: AckCallback<RoomDto>) => void;

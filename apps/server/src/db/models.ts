@@ -62,6 +62,7 @@ const RoomMembershipSchema = new Schema(
     avatarId: { type: String, required: true },
     isReady: { type: Boolean, default: false },
     isConnected: { type: Boolean, default: true },
+    requestedTickets: { type: Number, default: 1 },
     partyWins: { type: Number, default: 0 },
     joinedAt: { type: String, required: true },
     removedAt: { type: String, default: null },

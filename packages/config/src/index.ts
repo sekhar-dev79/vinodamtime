@@ -23,7 +23,9 @@ export const MIN_AUTO_CALL_SECONDS = 2;
 export const MAX_AUTO_CALL_SECONDS = 120;
 
 export const MAX_PLAYERS_HARD_LIMIT = 100;
-export const MAX_TICKETS_PER_PLAYER = 6;
+export const MIN_TICKETS_PER_PLAYER = 1;
+export const MAX_TICKETS_PER_PLAYER = 5;
+export const TICKET_COST_PRESETS = [5, 10, 20, 50, 100] as const;
 
 export const SUPPORTED_LOCALES: ReadonlyArray<{ code: Locale; label: string; nativeLabel: string }> =
   SUPPORTED_LOCALES_META.map(({ code, label, nativeLabel }) => ({ code, label, nativeLabel }));

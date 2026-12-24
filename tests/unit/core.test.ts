@@ -27,6 +27,7 @@ import {
   createDefaultJaldiFiveConfig,
 } from '../../packages/games/jaldi-five/src/index.js';
 import {
+  applyRecommendedPreset,
   calculateProportionalRefunds,
   calculateRewardPool,
   distributePoolEqually,
@@ -242,6 +243,32 @@ describe('@vinodam/coin-engine', () => {
     ];
     expect(verifyLedgerConsistency(accounts, txs).consistent).toBe(true);
     expect(verifyLedgerConsistency([{ ...accounts[0]!, balance: 999 }], txs).consistent).toBe(false);
+  });
+
+  it('calculates smart priority rewards (Full House highest > Early Five > equal lines)', () => {
+    const basePatterns = createDefaultJaldiFiveConfig().patterns;
+    const for120 = applyRecommendedPreset(120, basePatterns);
+    const get = (id: string) => for120.find((p) => p.id === id)!.rewardCoins;
+    expect(get('full_house')).toBe(42);
+    expect(get('early_five')).toBe(24);
+    expect(get('top_line')).toBe(18);
+    expect(get('middle_line')).toBe(18);
+    expect(get('bottom_line')).toBe(18);
+    expect(for120.reduce((s, p) => s + p.rewardCoins, 0)).toBe(120);
+
+    for (const pool of [50, 60, 100, 120, 175, 200]) {
+      const alloc = applyRecommendedPreset(pool, basePatterns);
+      const fh = alloc.find((p) => p.id === 'full_house')!.rewardCoins;
+      const e5 = alloc.find((p) => p.id === 'early_five')!.rewardCoins;
+      const tl = alloc.find((p) => p.id === 'top_line')!.rewardCoins;
+      const ml = alloc.find((p) => p.id === 'middle_line')!.rewardCoins;
+      const bl = alloc.find((p) => p.id === 'bottom_line')!.rewardCoins;
+      expect(fh).toBeGreaterThan(e5);
+      expect(e5).toBeGreaterThan(tl);
+      expect(tl).toBe(ml);
+      expect(ml).toBe(bl);
+      expect(alloc.reduce((s, p) => s + p.rewardCoins, 0)).toBe(pool);
+    }
   });
 });
 

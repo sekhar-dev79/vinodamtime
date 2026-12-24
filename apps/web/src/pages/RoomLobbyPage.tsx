@@ -3,22 +3,26 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   Check,
-  Coins,
   Copy,
   Crown,
   Lock,
   LogOut,
+  Minus,
   Play,
+  Plus,
+  QrCode,
+  Share2,
   Sliders,
+  Ticket,
   Tv,
   Unlock,
   UserMinus,
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import { EMOJI_REACTIONS, GAME_CATALOG } from '@vinodam/config';
+import { EMOJI_REACTIONS, GAME_CATALOG, MAX_TICKETS_PER_PLAYER } from '@vinodam/config';
 import { createIdempotencyKey, emitWithAck } from '@vinodam/multiplayer';
-import type { GameId, GenericGameStateDto, JaldiGameStateDto } from '@vinodam/shared-types';
+import type { GameId, GenericGameStateDto, JaldiFiveConfig, JaldiGameStateDto } from '@vinodam/shared-types';
 import { Avatar, Badge, Button, Card, Dialog, Select } from '@vinodam/ui';
 import { GuestOnboardingCard } from '../components/GuestOnboardingCard';
 import { useAppStore } from '../state/useAppStore';
@@ -67,22 +71,27 @@ export const RoomLobbyPage: React.FC = () => {
     void QRCode.toDataURL(inviteUrl, { width: 240, margin: 1 }).then(setQrDataUrl).catch(() => {});
   }, [inviteUrl]);
 
-  // Auto-navigate when game starts
+  // Auto-navigate when game starts (respecting Host Mode: only_play goes to player screen!)
   useEffect(() => {
     if (!room || !session) return;
     if ((room.status === 'IN_PROGRESS' || room.status === 'PAUSED') && room.activeGameId) {
       if (room.selectedGameId === 'jaldi-five') {
         const isHost = room.hostPlayerId === session.playerId;
-        navigate(isHost ? `/rooms/${room.roomCode}/host` : `/rooms/${room.roomCode}/play`);
+        const cfg = room.pendingConfig as unknown as JaldiFiveConfig | null;
+        if (isHost && cfg?.hostMode === 'only_play') {
+          navigate(`/rooms/${room.roomCode}/play`);
+        } else {
+          navigate(isHost ? `/rooms/${room.roomCode}/host` : `/rooms/${room.roomCode}/play`);
+        }
       } else {
         navigate(`/rooms/${room.roomCode}/play`);
       }
     }
-  }, [room?.status, room?.activeGameId, room?.selectedGameId, room?.hostPlayerId, room?.roomCode, session, navigate]);
+  }, [room?.status, room?.activeGameId, room?.selectedGameId, room?.hostPlayerId, room?.roomCode, room?.pendingConfig, session, navigate]);
 
   if (!session) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-8">
+      <div className="mx-auto max-w-md px-4 py-8">
         <GuestOnboardingCard title={`Enter Lobby ${roomCode}`} submitLabel="Join Lobby" onComplete={() => {}} />
       </div>
     );
@@ -110,11 +119,31 @@ export const RoomLobbyPage: React.FC = () => {
     (g) => g.status === 'available' && g.supportedModes.includes('online_private'),
   );
   const selectedGame = GAME_CATALOG.find((g) => g.id === room.selectedGameId);
+  const isJaldi = room.selectedGameId === 'jaldi-five';
+  const pendingCfg = room.pendingConfig as unknown as JaldiFiveConfig | null;
+  const ticketCost = pendingCfg?.coinFree ? 0 : (pendingCfg?.coinsPerTicket ?? 10);
+  const totalTickets = room.players.reduce((sum, p) => {
+    if (p.isHost && pendingCfg?.hostMode === 'only_call') return sum;
+    return sum + (p.requestedTickets ?? 1);
+  }, 0);
+  const totalPool = totalTickets * ticketCost;
+
+  const sock = connectSocket();
 
   const handleCopy = async () => {
     await navigator.clipboard?.writeText(inviteUrl).catch(() => {});
     setCopied(true);
+    pushToast('Invite link copied!', 'success');
     setTimeout(() => setCopied(false), 1800);
+  };
+
+  const handleShare = async () => {
+    const text = `Join my VinodamTime ${selectedGame?.name ?? 'game'} room! Code: ${room.roomCode}`;
+    if (navigator.share) {
+      await navigator.share({ title: room.name, text, url: inviteUrl }).catch(() => {});
+    } else {
+      await handleCopy();
+    }
   };
 
   const emitAction = async (fn: () => Promise<unknown>) => {
@@ -128,297 +157,357 @@ export const RoomLobbyPage: React.FC = () => {
     }
   };
 
-  const sock = connectSocket();
+  const updateTicketCount = (targetPlayerId: string, nextCount: number, isTargetHost: boolean) => {
+    const min = isTargetHost ? 0 : 1;
+    const clamped = Math.max(min, Math.min(MAX_TICKETS_PER_PLAYER, nextCount));
+    void emitAction(() =>
+      emitWithAck((cb) =>
+        sock.emit(
+          'room:set-ticket-request',
+          { roomCode: room.roomCode, ticketCount: clamped, targetPlayerId },
+          cb,
+        ),
+      ),
+    );
+  };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 space-y-6">
-      {/* Header card */}
-      <Card className="p-5 sm:p-6">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="primary">{room.status}</Badge>
+    <div className="mx-auto max-w-4xl px-3 sm:px-4 py-4 sm:py-6 pb-28 sm:pb-10 space-y-4">
+      {/* Compact Mobile-First Room Code Card */}
+      <Card className="p-4 sm:p-5 space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge tone="primary">{selectedGame?.name ?? room.selectedGameId}</Badge>
               {room.locked && <Badge tone="warning"><Lock className="h-3 w-3" /> Locked</Badge>}
-              <span className="text-xs font-semibold text-[var(--vt-fg-muted)]">
-                {room.players.length}/{room.maxPlayers} players
-              </span>
             </div>
-            <h1 className="mt-1 font-display text-2xl sm:text-3xl font-extrabold">{room.name}</h1>
-            <p className="mt-0.5 text-sm text-[var(--vt-fg-muted)]">
-              Game: <strong className="text-[var(--vt-fg)]">{selectedGame?.name ?? room.selectedGameId}</strong>
+            <h1 className="mt-1 vt-heading text-xl sm:text-2xl font-extrabold truncate">{room.name}</h1>
+            <p className="text-xs text-[var(--vt-fg-muted)]">
+              {room.players.length}/{room.maxPlayers} joined
+              {isJaldi && ` · ${totalTickets} ticket${totalTickets === 1 ? '' : 's'}`}
             </p>
           </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="rounded-xl border-2 border-[var(--vt-gold)]/50 bg-[var(--vt-bg)] px-4 py-2 text-center">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-[var(--vt-fg-muted)]">
-                Room Code
-              </span>
-              <span className="font-mono text-2xl font-extrabold tracking-[0.2em] text-[var(--vt-primary)]">
-                {room.roomCode}
-              </span>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Button size="sm" variant="outline" onClick={handleCopy}>
-                {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
-                {copied ? 'Copied!' : 'Copy Invite'}
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => setQrOpen(true)}>
-                Show QR Code
-              </Button>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="shrink-0 rounded-2xl border-2 border-[var(--vt-accent)] bg-[var(--vt-bg)] px-3.5 py-2 text-center hover:brightness-95 active:scale-95 transition-all"
+            aria-label="Copy room code"
+          >
+            <span className="block text-[9px] font-bold uppercase tracking-widest text-[var(--vt-fg-muted)]">
+              {copied ? 'Copied!' : 'Room Code'}
+            </span>
+            <span className="font-mono text-xl sm:text-2xl font-extrabold tracking-[0.16em] text-[var(--vt-primary)]">
+              {room.roomCode}
+            </span>
+          </button>
         </div>
 
-        {/* Reaction strip */}
-        <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-[var(--vt-border)] pt-3">
-          <span className="mr-1 text-xs font-semibold text-[var(--vt-fg-muted)]">Quick React:</span>
-          {EMOJI_REACTIONS.map((r) => (
+        {/* Share actions row */}
+        <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2">
+          <Button size="sm" variant="accent" onClick={handleShare} className="w-full sm:w-auto">
+            <Share2 className="h-4 w-4" /> Share
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setQrOpen(true)} className="w-full sm:w-auto">
+            <QrCode className="h-4 w-4" /> QR Code
+          </Button>
+          <Button size="sm" variant="outline" onClick={handleCopy} className="w-full sm:w-auto">
+            {copied ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+            {copied ? 'Copied' : 'Copy Link'}
+          </Button>
+          {isHost && (
+            <a href={spectatorUrl} target="_blank" rel="noreferrer" className="hidden sm:inline-block ml-auto">
+              <Button size="sm" variant="ghost"><Tv className="h-4 w-4" /> TV View</Button>
+            </a>
+          )}
+        </div>
+
+        {/* Family-safe quick reactions */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pt-1 border-t border-[var(--vt-border)]">
+          {EMOJI_REACTIONS.slice(0, 7).map((r) => (
             <button
               key={r.id}
               type="button"
               aria-label={`Send ${r.label}`}
               onClick={() => sock.emit('room:reaction', { roomCode: room.roomCode, emojiId: r.id }, () => {})}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--vt-border)] bg-[var(--vt-bg)] text-lg hover:scale-110 transition-transform"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--vt-border)] bg-[var(--vt-bg)] text-lg active:scale-90 transition-transform"
             >
               {r.emoji}
             </button>
           ))}
           {reactions.length > 0 && (
-            <div className="ml-auto flex items-center gap-2 text-xs font-semibold">
-              {reactions.slice(-3).map((rx, idx) => (
-                <span key={idx} className="rounded-full bg-[var(--vt-surface-muted)] px-2 py-1">
-                  {rx.emoji} {rx.nickname}
-                </span>
-              ))}
-            </div>
+            <span className="ml-auto text-xs font-bold whitespace-nowrap rounded-full bg-[var(--vt-surface-muted)] px-2.5 py-1">
+              {reactions[reactions.length - 1]!.emoji} {reactions[reactions.length - 1]!.nickname}
+            </span>
           )}
         </div>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Players list */}
-        <div className="lg:col-span-7 space-y-4">
-          <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-xl font-bold">Players ({room.players.length})</h2>
-              {room.coinConfig.enabled && (
-                <Badge tone="accent">
-                  <Coins className="h-3.5 w-3.5" /> Free Room Coins
-                </Badge>
-              )}
+      {/* Jaldi Five Live Group Pool Banner */}
+      {isJaldi && (
+        <Card className="p-3.5 sm:p-4 border-2 border-[var(--vt-accent)]/40 bg-[var(--vt-surface-muted)]/60">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div>
+              <span className="block text-[10px] sm:text-xs font-bold uppercase text-[var(--vt-fg-muted)]">Members</span>
+              <span className="font-display text-xl sm:text-2xl font-extrabold tabular-nums">{room.players.length}</span>
             </div>
+            <div>
+              <span className="block text-[10px] sm:text-xs font-bold uppercase text-[var(--vt-fg-muted)]">Total Tickets</span>
+              <span className="font-display text-xl sm:text-2xl font-extrabold tabular-nums text-[var(--vt-primary)]">{totalTickets}</span>
+            </div>
+            <div>
+              <span className="block text-[10px] sm:text-xs font-bold uppercase text-[var(--vt-fg-muted)]">
+                Pool ({ticketCost > 0 ? `${ticketCost}/tkt` : 'Free'})
+              </span>
+              <span className="font-display text-xl sm:text-2xl font-extrabold tabular-nums text-[var(--vt-accent)]">
+                {ticketCost > 0 ? totalPool : 'Free'}
+              </span>
+            </div>
+          </div>
+          <p className="mt-2 text-center text-[11px] sm:text-xs text-[var(--vt-fg-muted)]">
+            Discuss ticket value together! Every member taps <strong>− / +</strong> to pick <strong>1–5 tickets</strong>; the host can adjust anyone&apos;s count.
+          </p>
+        </Card>
+      )}
 
-            <ul className="space-y-2.5">
-              {room.players.map((p) => (
-                <li
-                  key={p.playerId}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-2.5"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Avatar avatarId={p.avatarId} size="md" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-bold">{p.nickname}</span>
-                        {p.isHost && <Crown className="h-4 w-4 text-amber-500 shrink-0" aria-label="Host" />}
-                        {p.playerId === session.playerId && <Badge tone="neutral">You</Badge>}
-                      </div>
-                      <div className="flex items-center gap-2 text-xs text-[var(--vt-fg-muted)]">
-                        {p.isConnected ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
-                            <Wifi className="h-3 w-3" /> Online
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-amber-600">
-                            <WifiOff className="h-3 w-3" /> Reconnecting
-                          </span>
-                        )}
-                        {room.coinConfig.enabled && (
-                          <span className="tabular-nums font-semibold">· {p.coinBalance} coins</span>
-                        )}
-                        {p.partyWins > 0 && <span>· {p.partyWins} wins</span>}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Badge tone={p.isReady ? 'success' : 'neutral'}>
-                      {p.isReady ? 'Ready' : 'Waiting'}
-                    </Badge>
-                    {isHost && !p.isHost && (
-                      <>
-                        <button
-                          type="button"
-                          title="Transfer Host"
-                          aria-label={`Transfer host to ${p.nickname}`}
-                          onClick={() =>
-                            emitAction(() =>
-                              emitWithAck((cb) =>
-                                sock.emit('room:transfer-host', { roomCode: room.roomCode, targetPlayerId: p.playerId }, cb),
-                              ),
-                            )
-                          }
-                          className="rounded-lg p-1.5 text-[var(--vt-fg-muted)] hover:bg-[var(--vt-surface-muted)] hover:text-amber-600"
-                        >
-                          <Crown className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          title="Remove Player"
-                          aria-label={`Remove ${p.nickname}`}
-                          onClick={() =>
-                            emitAction(() =>
-                              emitWithAck((cb) =>
-                                sock.emit('room:kick', { roomCode: room.roomCode, targetPlayerId: p.playerId }, cb),
-                              ),
-                            )
-                          }
-                          className="rounded-lg p-1.5 text-[var(--vt-fg-muted)] hover:bg-red-500/10 hover:text-[#DC2626]"
-                        >
-                          <UserMinus className="h-4 w-4" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Card>
+      {/* Players & Live Ticket Requests */}
+      <Card className="p-3.5 sm:p-5 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="vt-heading text-lg sm:text-xl font-bold flex items-center gap-2">
+            <Ticket className="h-5 w-5 text-[var(--vt-primary)]" />
+            Members ({room.players.length})
+          </h2>
+          {isHost && (
+            <div className="w-36 sm:w-44">
+              <Select
+                aria-label="Select game"
+                value={room.selectedGameId}
+                onChange={(e) =>
+                  emitAction(() =>
+                    emitWithAck((cb) =>
+                      sock.emit('game:select', { roomCode: room.roomCode, gameId: e.target.value as GameId }, cb),
+                    ),
+                  )
+                }
+                className="h-9 text-xs font-bold"
+              >
+                {onlineGames.map((g) => (
+                  <option key={g.id} value={g.id}>{g.name}</option>
+                ))}
+              </Select>
+            </div>
+          )}
         </div>
 
-        {/* Actions panel */}
-        <div className="lg:col-span-5 space-y-4">
-          <Card className="p-5 space-y-4">
-            <h2 className="font-display text-xl font-bold">{isHost ? 'Host Controls' : 'Player Controls'}</h2>
+        <ul className="space-y-2.5">
+          {room.players.map((p) => {
+            const isMe = p.playerId === session.playerId;
+            const canEditTickets = isJaldi && (isMe || isHost);
+            const tCount = p.requestedTickets ?? 1;
+            const tMin = p.isHost ? 0 : 1;
+            const costForPlayer = tCount * ticketCost;
 
-            {isHost ? (
-              <>
-                <Select
-                  label="Select Game"
-                  value={room.selectedGameId}
-                  onChange={(e) =>
-                    emitAction(() =>
-                      emitWithAck((cb) =>
-                        sock.emit('game:select', { roomCode: room.roomCode, gameId: e.target.value as GameId }, cb),
-                      ),
-                    )
-                  }
-                >
-                  {onlineGames.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </Select>
-
-                {room.selectedGameId === 'jaldi-five' && (
-                  <Link to={`/rooms/${room.roomCode}/configure`} className="block">
-                    <Button variant="accent" className="w-full" size="lg">
-                      <Sliders className="h-5 w-5" /> Configure Tickets & Rewards
-                    </Button>
-                  </Link>
-                )}
-
-                {room.selectedGameId !== 'jaldi-five' && (
-                  <Button
-                    size="lg"
-                    variant="primary"
-                    className="w-full"
-                    loading={loading}
-                    onClick={() =>
-                      emitAction(() =>
-                        emitWithAck((cb) =>
-                          sock.emit(
-                            'game:start',
-                            { roomCode: room.roomCode, idempotencyKey: createIdempotencyKey('start') },
-                            cb,
-                          ),
-                        ),
-                      )
-                    }
-                  >
-                    <Play className="h-5 w-5" /> Start {selectedGame?.name}
-                  </Button>
-                )}
-
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() =>
-                      emitAction(() =>
-                        emitWithAck((cb) =>
-                          sock.emit('room:lock', { roomCode: room.roomCode, locked: !room.locked }, cb),
-                        ),
-                      )
-                    }
-                  >
-                    {room.locked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                    {room.locked ? 'Unlock Room' : 'Lock Room'}
-                  </Button>
-                  <a href={spectatorUrl} target="_blank" rel="noreferrer">
-                    <Button variant="outline" size="sm" className="w-full">
-                      <Tv className="h-4 w-4" /> TV Display
-                    </Button>
-                  </a>
+            return (
+              <li
+                key={p.playerId}
+                className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] p-3"
+              >
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <Avatar avatarId={p.avatarId} size="md" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate font-extrabold text-sm sm:text-base">{p.nickname}</span>
+                      {p.isHost && <Crown className="h-4 w-4 text-amber-500 shrink-0" aria-label="Host" />}
+                      {isMe && <Badge tone="neutral">You</Badge>}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--vt-fg-muted)]">
+                      {p.isConnected ? (
+                        <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                          <Wifi className="h-3 w-3" /> Online
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-amber-600">
+                          <WifiOff className="h-3 w-3" /> Away
+                        </span>
+                      )}
+                      {isJaldi && (
+                        <span className="font-bold text-[var(--vt-fg)] tabular-nums">
+                          · {tCount} tkt{tCount === 1 ? '' : 's'}
+                          {ticketCost > 0 && tCount > 0 ? ` = ${costForPlayer}` : ''}
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </div>
-              </>
-            ) : (
-              <div className="space-y-3">
-                <p className="text-sm text-[var(--vt-fg-muted)]">
-                  Tap Ready so the host knows you are all set. You will enter the game automatically when it starts.
-                </p>
-                <Button
-                  size="lg"
-                  variant={me?.isReady ? 'secondary' : 'primary'}
-                  className="w-full"
-                  onClick={() =>
-                    emitAction(() =>
-                      emitWithAck((cb) =>
-                        sock.emit('room:ready', { roomCode: room.roomCode, isReady: !(me?.isReady ?? false) }, cb),
-                      ),
-                    )
-                  }
-                >
-                  {me?.isReady ? 'Mark Not Ready' : "I'm Ready!"}
-                </Button>
-              </div>
-            )}
 
+                {/* Live Ticket Request Stepper (1-5, Host 0-5) */}
+                <div className="flex items-center gap-2 shrink-0 ml-auto">
+                  {canEditTickets ? (
+                    <div className="inline-flex items-center rounded-xl border border-[var(--vt-border-strong)] bg-[var(--vt-surface)] p-0.5">
+                      <button
+                        type="button"
+                        aria-label={`Decrease tickets for ${p.nickname}`}
+                        disabled={tCount <= tMin}
+                        onClick={() => updateTicketCount(p.playerId, tCount - 1, p.isHost)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--vt-surface-muted)] disabled:opacity-35"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </button>
+                      <span className="w-7 text-center text-sm font-extrabold tabular-nums">{tCount}</span>
+                      <button
+                        type="button"
+                        aria-label={`Increase tickets for ${p.nickname}`}
+                        disabled={tCount >= MAX_TICKETS_PER_PLAYER}
+                        onClick={() => updateTicketCount(p.playerId, tCount + 1, p.isHost)}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-[var(--vt-surface-muted)] disabled:opacity-35"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ) : (
+                    <Badge tone={p.isReady ? 'success' : 'neutral'}>
+                      {isJaldi ? `${tCount} tkt` : p.isReady ? 'Ready' : 'Waiting'}
+                    </Badge>
+                  )}
+
+                  {isHost && !p.isHost && (
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        title="Make Host"
+                        aria-label={`Transfer host to ${p.nickname}`}
+                        onClick={() =>
+                          emitAction(() =>
+                            emitWithAck((cb) =>
+                              sock.emit('room:transfer-host', { roomCode: room.roomCode, targetPlayerId: p.playerId }, cb),
+                            ),
+                          )
+                        }
+                        className="rounded-lg p-1.5 text-[var(--vt-fg-muted)] hover:bg-[var(--vt-surface-muted)] hover:text-amber-600"
+                      >
+                        <Crown className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        title="Remove"
+                        aria-label={`Remove ${p.nickname}`}
+                        onClick={() =>
+                          emitAction(() =>
+                            emitWithAck((cb) =>
+                              sock.emit('room:kick', { roomCode: room.roomCode, targetPlayerId: p.playerId }, cb),
+                            ),
+                          )
+                        }
+                        className="rounded-lg p-1.5 text-[var(--vt-fg-muted)] hover:bg-red-500/10 hover:text-[#DC2626]"
+                      >
+                        <UserMinus className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--vt-border)] pt-3">
+          {isHost ? (
             <Button
               variant="ghost"
               size="sm"
-              className="w-full text-[#DC2626] hover:bg-red-500/10"
-              onClick={async () => {
-                await emitWithAck((cb) => sock.emit('room:leave', { roomCode: room.roomCode }, cb)).catch(() => {});
-                setRoom(null);
-                navigate('/');
-              }}
+              onClick={() =>
+                emitAction(() =>
+                  emitWithAck((cb) =>
+                    sock.emit('room:lock', { roomCode: room.roomCode, locked: !room.locked }, cb),
+                  ),
+                )
+              }
             >
-              <LogOut className="h-4 w-4" /> Leave Room
+              {room.locked ? <Unlock className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+              {room.locked ? 'Unlock Room' : 'Lock Room'}
             </Button>
-          </Card>
+          ) : (
+            <span className="text-xs text-[var(--vt-fg-muted)]">Waiting for host to start...</span>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-[#DC2626] hover:bg-red-500/10"
+            onClick={async () => {
+              await emitWithAck((cb) => sock.emit('room:leave', { roomCode: room.roomCode }, cb)).catch(() => {});
+              setRoom(null);
+              navigate('/');
+            }}
+          >
+            <LogOut className="h-4 w-4" /> Leave
+          </Button>
+        </div>
+      </Card>
 
-          {room.lastGameId && (
-            <Card className="p-4 flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold">Previous Game Report</span>
-              <Link to={`/results/${room.lastGameId}`}>
-                <Button size="sm" variant="outline">View Results</Button>
+      {/* Sticky Thumb-Friendly Bottom Action Bar */}
+      <div className="fixed bottom-16 md:bottom-0 inset-x-0 z-30 border-t border-[var(--vt-border)] bg-[var(--vt-surface)] px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)]">
+        <div className="mx-auto max-w-4xl flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase text-[var(--vt-fg-muted)]">
+              {isJaldi ? `${totalTickets} tickets` : `${room.players.length} players`}
+            </p>
+            <p className="font-display text-lg font-extrabold text-[var(--vt-primary)] leading-tight tabular-nums truncate">
+              {isJaldi ? (ticketCost > 0 ? `Pool: ${totalPool}` : 'Free Fun Game') : selectedGame?.name}
+            </p>
+          </div>
+          {isHost ? (
+            isJaldi ? (
+              <Link to={`/rooms/${room.roomCode}/configure`}>
+                <Button size="lg" variant="primary">
+                  <Sliders className="h-5 w-5" /> Set Rewards &amp; Start
+                </Button>
               </Link>
-            </Card>
+            ) : (
+              <Button
+                size="lg"
+                variant="primary"
+                loading={loading}
+                onClick={() =>
+                  emitAction(() =>
+                    emitWithAck((cb) =>
+                      sock.emit(
+                        'game:start',
+                        { roomCode: room.roomCode, idempotencyKey: createIdempotencyKey('start') },
+                        cb,
+                      ),
+                    ),
+                  )
+                }
+              >
+                <Play className="h-5 w-5" /> Start Game
+              </Button>
+            )
+          ) : (
+            <Button
+              size="lg"
+              variant={me?.isReady ? 'secondary' : 'primary'}
+              onClick={() =>
+                emitAction(() =>
+                  emitWithAck((cb) =>
+                    sock.emit('room:ready', { roomCode: room.roomCode, isReady: !(me?.isReady ?? false) }, cb),
+                  ),
+                )
+              }
+            >
+              {me?.isReady ? '✓ Ready!' : "I'm Ready"}
+            </Button>
           )}
         </div>
       </div>
 
-      <Dialog open={qrOpen} onClose={() => setQrOpen(false)} title="Invite Players via QR Code">
+      <Dialog open={qrOpen} onClose={() => setQrOpen(false)} title="Scan to Join Room">
         <div className="flex flex-col items-center gap-4 text-center">
           {qrDataUrl && <img src={qrDataUrl} alt={`QR code to join room ${room.roomCode}`} className="h-56 w-56 rounded-xl border border-[var(--vt-border)]" />}
           <p className="font-mono text-2xl font-extrabold tracking-[0.2em] text-[var(--vt-primary)]">
             {room.roomCode}
           </p>
           <p className="text-xs break-all text-[var(--vt-fg-muted)]">{inviteUrl}</p>
-          <Button onClick={handleCopy} className="w-full">
-            <Copy className="h-4 w-4" /> {copied ? 'Copied Invite Link!' : 'Copy Invite Link'}
+          <Button onClick={handleShare} className="w-full">
+            <Share2 className="h-4 w-4" /> Share Invite Link
           </Button>
         </div>
       </Dialog>

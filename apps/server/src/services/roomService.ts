@@ -148,7 +148,7 @@ export class RoomService {
     const expiresAt = new Date(Date.now() + this.env.ROOM_TTL_HOURS * 3600_000).toISOString();
     const coinConfig: RoomCoinConfig = input.coinConfig ?? {
       enabled: true,
-      startingCoins: 100,
+      startingCoins: 10000,
       resetBetweenRounds: false,
       persistAcrossGames: true,
     };
@@ -184,6 +184,7 @@ export class RoomService {
       avatarId: session.avatarId,
       isReady: true,
       isConnected: true,
+      requestedTickets: 1,
       partyWins: 0,
       joinedAt: nowIso,
       removedAt: null,
@@ -283,6 +284,7 @@ export class RoomService {
       avatarId: session.avatarId,
       isReady: false,
       isConnected: true,
+      requestedTickets: 1,
       partyWins: existing?.partyWins ?? 0,
       joinedAt: new Date().toISOString(),
       removedAt: null,
@@ -350,6 +352,45 @@ export class RoomService {
     const room = await this.assertMember(roomCode, playerId);
     await this.store.updateMembership(room.roomCode, playerId, { isReady });
     await this.store.updateRoom(room.roomCode, { stateVersion: room.stateVersion + 1 });
+    return this.buildRoomDto(room.roomCode);
+  }
+
+  async setTicketRequest(
+    roomCode: string,
+    actorPlayerId: string,
+    ticketCount: number,
+    targetPlayerId?: string,
+  ): Promise<RoomDto> {
+    const room = await this.assertMember(roomCode, actorPlayerId);
+    const targetId = targetPlayerId ?? actorPlayerId;
+    if (targetId !== actorPlayerId && room.hostPlayerId !== actorPlayerId) {
+      throw new AppError('HOST_ONLY', 'Only the host can adjust another player’s tickets.', 403);
+    }
+    const targetMember = await this.store.getMembership(room.roomCode, targetId);
+    if (!targetMember || targetMember.removedAt) {
+      throw new AppError('PLAYER_NOT_FOUND', 'Player is not in this room.', 404);
+    }
+    const isTargetHost = targetId === room.hostPlayerId;
+    const clamped = Math.max(isTargetHost ? 0 : 1, Math.min(5, Math.floor(ticketCount)));
+    await this.store.updateMembership(room.roomCode, targetId, { requestedTickets: clamped });
+
+    // Keep pendingConfig.playerTicketOverrides in sync when configuring Jaldi Five
+    if (room.selectedGameId === 'jaldi-five' && room.pendingConfig) {
+      const prevOverrides =
+        room.pendingConfig.playerTicketOverrides &&
+        typeof room.pendingConfig.playerTicketOverrides === 'object'
+          ? (room.pendingConfig.playerTicketOverrides as Record<string, number>)
+          : {};
+      await this.store.updateRoom(room.roomCode, {
+        pendingConfig: {
+          ...room.pendingConfig,
+          playerTicketOverrides: { ...prevOverrides, [targetId]: clamped },
+        },
+        stateVersion: room.stateVersion + 1,
+      });
+    } else {
+      await this.store.updateRoom(room.roomCode, { stateVersion: room.stateVersion + 1 });
+    }
     return this.buildRoomDto(room.roomCode);
   }
 
@@ -431,7 +472,12 @@ export class RoomService {
       const members = await this.store.listMemberships(room.roomCode);
       const ticketCounts: Record<string, number> = {};
       for (const m of members) {
-        ticketCounts[m.playerId] = cfg.playerTicketOverrides[m.playerId] ?? cfg.ticketsPerPlayer;
+        if (m.playerId === room.hostPlayerId && cfg.hostMode === 'only_call') {
+          ticketCounts[m.playerId] = 0;
+        } else {
+          const fallback = m.requestedTickets && m.requestedTickets >= 1 ? m.requestedTickets : cfg.ticketsPerPlayer;
+          ticketCounts[m.playerId] = cfg.playerTicketOverrides[m.playerId] ?? fallback;
+        }
       }
       const effectiveCoinFree = cfg.coinFree || !room.coinConfig.enabled;
       const poolCheck = calculateRewardPool(
@@ -554,6 +600,10 @@ export class RoomService {
           isHost: m.playerId === room.hostPlayerId,
           isReady: m.isReady,
           isConnected: m.isConnected,
+          requestedTickets:
+            typeof m.requestedTickets === 'number' && m.requestedTickets >= 0
+              ? m.requestedTickets
+              : 1,
           coinBalance: acc?.balance ?? 0,
           reservedCoins: acc?.reserved ?? 0,
           partyWins: m.partyWins,

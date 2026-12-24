@@ -241,6 +241,7 @@ export const PATTERN_LIBRARY: ReadonlyArray<JaldiPatternConfig> = [
 export function createDefaultJaldiFiveConfig(): JaldiFiveConfig {
   return {
     mode: 'classic',
+    hostMode: 'play_and_call',
     ticketsPerPlayer: 1,
     playerTicketOverrides: {},
     coinsPerTicket: 10,

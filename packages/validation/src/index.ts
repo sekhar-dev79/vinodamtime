@@ -248,9 +248,10 @@ export const jaldiPatternConfigSchema = z.object({
 
 export const jaldiFiveConfigSchema = z.object({
   mode: z.enum(['classic', 'custom']).default('classic'),
+  hostMode: z.enum(['play_and_call', 'only_play', 'only_call']).default('play_and_call'),
   ticketsPerPlayer: z.number().int().min(1).max(MAX_TICKETS_PER_PLAYER).default(1),
   playerTicketOverrides: z
-    .record(z.string(), z.number().int().min(1).max(MAX_TICKETS_PER_PLAYER))
+    .record(z.string(), z.number().int().min(0).max(MAX_TICKETS_PER_PLAYER))
     .default({}),
   coinsPerTicket: z.number().int().min(0).max(10_000).default(10),
   coinFree: z.boolean().default(false),
@@ -310,6 +311,12 @@ export const socketRoomJoinSchema = z.object({
 export const socketRoomReadySchema = z.object({
   roomCode: roomCodeSchema,
   isReady: z.boolean(),
+});
+
+export const socketRoomTicketRequestSchema = z.object({
+  roomCode: roomCodeSchema,
+  ticketCount: z.number().int().min(0).max(MAX_TICKETS_PER_PLAYER),
+  targetPlayerId: z.string().min(4).max(80).optional(),
 });
 
 export const socketRoomTargetSchema = z.object({

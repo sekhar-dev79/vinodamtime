@@ -19,6 +19,7 @@ import {
   socketRoomLockSchema,
   socketRoomReadySchema,
   socketRoomTargetSchema,
+  socketRoomTicketRequestSchema,
   spectatorCodeSchema,
 } from '@vinodam/validation';
 import type { AppEnv } from '../config/env.js';
@@ -281,6 +282,21 @@ export function attachSocketServer(deps: {
         const session = requirePlayer();
         const parsed = socketRoomReadySchema.parse(payload);
         const room = await roomService.setReady(parsed.roomCode, session.playerId, parsed.isReady);
+        await broadcastRoom(room.roomCode);
+        return room;
+      });
+    });
+
+    socket.on('room:set-ticket-request', (payload, cb) => {
+      handle(socket.id, cb, async () => {
+        const session = requirePlayer();
+        const parsed = socketRoomTicketRequestSchema.parse(payload);
+        const room = await roomService.setTicketRequest(
+          parsed.roomCode,
+          session.playerId,
+          parsed.ticketCount,
+          parsed.targetPlayerId,
+        );
         await broadcastRoom(room.roomCode);
         return room;
       });

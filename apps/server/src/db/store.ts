@@ -57,6 +57,7 @@ export interface MembershipRecord {
   avatarId: string;
   isReady: boolean;
   isConnected: boolean;
+  requestedTickets?: number;
   partyWins: number;
   joinedAt: string;
   removedAt: string | null;

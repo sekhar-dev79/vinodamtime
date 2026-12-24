@@ -183,14 +183,31 @@ export class JaldiService {
     const cfg: JaldiFiveConfig = {
       ...parsed.data,
       coinFree: parsed.data.coinFree || !room.coinConfig.enabled,
+      // When host picks "only_play", automatically enable Auto-Call so numbers flow hands-free!
+      callingMode: parsed.data.hostMode === 'only_play' ? 'automatic' : parsed.data.callingMode,
     };
 
     const ticketCounts: Record<string, number> = {};
     let totalTicketCount = 0;
     for (const m of members) {
-      const cnt = cfg.playerTicketOverrides[m.playerId] ?? cfg.ticketsPerPlayer;
+      let cnt: number;
+      if (m.playerId === room.hostPlayerId && cfg.hostMode === 'only_call') {
+        cnt = 0;
+      } else {
+        const fallback = m.requestedTickets && m.requestedTickets >= 1 ? m.requestedTickets : cfg.ticketsPerPlayer;
+        const requested = cfg.playerTicketOverrides[m.playerId] ?? fallback;
+        cnt = Math.max(m.playerId === room.hostPlayerId && cfg.hostMode === 'only_call' ? 0 : 1, Math.min(5, requested));
+      }
       ticketCounts[m.playerId] = cnt;
       totalTicketCount += cnt;
+    }
+
+    if (totalTicketCount < 1) {
+      throw new AppError(
+        'NO_TICKETS_DISTRIBUTED',
+        'At least one player must have a ticket before starting. Ask members to select 1–5 tickets or switch Host mode to Play & Call.',
+        400,
+      );
     }
 
     const pool = calculateRewardPool(ticketCounts, cfg.coinsPerTicket, cfg.coinFree, cfg.patterns);
@@ -205,9 +222,6 @@ export class JaldiService {
         `Please allocate or confirm the remaining ${pool.remainingPool} coin(s) before starting.`,
         400,
       );
-    }
-    if (!cfg.coinFree && !cfg.distributionConfirmed) {
-      throw new AppError('CONFIRM_DISTRIBUTION', 'Please confirm the reward distribution before starting.', 400);
     }
 
     // Verify all player coin balances BEFORE reserving anything
@@ -275,7 +289,7 @@ export class JaldiService {
     const tickets: TicketRecord[] = [];
     let cursor = 0;
     for (const m of members) {
-      const cnt = ticketCounts[m.playerId] ?? 1;
+      const cnt = ticketCounts[m.playerId] ?? 0;
       for (let idx = 0; idx < cnt; idx++) {
         const grid = generatedGrids[cursor++]!;
         tickets.push({
