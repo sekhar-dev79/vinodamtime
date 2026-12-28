@@ -44,20 +44,50 @@ export const TICKET_THEMES: ReadonlyArray<{ id: TicketTheme; label: string }> = 
   { id: 'high-contrast', label: 'High Contrast' },
 ];
 
-export const AVATAR_PRESETS: ReadonlyArray<{ id: string; emoji: string; label: string; bg: string }> = [
-  { id: 'peacock', emoji: '🦚', label: 'Peacock', bg: '#0F766E' },
-  { id: 'lotus', emoji: '🪷', label: 'Lotus', bg: '#BE185D' },
-  { id: 'mango', emoji: '🥭', label: 'Mango', bg: '#D97706' },
-  { id: 'diya', emoji: '🪔', label: 'Diya', bg: '#EA580C' },
-  { id: 'tiger', emoji: '🐯', label: 'Tiger', bg: '#B45309' },
-  { id: 'elephant', emoji: '🐘', label: 'Elephant', bg: '#475569' },
-  { id: 'sun', emoji: '☀️', label: 'Sunshine', bg: '#CA8A04' },
-  { id: 'star', emoji: '⭐', label: 'Star', bg: '#4F46E5' },
-  { id: 'kite', emoji: '🪁', label: 'Kite', bg: '#0284C7' },
-  { id: 'music', emoji: '🎵', label: 'Melody', bg: '#7C3AED' },
-  { id: 'flower', emoji: '🌼', label: 'Marigold', bg: '#EAB308' },
-  { id: 'turtle', emoji: '🐢', label: 'Turtle', bg: '#15803D' },
+export interface AvatarPreset {
+  id: string;
+  label: string;
+  bg: string;
+  image: string;
+  emoji: string;
+}
+
+export const AVATAR_PRESETS: ReadonlyArray<AvatarPreset> = [
+  { id: 'sakura-idol', label: 'Sakura', bg: '#DE3077', image: '/avatars/sakura-idol.webp', emoji: '🌸' },
+  { id: 'cyber-pilot', label: 'Neo', bg: '#1F3B86', image: '/avatars/cyber-pilot.webp', emoji: '🚀' },
+  { id: 'spark-skater', label: 'Maya', bg: '#B5530A', image: '/avatars/spark-skater.webp', emoji: '⚡' },
+  { id: 'solar-ace', label: 'Surya', bg: '#D18233', image: '/avatars/solar-ace.webp', emoji: '☀️' },
+  { id: 'cloud-angel', label: 'Kira', bg: '#5920B5', image: '/avatars/cloud-angel.webp', emoji: '✨' },
+  { id: 'jade-monk', label: 'Ren', bg: '#0D946B', image: '/avatars/jade-monk.webp', emoji: '🍃' },
+  { id: 'star-archer', label: 'Hana', bg: '#2965E7', image: '/avatars/star-archer.webp', emoji: '⭐' },
+  { id: 'storm-ninja', label: 'Kaito', bg: '#35319E', image: '/avatars/storm-ninja.webp', emoji: '🌀' },
+  { id: 'leaf-druid', label: 'Tara', bg: '#1B7E3D', image: '/avatars/leaf-druid.webp', emoji: '🌿' },
+  { id: 'shadow-ronin', label: 'Riku', bg: '#354252', image: '/avatars/shadow-ronin.webp', emoji: '⚔️' },
+  { id: 'thunder-kid', label: 'Haru', bg: '#7A3DE9', image: '/avatars/thunder-kid.webp', emoji: '🎧' },
+  { id: 'frost-prince', label: 'Yuki', bg: '#0A6A9E', image: '/avatars/frost-prince.webp', emoji: '❄️' },
+  { id: 'grandpa-sensei', label: 'Sensei', bg: '#C4410D', image: '/avatars/grandpa-sensei.webp', emoji: '👓' },
 ];
+
+/** Seamlessly upgrades legacy animal/object avatar IDs already saved in sessions/rooms to anime characters. */
+export const LEGACY_AVATAR_MAP: Record<string, string> = {
+  peacock: 'jade-monk',
+  lotus: 'sakura-idol',
+  mango: 'solar-ace',
+  diya: 'grandpa-sensei',
+  tiger: 'spark-skater',
+  elephant: 'shadow-ronin',
+  sun: 'star-archer',
+  star: 'cyber-pilot',
+  kite: 'frost-prince',
+  music: 'thunder-kid',
+  flower: 'leaf-druid',
+  turtle: 'cloud-angel',
+};
+
+export function resolveAvatarPreset(avatarId: string): AvatarPreset {
+  const mappedId = LEGACY_AVATAR_MAP[avatarId] ?? avatarId;
+  return AVATAR_PRESETS.find((a) => a.id === mappedId) ?? AVATAR_PRESETS[0]!;
+}
 
 export const EMOJI_REACTIONS: ReadonlyArray<{ id: string; emoji: string; label: string }> = [
   { id: 'clap', emoji: '👏', label: 'Clap' },

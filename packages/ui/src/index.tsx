@@ -1,5 +1,5 @@
-import React from 'react';
-import { AVATAR_PRESETS } from '@vinodam/config';
+import React, { useState } from 'react';
+import { AVATAR_PRESETS, resolveAvatarPreset } from '@vinodam/config';
 import { Check, Loader2, X } from 'lucide-react';
 
 export function cn(...classes: Array<string | false | null | undefined>): string {
@@ -208,7 +208,8 @@ export interface AvatarProps {
 }
 
 export const Avatar: React.FC<AvatarProps> = ({ avatarId, size = 'md', className }) => {
-  const preset = AVATAR_PRESETS.find((a) => a.id === avatarId) ?? AVATAR_PRESETS[0]!;
+  const preset = resolveAvatarPreset(avatarId);
+  const [imgFailed, setImgFailed] = useState(false);
   const sizes = {
     sm: 'h-8 w-8 text-base',
     md: 'h-10 w-10 text-xl',
@@ -221,12 +222,23 @@ export const Avatar: React.FC<AvatarProps> = ({ avatarId, size = 'md', className
       aria-label={preset.label}
       style={{ backgroundColor: preset.bg }}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-full text-white shadow-sm ring-2 ring-white/40',
+        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full text-white shadow-sm ring-2 ring-white/50',
         sizes[size],
         className,
       )}
     >
-      {preset.emoji}
+      {!imgFailed ? (
+        <img
+          src={preset.image}
+          alt={preset.label}
+          loading="lazy"
+          decoding="async"
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-cover object-top"
+        />
+      ) : (
+        <span aria-hidden="true">{preset.emoji}</span>
+      )}
     </span>
   );
 };
@@ -236,42 +248,57 @@ export interface AvatarPickerProps {
   onChange: (avatarId: string) => void;
 }
 
-export const AvatarPicker: React.FC<AvatarPickerProps> = ({ value, onChange }) => (
-  <div className="grid grid-cols-4 sm:grid-cols-6 gap-2.5" role="radiogroup" aria-label="Choose an avatar">
-    {AVATAR_PRESETS.map((a) => {
-      const selected = value === a.id;
-      return (
-        <button
-          key={a.id}
-          type="button"
-          role="radio"
-          aria-checked={selected}
-          aria-label={a.label}
-          onClick={() => onChange(a.id)}
-          className={cn(
-            'relative flex flex-col items-center justify-center gap-1 rounded-xl border-2 p-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]',
-            selected
-              ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/10'
-              : 'border-[var(--vt-border)] bg-[var(--vt-surface)] hover:border-[var(--vt-border-strong)]',
-          )}
-        >
-          <span
-            className="flex h-10 w-10 items-center justify-center rounded-full text-xl"
-            style={{ backgroundColor: a.bg }}
+export const AvatarPicker: React.FC<AvatarPickerProps> = ({ value, onChange }) => {
+  const resolvedValue = resolveAvatarPreset(value).id;
+  return (
+    <div
+      className="grid grid-cols-3 sm:grid-cols-5 gap-2.5"
+      role="radiogroup"
+      aria-label="Choose an anime character avatar"
+    >
+      {AVATAR_PRESETS.map((a) => {
+        const selected = resolvedValue === a.id;
+        return (
+          <button
+            key={a.id}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            aria-label={a.label}
+            onClick={() => onChange(a.id)}
+            className={cn(
+              'relative flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2 transition-all hover:scale-[1.03] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]',
+              selected
+                ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/12 shadow-sm'
+                : 'border-[var(--vt-border)] bg-[var(--vt-surface)] hover:border-[var(--vt-border-strong)]',
+            )}
           >
-            {a.emoji}
-          </span>
-          <span className="text-[11px] font-medium text-[var(--vt-fg-muted)]">{a.label}</span>
-          {selected && (
-            <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]">
-              <Check className="h-2.5 w-2.5" />
+            <span
+              className="flex h-14 w-14 overflow-hidden items-center justify-center rounded-full shadow-sm ring-2 ring-white/70"
+              style={{ backgroundColor: a.bg }}
+            >
+              <img
+                src={a.image}
+                alt={a.label}
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover object-top"
+              />
             </span>
-          )}
-        </button>
-      );
-    })}
-  </div>
-);
+            <span className="text-[11px] font-bold text-[var(--vt-fg)] truncate max-w-full">
+              {a.label}
+            </span>
+            {selected && (
+              <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[var(--vt-primary)] text-[var(--vt-primary-fg)] shadow">
+                <Check className="h-3 w-3" />
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+};
 
 export interface DialogProps {
   open: boolean;

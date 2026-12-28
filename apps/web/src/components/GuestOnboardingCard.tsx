@@ -11,7 +11,7 @@ export const GuestOnboardingCard: React.FC<{
 }> = ({ title = 'Quick Guest Profile', submitLabel = 'Continue', onComplete }) => {
   const ensureGuestSession = useAppStore((s) => s.ensureGuestSession);
   const [nickname, setNickname] = useState('');
-  const [avatarId, setAvatarId] = useState('peacock');
+  const [avatarId, setAvatarId] = useState('sakura-idol');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [backendOffline, setBackendOffline] = useState(false);
@@ -43,7 +43,7 @@ export const GuestOnboardingCard: React.FC<{
     <Card className="p-5 sm:p-6 max-w-lg mx-auto">
       <h2 className="font-display text-xl font-bold">{title}</h2>
       <p className="mt-1 text-sm text-[var(--vt-fg-muted)]">
-        No email, phone, or password required. Pick a nickname and avatar to play right away.
+        No email, phone, or password required. Pick a nickname and anime character to play right away.
       </p>
       <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
         <Input
@@ -55,7 +55,7 @@ export const GuestOnboardingCard: React.FC<{
           autoFocus
         />
         <div>
-          <span className="mb-2 block text-sm font-semibold">Avatar</span>
+          <span className="mb-2 block text-sm font-semibold">Choose Character</span>
           <AvatarPicker value={avatarId} onChange={setAvatarId} />
         </div>
         {error && (

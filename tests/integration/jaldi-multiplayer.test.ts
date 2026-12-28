@@ -53,7 +53,7 @@ describe('Full Multiplayer Jaldi Five Integration & Concurrency', () => {
     await bundle?.shutdown();
   });
 
-  async function createGuest(nickname: string, avatarId = 'peacock') {
+  async function createGuest(nickname: string, avatarId = 'sakura-idol') {
     const res = await fetch(`${baseUrl}/api/v1/auth/guest`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -65,9 +65,9 @@ describe('Full Multiplayer Jaldi Five Integration & Concurrency', () => {
   }
 
   it('runs complete 3-player Jaldi Five flow: join, configure, lock, draw, pause, claim, settle, fairness verify & ledger audit', async () => {
-    const host = await createGuest('HostAmma', 'lotus');
-    const p2 = await createGuest('Ravi', 'peacock');
-    const p3 = await createGuest('Chitti', 'mango');
+    const host = await createGuest('HostAmma', 'sakura-idol');
+    const p2 = await createGuest('Ravi', 'cyber-pilot');
+    const p3 = await createGuest('Chitti', 'solar-ace');
 
     // Host creates room via REST
     const createRes = await fetch(`${baseUrl}/api/v1/rooms`, {
@@ -240,8 +240,8 @@ describe('Full Multiplayer Jaldi Five Integration & Concurrency', () => {
   });
 
   it('plays an authoritative online Tic-Tac-Toe match and blocks out-of-turn moves', async () => {
-    const p1 = await createGuest('PlayerOne', 'peacock');
-    const p2 = await createGuest('PlayerTwo', 'lotus');
+    const p1 = await createGuest('PlayerOne', 'cyber-pilot');
+    const p2 = await createGuest('PlayerTwo', 'sakura-idol');
     const createRes = await fetch(`${baseUrl}/api/v1/rooms`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p1.token}` },
@@ -285,8 +285,8 @@ describe('Full Multiplayer Jaldi Five Integration & Concurrency', () => {
   });
 
   it('supports per-player ticket requests (1-5) and host modes (play_and_call, only_play auto-call, only_call)', async () => {
-    const host = await createGuest('HostDad', 'diya');
-    const ravi = await createGuest('Ravi', 'tiger');
+    const host = await createGuest('HostDad', 'grandpa-sensei');
+    const ravi = await createGuest('Ravi', 'spark-skater');
     const createRes = await fetch(`${baseUrl}/api/v1/rooms`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },

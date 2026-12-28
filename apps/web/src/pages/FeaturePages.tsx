@@ -85,7 +85,7 @@ export const ProfilePage: React.FC = () => {
   const logout = useAppStore((s) => s.logout);
   const pushToast = useAppStore((s) => s.pushToast);
   const [nickname, setNickname] = useState(session?.nickname ?? '');
-  const [avatarId, setAvatarId] = useState(session?.avatarId ?? 'peacock');
+  const [avatarId, setAvatarId] = useState(session?.avatarId ?? 'sakura-idol');
 
   useEffect(() => {
     if (session) {
@@ -121,6 +121,7 @@ export const ProfilePage: React.FC = () => {
           <Button
             onClick={async () => {
               await apiClient.updateProfile({ nickname, avatarId });
+              await useAppStore.getState().hydrate();
               pushToast('Profile updated!', 'success');
             }}
           >

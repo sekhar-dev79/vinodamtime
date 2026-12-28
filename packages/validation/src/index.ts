@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   AVATAR_PRESETS,
   EMOJI_REACTIONS,
+  LEGACY_AVATAR_MAP,
   MAX_AUTO_CALL_SECONDS,
   MAX_PLAYERS_HARD_LIMIT,
   MAX_TICKETS_PER_PLAYER,
@@ -9,7 +10,7 @@ import {
   ROOM_CODE_LENGTH,
 } from '@vinodam/config';
 
-const avatarIds = AVATAR_PRESETS.map((a) => a.id);
+const avatarIds = [...AVATAR_PRESETS.map((a) => a.id), ...Object.keys(LEGACY_AVATAR_MAP)];
 const emojiIds = EMOJI_REACTIONS.map((e) => e.id);
 
 export const localeSchema = z.enum(['en', 'te', 'hi', 'ta', 'kn', 'ml', 'bn', 'mr', 'gu', 'pa', 'or']);
