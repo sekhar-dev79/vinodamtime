@@ -640,7 +640,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
               </span>
               <div className="min-w-0">
                 <p className="font-bold truncate">
-                  {playerName(pid)}{isMe ? ' (You)' : ''}
+                  {isMe && playerName(pid) !== 'You' ? `${playerName(pid)} (You)` : playerName(pid)}
                 </p>
                 <p className="text-[10px] text-[var(--vt-fg-muted)] tabular-nums">
                   Sq {displayPos[pid] ?? 0}/100

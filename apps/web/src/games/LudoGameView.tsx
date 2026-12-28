@@ -388,7 +388,9 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
         <div className="min-w-0 flex-1">
           <p className={cn('text-xs font-extrabold truncate text-slate-900 flex items-center gap-1', side === 'right' && 'justify-end')}>
             {isBot && <Bot className="h-3 w-3 shrink-0" />}
-            <span className="truncate">{pid ? `${playerName(pid)}${isMe ? ' (You)' : ''}` : ''}</span>
+            <span className="truncate">
+              {pid ? (isMe && playerName(pid) !== 'You' ? `${playerName(pid)} (You)` : playerName(pid)) : ''}
+            </span>
           </p>
           <p className="text-[10px] font-bold text-slate-700 tabular-nums">
             {active
