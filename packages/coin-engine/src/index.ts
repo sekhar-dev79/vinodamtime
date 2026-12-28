@@ -3,6 +3,7 @@ import type {
   CoinTransactionDto,
   CoinTransactionType,
   JaldiPatternConfig,
+  SettlementTransferDto,
   UnclaimedPolicy,
 } from '@vinodam/shared-types';
 
@@ -372,4 +373,45 @@ export function verifyLedgerConsistency(
   }
 
   return { consistent: errors.length === 0, errors };
+}
+
+/**
+ * Computes the minimal greedy integer transfer plan ("who gives to whom") for Post-Paid settlement.
+ * Guarantees integer arithmetic, zero self-transfers, <= N-1 transfers, and exact pool conservation.
+ */
+export function computePostpaidSettlements(
+  summaries: ReadonlyArray<{ playerId: string; nickname: string; netCoins: number }>,
+): SettlementTransferDto[] {
+  const debtors = summaries
+    .filter((p) => Number.isSafeInteger(p.netCoins) && p.netCoins < 0)
+    .map((p) => ({ playerId: p.playerId, nickname: p.nickname, owed: -p.netCoins }))
+    .sort((a, b) => b.owed - a.owed);
+
+  const creditors = summaries
+    .filter((p) => Number.isSafeInteger(p.netCoins) && p.netCoins > 0)
+    .map((p) => ({ playerId: p.playerId, nickname: p.nickname, due: p.netCoins }))
+    .sort((a, b) => b.due - a.due);
+
+  const transfers: SettlementTransferDto[] = [];
+  let di = 0;
+  let ci = 0;
+  while (di < debtors.length && ci < creditors.length) {
+    const debtor = debtors[di]!;
+    const creditor = creditors[ci]!;
+    const amount = Math.min(debtor.owed, creditor.due);
+    if (amount > 0 && debtor.playerId !== creditor.playerId) {
+      transfers.push({
+        fromPlayerId: debtor.playerId,
+        fromNickname: debtor.nickname,
+        toPlayerId: creditor.playerId,
+        toNickname: creditor.nickname,
+        amount,
+      });
+    }
+    debtor.owed -= amount;
+    creditor.due -= amount;
+    if (debtor.owed <= 0) di++;
+    if (creditor.due <= 0) ci++;
+  }
+  return transfers;
 }

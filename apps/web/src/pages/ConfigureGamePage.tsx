@@ -48,6 +48,7 @@ function normalizeConfig(raw: JaldiFiveConfig | null | undefined): JaldiFiveConf
     ...defaults,
     ...raw,
     hostMode: raw.hostMode ?? 'play_and_call',
+    paymentMode: raw.paymentMode ?? 'postpaid',
     playerTicketOverrides:
       raw.playerTicketOverrides && typeof raw.playerTicketOverrides === 'object'
         ? raw.playerTicketOverrides
@@ -364,6 +365,53 @@ export const ConfigureGamePage: React.FC = () => {
             <p className="text-[11px] text-[var(--vt-fg-muted)]">
               Friendly group score tracking only — no real-money payments or wallets inside VinodamTime.
             </p>
+
+            {/* Settlement Mode: Post-Paid vs Pre-Paid */}
+            <div className="pt-2 border-t border-[var(--vt-border)] space-y-2">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[var(--vt-fg-muted)]">
+                Settlement Mode
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  aria-pressed={config.paymentMode !== 'prepaid'}
+                  onClick={() => setConfig((prev) => ({ ...prev, paymentMode: 'postpaid' }))}
+                  className={cn(
+                    'rounded-2xl border-2 p-3 text-left transition-all',
+                    config.paymentMode !== 'prepaid'
+                      ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/12 shadow-sm'
+                      : 'border-[var(--vt-border)] bg-[var(--vt-bg)] hover:border-[var(--vt-border-strong)]',
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-extrabold">Post-Paid</span>
+                    <Badge tone={config.paymentMode !== 'prepaid' ? 'primary' : 'neutral'}>Settle After</Badge>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-snug text-[var(--vt-fg-muted)]">
+                    Start at 0 — play first, then see exact <strong>who gives to whom</strong> at results.
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={config.paymentMode === 'prepaid'}
+                  onClick={() => setConfig((prev) => ({ ...prev, paymentMode: 'prepaid' }))}
+                  className={cn(
+                    'rounded-2xl border-2 p-3 text-left transition-all',
+                    config.paymentMode === 'prepaid'
+                      ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/12 shadow-sm'
+                      : 'border-[var(--vt-border)] bg-[var(--vt-bg)] hover:border-[var(--vt-border-strong)]',
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-extrabold">Pre-Paid</span>
+                    <Badge tone={config.paymentMode === 'prepaid' ? 'success' : 'neutral'}>Exact Upfront</Badge>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-snug text-[var(--vt-fg-muted)]">
+                    Everyone starts with their <strong>exact ticket amount</strong> locked in the pool &amp; settled to winners.
+                  </p>
+                </button>
+              </div>
+            </div>
           </>
         )}
       </Card>
@@ -626,7 +674,9 @@ export const ConfigureGamePage: React.FC = () => {
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase text-[var(--vt-fg-muted)]">
-                {totalTickets} ticket{totalTickets === 1 ? '' : 's'} · {config.hostMode.replace(/_/g, ' ')}
+                {totalTickets} ticket{totalTickets === 1 ? '' : 's'}
+                {coinEnabled ? ` · ${config.paymentMode === 'prepaid' ? 'Pre-Paid' : 'Post-Paid'}` : ''}
+                {` · ${config.hostMode.replace(/_/g, ' ')}`}
               </p>
               <p className="font-display text-lg font-extrabold text-[var(--vt-primary)] tabular-nums truncate">
                 {coinEnabled ? `Pool: ${totalPool}` : 'Free Fun Mode'}

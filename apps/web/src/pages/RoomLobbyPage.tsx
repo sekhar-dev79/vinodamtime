@@ -263,6 +263,15 @@ export const RoomLobbyPage: React.FC = () => {
               </span>
             </div>
           </div>
+          {ticketCost > 0 && (
+            <div className="mt-2 flex justify-center">
+              <Badge tone={(pendingCfg?.paymentMode ?? 'postpaid') === 'postpaid' ? 'primary' : 'success'}>
+                {(pendingCfg?.paymentMode ?? 'postpaid') === 'postpaid'
+                  ? 'POST-PAID · Settle after game'
+                  : 'PRE-PAID · Exact ticket amount upfront'}
+              </Badge>
+            </div>
+          )}
           <p className="mt-2 text-center text-[11px] sm:text-xs text-[var(--vt-fg-muted)]">
             Discuss ticket value together! Every member taps <strong>− / +</strong> to pick <strong>1–5 tickets</strong>; the host can adjust anyone&apos;s count.
           </p>

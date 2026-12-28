@@ -148,7 +148,7 @@ export class RoomService {
     const expiresAt = new Date(Date.now() + this.env.ROOM_TTL_HOURS * 3600_000).toISOString();
     const coinConfig: RoomCoinConfig = input.coinConfig ?? {
       enabled: true,
-      startingCoins: 10000,
+      startingCoins: 0,
       resetBetweenRounds: false,
       persistAcrossGames: true,
     };

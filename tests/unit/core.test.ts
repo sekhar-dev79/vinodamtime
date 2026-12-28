@@ -30,6 +30,7 @@ import {
   applyRecommendedPreset,
   calculateProportionalRefunds,
   calculateRewardPool,
+  computePostpaidSettlements,
   distributePoolEqually,
   splitRewardDeterministic,
   verifyLedgerConsistency,
@@ -269,6 +270,69 @@ describe('@vinodam/coin-engine', () => {
       expect(ml).toBe(bl);
       expect(alloc.reduce((s, p) => s + p.rewardCoins, 0)).toBe(pool);
     }
+  });
+
+  it('computes exact minimal post-paid settlement transfers (who gives to whom)', () => {
+    // Classic multi-debtor / multi-creditor scenario: [-30, -20, +40, +10]
+    const transfers = computePostpaidSettlements([
+      { playerId: 'p1', nickname: 'Asha', netCoins: -30 },
+      { playerId: 'p2', nickname: 'Bala', netCoins: -20 },
+      { playerId: 'p3', nickname: 'Charan', netCoins: 40 },
+      { playerId: 'p4', nickname: 'Divya', netCoins: 10 },
+    ]);
+    expect(transfers.length).toBeLessThanOrEqual(3);
+    for (const tr of transfers) {
+      expect(tr.fromPlayerId).not.toBe(tr.toPlayerId);
+      expect(tr.amount).toBeGreaterThan(0);
+    }
+    const totalTransferred = transfers.reduce((s, t) => s + t.amount, 0);
+    expect(totalTransferred).toBe(50);
+
+    // Exact per-player net conservation
+    const delta: Record<string, number> = { p1: 0, p2: 0, p3: 0, p4: 0 };
+    for (const tr of transfers) {
+      delta[tr.fromPlayerId] = (delta[tr.fromPlayerId] ?? 0) - tr.amount;
+      delta[tr.toPlayerId] = (delta[tr.toPlayerId] ?? 0) + tr.amount;
+    }
+    expect(delta).toEqual({ p1: -30, p2: -20, p3: 40, p4: 10 });
+
+    // All break-even produces zero transfers
+    expect(
+      computePostpaidSettlements([
+        { playerId: 'p1', nickname: 'Asha', netCoins: 0 },
+        { playerId: 'p2', nickname: 'Bala', netCoins: 0 },
+      ]),
+    ).toEqual([]);
+
+    // Property-based: arbitrary zero-sum groups always conserve cleanly in <= N - 1 transfers
+    fc.assert(
+      fc.property(
+        fc.array(fc.integer({ min: -200, max: 200 }), { minLength: 2, maxLength: 10 }),
+        (rawNets) => {
+          const sum = rawNets.reduce((s, n) => s + n, 0);
+          const nets = rawNets.slice();
+          nets[0] = nets[0]! - sum; // force exact zero-sum pool
+          const input = nets.map((netCoins, i) => ({
+            playerId: `p${i}`,
+            nickname: `P${i}`,
+            netCoins,
+          }));
+          const plan = computePostpaidSettlements(input);
+          expect(plan.length).toBeLessThanOrEqual(input.length - 1);
+          const acc = Object.fromEntries(input.map((x) => [x.playerId, 0]));
+          for (const tr of plan) {
+            expect(tr.fromPlayerId).not.toBe(tr.toPlayerId);
+            expect(Number.isSafeInteger(tr.amount) && tr.amount > 0).toBe(true);
+            acc[tr.fromPlayerId] -= tr.amount;
+            acc[tr.toPlayerId] += tr.amount;
+          }
+          for (const x of input) {
+            expect(acc[x.playerId]).toBe(x.netCoins);
+          }
+        },
+      ),
+      { numRuns: 100 },
+    );
   });
 });
 

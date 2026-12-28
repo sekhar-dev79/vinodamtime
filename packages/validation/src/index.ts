@@ -249,6 +249,7 @@ export const jaldiPatternConfigSchema = z.object({
 export const jaldiFiveConfigSchema = z.object({
   mode: z.enum(['classic', 'custom']).default('classic'),
   hostMode: z.enum(['play_and_call', 'only_play', 'only_call']).default('play_and_call'),
+  paymentMode: z.enum(['prepaid', 'postpaid']).default('postpaid'),
   ticketsPerPlayer: z.number().int().min(1).max(MAX_TICKETS_PER_PLAYER).default(1),
   playerTicketOverrides: z
     .record(z.string(), z.number().int().min(0).max(MAX_TICKETS_PER_PLAYER))

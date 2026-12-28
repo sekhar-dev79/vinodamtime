@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import {
   calculateProportionalRefunds,
   calculateRewardPool,
+  computePostpaidSettlements,
   resolveUnclaimedCoins,
   splitRewardDeterministic,
 } from '@vinodam/coin-engine';
@@ -224,23 +225,55 @@ export class JaldiService {
       );
     }
 
-    // Verify all player coin balances BEFORE reserving anything
+    // Handle Pre-Paid (exact ticket contribution collected upfront) vs Post-Paid (no upfront balance — settle after game!)
+    const paymentMode = cfg.paymentMode ?? 'postpaid';
+    const isPrepaid = paymentMode === 'prepaid';
     const startingBalancesByPlayer: Record<string, number> = {};
     const contributionsByPlayer: Record<string, number> = {};
+    const gameId = `jf_${crypto.randomBytes(8).toString('hex')}`;
+    const nowIso = new Date().toISOString();
+
     if (!cfg.coinFree && cfg.coinsPerTicket > 0) {
       for (const m of members) {
         const entryCost = (ticketCounts[m.playerId] ?? 0) * cfg.coinsPerTicket;
-        const acc = await this.store.getCoinAccount(room.roomCode, m.playerId);
-        const bal = acc?.balance ?? 0;
-        startingBalancesByPlayer[m.playerId] = bal;
-        if (bal < entryCost) {
-          throw new AppError(
-            'INSUFFICIENT_COINS',
-            `${m.nickname} has ${bal} coins but needs ${entryCost} coins for ${ticketCounts[m.playerId]} ticket(s).`,
-            400,
-          );
-        }
         contributionsByPlayer[m.playerId] = entryCost;
+        let acc = await this.store.getCoinAccount(room.roomCode, m.playerId);
+        let bal = acc?.balance ?? 0;
+
+        if (isPrepaid) {
+          // If room uses exact ticket-amount funding (startingCoins === 0), allocate EXACT ticket value (no fake 10k!)
+          if (room.coinConfig.startingCoins === 0 && bal < entryCost) {
+            const shortfall = entryCost - bal;
+            const nextBal = bal + shortfall;
+            if (!acc) {
+              acc = { roomCode: room.roomCode, playerId: m.playerId, balance: 0, reserved: 0, version: 0 };
+            }
+            const funded = await this.store.addCoinTransaction({
+              txId: `tx_${crypto.randomBytes(8).toString('hex')}`,
+              roomCode: room.roomCode,
+              gameId,
+              playerId: m.playerId,
+              type: 'INITIAL_ALLOCATION',
+              amount: shortfall,
+              balanceAfter: nextBal,
+              idempotencyKey: `prepaid-fund:${gameId}:${m.playerId}`,
+              meta: { reason: 'Exact ticket amount funded (Pre-Paid)', tickets: ticketCounts[m.playerId] },
+              createdAt: nowIso,
+            });
+            if (funded) {
+              acc = { ...acc, balance: nextBal, version: acc.version + 1 };
+              await this.store.upsertCoinAccount(acc);
+              bal = nextBal;
+            }
+          } else if (bal < entryCost) {
+            throw new AppError(
+              'INSUFFICIENT_COINS',
+              `${m.nickname} has ${bal} pts but needs ${entryCost} pts for ${ticketCounts[m.playerId]} ticket(s). Switch to Post-Paid to settle after the game.`,
+              400,
+            );
+          }
+        }
+        startingBalancesByPlayer[m.playerId] = isPrepaid ? bal : 0;
       }
     } else {
       for (const m of members) {
@@ -250,11 +283,8 @@ export class JaldiService {
       }
     }
 
-    const gameId = `jf_${crypto.randomBytes(8).toString('hex')}`;
-    const nowIso = new Date().toISOString();
-
-    // Reserve entry coins atomically per player with idempotency key
-    if (!cfg.coinFree && cfg.coinsPerTicket > 0) {
+    // Reserve entry coins atomically ONLY in Pre-Paid mode (Post-Paid tracks obligations and settles after completion!)
+    if (isPrepaid && !cfg.coinFree && cfg.coinsPerTicket > 0) {
       for (const m of members) {
         const entryCost = contributionsByPlayer[m.playerId] ?? 0;
         if (entryCost <= 0) continue;
@@ -722,6 +752,7 @@ export class JaldiService {
     await this.store.createClaim(newClaim);
 
     if (!cfg.coinFree && pattern.rewardCoins > 0) {
+      const isPostpaid = cfg.paymentMode === 'postpaid';
       if (cfg.tiePolicy === 'same_draw_shared') {
         const tieGroup = [...samePatternSameDraw, newClaim];
         const shares = splitRewardDeterministic(
@@ -732,32 +763,34 @@ export class JaldiService {
           const targetShare = shares[item.ticketId] ?? 0;
           const delta = targetShare - item.rewardCoins;
           if (delta !== 0) {
-            const acc = await this.store.getCoinAccount(game.roomCode, item.playerId);
-            if (acc) {
-              const nextBal = acc.balance + delta;
-              await this.store.upsertCoinAccount({
-                ...acc,
-                balance: nextBal,
-                version: acc.version + 1,
-              });
-              await this.store.addCoinTransaction({
-                txId: `tx_${crypto.randomBytes(8).toString('hex')}`,
-                roomCode: game.roomCode,
-                gameId: game.gameId,
-                playerId: item.playerId,
-                type: delta > 0 ? 'REWARD' : 'ROOM_RESET',
-                amount: Math.abs(delta),
-                balanceAfter: nextBal,
-                idempotencyKey: `reward:${game.gameId}:${pattern.id}:${item.ticketId}:tie${tieGroup.length}`,
-                meta: {
-                  patternId: pattern.id,
-                  reason:
-                    delta > 0
-                      ? `${pattern.label} reward`
-                      : `Same-draw shared split adjustment (${item.rewardCoins} -> ${targetShare})`,
-                },
-                createdAt: nowIso,
-              });
+            if (!isPostpaid) {
+              const acc = await this.store.getCoinAccount(game.roomCode, item.playerId);
+              if (acc) {
+                const nextBal = acc.balance + delta;
+                await this.store.upsertCoinAccount({
+                  ...acc,
+                  balance: nextBal,
+                  version: acc.version + 1,
+                });
+                await this.store.addCoinTransaction({
+                  txId: `tx_${crypto.randomBytes(8).toString('hex')}`,
+                  roomCode: game.roomCode,
+                  gameId: game.gameId,
+                  playerId: item.playerId,
+                  type: delta > 0 ? 'REWARD' : 'ROOM_RESET',
+                  amount: Math.abs(delta),
+                  balanceAfter: nextBal,
+                  idempotencyKey: `reward:${game.gameId}:${pattern.id}:${item.ticketId}:tie${tieGroup.length}`,
+                  meta: {
+                    patternId: pattern.id,
+                    reason:
+                      delta > 0
+                        ? `${pattern.label} reward`
+                        : `Same-draw shared split adjustment (${item.rewardCoins} -> ${targetShare})`,
+                  },
+                  createdAt: nowIso,
+                });
+              }
             }
             await this.store.updateClaim(item.claimId, { rewardCoins: targetShare });
           }
@@ -774,7 +807,7 @@ export class JaldiService {
               : pattern.rewardCoins;
 
         await this.store.updateClaim(claimId, { rewardCoins: awardedCoins });
-        if (awardedCoins > 0) {
+        if (!isPostpaid && awardedCoins > 0) {
           const acc = await this.store.getCoinAccount(game.roomCode, playerId);
           if (acc) {
             const nextBal = acc.balance + awardedCoins;
@@ -841,8 +874,10 @@ export class JaldiService {
         return { refundedCoins: 0 };
       }
       this.clearTimer(gameId);
+      const cfg = game.config as unknown as JaldiFiveConfig;
+      const isPostpaid = cfg.paymentMode === 'postpaid';
       const remainingPool = Math.max(0, game.totalPool - game.distributedCoins);
-      const refunds = calculateProportionalRefunds(remainingPool, game.contributionsByPlayer);
+      const refunds = isPostpaid ? {} : calculateProportionalRefunds(remainingPool, game.contributionsByPlayer);
       let refundedTotal = 0;
       const nowIso = new Date().toISOString();
 
@@ -919,6 +954,7 @@ export class JaldiService {
     this.clearTimer(game.gameId);
     const nowIso = new Date().toISOString();
     const cfg = game.config as unknown as JaldiFiveConfig;
+    const isPostpaid = cfg.paymentMode === 'postpaid';
     const claims = await this.store.listClaims(game.gameId);
     const accepted = claims.filter((c) => c.status === 'accepted');
     const fhWinners = accepted
@@ -937,60 +973,66 @@ export class JaldiService {
     let refundedTotal = 0;
     let bonusTotal = 0;
 
-    for (const [pid, amt] of Object.entries(resolution.refunds)) {
-      if (amt <= 0) continue;
-      const acc = await this.store.getCoinAccount(game.roomCode, pid);
-      if (acc) {
-        const nextBal = acc.balance + amt;
-        await this.store.upsertCoinAccount({ ...acc, balance: nextBal, version: acc.version + 1 });
-        await this.store.addCoinTransaction({
-          txId: `tx_${crypto.randomBytes(8).toString('hex')}`,
-          roomCode: game.roomCode,
-          gameId: game.gameId,
-          playerId: pid,
-          type: 'REFUND',
-          amount: amt,
-          balanceAfter: nextBal,
-          idempotencyKey: `unclaimed-refund:${game.gameId}:${pid}`,
-          meta: { reason: resolution.description },
-          createdAt: nowIso,
-        });
-        refundedTotal += amt;
+    if (isPostpaid) {
+      // In Post-Paid mode, no coins were deducted upfront — track adjustments in result without mutating CoinAccount.
+      refundedTotal = Object.values(resolution.refunds).reduce((sum, v) => sum + (v > 0 ? v : 0), 0);
+      bonusTotal = Object.values(resolution.bonuses).reduce((sum, v) => sum + (v > 0 ? v : 0), 0);
+    } else {
+      for (const [pid, amt] of Object.entries(resolution.refunds)) {
+        if (amt <= 0) continue;
+        const acc = await this.store.getCoinAccount(game.roomCode, pid);
+        if (acc) {
+          const nextBal = acc.balance + amt;
+          await this.store.upsertCoinAccount({ ...acc, balance: nextBal, version: acc.version + 1 });
+          await this.store.addCoinTransaction({
+            txId: `tx_${crypto.randomBytes(8).toString('hex')}`,
+            roomCode: game.roomCode,
+            gameId: game.gameId,
+            playerId: pid,
+            type: 'REFUND',
+            amount: amt,
+            balanceAfter: nextBal,
+            idempotencyKey: `unclaimed-refund:${game.gameId}:${pid}`,
+            meta: { reason: resolution.description },
+            createdAt: nowIso,
+          });
+          refundedTotal += amt;
+        }
       }
-    }
 
-    for (const [pid, amt] of Object.entries(resolution.bonuses)) {
-      if (amt <= 0) continue;
-      const acc = await this.store.getCoinAccount(game.roomCode, pid);
-      if (acc) {
-        const nextBal = acc.balance + amt;
-        await this.store.upsertCoinAccount({ ...acc, balance: nextBal, version: acc.version + 1 });
-        await this.store.addCoinTransaction({
-          txId: `tx_${crypto.randomBytes(8).toString('hex')}`,
-          roomCode: game.roomCode,
-          gameId: game.gameId,
-          playerId: pid,
-          type: 'REWARD',
-          amount: amt,
-          balanceAfter: nextBal,
-          idempotencyKey: `unclaimed-bonus:${game.gameId}:${pid}`,
-          meta: { reason: resolution.description },
-          createdAt: nowIso,
-        });
-        bonusTotal += amt;
+      for (const [pid, amt] of Object.entries(resolution.bonuses)) {
+        if (amt <= 0) continue;
+        const acc = await this.store.getCoinAccount(game.roomCode, pid);
+        if (acc) {
+          const nextBal = acc.balance + amt;
+          await this.store.upsertCoinAccount({ ...acc, balance: nextBal, version: acc.version + 1 });
+          await this.store.addCoinTransaction({
+            txId: `tx_${crypto.randomBytes(8).toString('hex')}`,
+            roomCode: game.roomCode,
+            gameId: game.gameId,
+            playerId: pid,
+            type: 'REWARD',
+            amount: amt,
+            balanceAfter: nextBal,
+            idempotencyKey: `unclaimed-bonus:${game.gameId}:${pid}`,
+            meta: { reason: resolution.description },
+            createdAt: nowIso,
+          });
+          bonusTotal += amt;
+        }
       }
-    }
 
-    // Clear reserved counts for all contributors
-    for (const [pid, contrib] of Object.entries(game.contributionsByPlayer)) {
-      if (contrib <= 0) continue;
-      const acc = await this.store.getCoinAccount(game.roomCode, pid);
-      if (acc) {
-        await this.store.upsertCoinAccount({
-          ...acc,
-          reserved: Math.max(0, acc.reserved - contrib),
-          version: acc.version + 1,
-        });
+      // Clear reserved counts for all contributors
+      for (const [pid, contrib] of Object.entries(game.contributionsByPlayer)) {
+        if (contrib <= 0) continue;
+        const acc = await this.store.getCoinAccount(game.roomCode, pid);
+        if (acc) {
+          await this.store.upsertCoinAccount({
+            ...acc,
+            reserved: Math.max(0, acc.reserved - contrib),
+            version: acc.version + 1,
+          });
+        }
       }
     }
 
@@ -1015,6 +1057,7 @@ export class JaldiService {
       refundedTotal,
       `${completionNote} ${resolution.description}`,
       nowIso,
+      isPostpaid ? { refunds: resolution.refunds, bonuses: resolution.bonuses } : undefined,
     );
 
     const room = await this.store.getRoom(game.roomCode);
@@ -1037,8 +1080,11 @@ export class JaldiService {
     refundedCoins: number,
     unclaimedHandling: string,
     completedAt: string,
+    postpaidAdjustments?: { refunds: Record<string, number>; bonuses: Record<string, number> },
   ): Promise<GameResultDto> {
     const cfg = game.config as unknown as JaldiFiveConfig;
+    const paymentMode = cfg.paymentMode ?? 'prepaid';
+    const isPostpaid = paymentMode === 'postpaid';
     const members = await this.store.listMemberships(game.roomCode, true);
     const tickets = await this.store.listTickets(game.gameId);
     const claims = await this.store.listClaims(game.gameId);
@@ -1058,24 +1104,39 @@ export class JaldiService {
         const won = accepted
           .filter((c) => c.playerId === m.playerId)
           .reduce((s, c) => s + c.rewardCoins, 0);
-        const bonus = gameTxs
-          .filter((t) => t.playerId === m.playerId && t.idempotencyKey.startsWith('unclaimed-bonus:'))
-          .reduce((s, t) => s + t.amount, 0);
-        const refunded = gameTxs
-          .filter((t) => t.playerId === m.playerId && t.type === 'REFUND')
-          .reduce((s, t) => s + t.amount, 0);
+        const bonus = isPostpaid
+          ? (postpaidAdjustments?.bonuses[m.playerId] ?? 0)
+          : gameTxs
+              .filter((t) => t.playerId === m.playerId && t.idempotencyKey.startsWith('unclaimed-bonus:'))
+              .reduce((s, t) => s + t.amount, 0);
+        const entryPaid = game.contributionsByPlayer[m.playerId] ?? 0;
+        const refunded = isPostpaid
+          ? status === 'CANCELLED'
+            ? entryPaid
+            : (postpaidAdjustments?.refunds[m.playerId] ?? 0)
+          : gameTxs
+              .filter((t) => t.playerId === m.playerId && t.type === 'REFUND')
+              .reduce((s, t) => s + t.amount, 0);
+        const wonTotal = won + bonus;
+        const netCoins = wonTotal + refunded - entryPaid;
         return {
           playerId: m.playerId,
           nickname: m.nickname,
           avatarId: m.avatarId,
           ticketCount: ticketCountMap[m.playerId] ?? 0,
-          entryPaid: game.contributionsByPlayer[m.playerId] ?? 0,
-          wonCoins: won + bonus,
+          entryPaid,
+          wonCoins: wonTotal,
           refundedCoins: refunded,
+          netCoins,
           startingBalance: game.startingBalancesByPlayer[m.playerId] ?? 0,
-          endingBalance: accMap.get(m.playerId)?.balance ?? 0,
+          endingBalance: isPostpaid ? netCoins : (accMap.get(m.playerId)?.balance ?? 0),
         };
       });
+
+    const settlementTransfers =
+      isPostpaid && status === 'COMPLETED' && !cfg.coinFree && cfg.coinsPerTicket > 0
+        ? computePostpaidSettlements(playerSummaries)
+        : [];
 
     const result: GameResultDto = {
       gameId: game.gameId,
@@ -1094,6 +1155,8 @@ export class JaldiService {
       duplicateDraws: game.duplicateDrawsPrevented,
       calledNumbers: game.drawnNumbers,
       winners: accepted.map((c) => this.toWinnerDto(c)),
+      paymentMode,
+      settlementTransfers,
       playerSummaries,
       lockedConfig: game.config,
       fairness,

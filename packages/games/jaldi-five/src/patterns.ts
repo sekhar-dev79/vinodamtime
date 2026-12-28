@@ -242,6 +242,7 @@ export function createDefaultJaldiFiveConfig(): JaldiFiveConfig {
   return {
     mode: 'classic',
     hostMode: 'play_and_call',
+    paymentMode: 'postpaid',
     ticketsPerPlayer: 1,
     playerTicketOverrides: {},
     coinsPerTicket: 10,

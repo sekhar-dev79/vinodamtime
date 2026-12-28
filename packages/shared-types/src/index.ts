@@ -223,6 +223,16 @@ export type CallingMode = 'manual' | 'automatic';
 
 export type HostParticipationMode = 'play_and_call' | 'only_play' | 'only_call';
 
+export type JaldiPaymentMode = 'prepaid' | 'postpaid';
+
+export interface SettlementTransferDto {
+  fromPlayerId: string;
+  fromNickname: string;
+  toPlayerId: string;
+  toNickname: string;
+  amount: number;
+}
+
 export type TambolaCell = number | null;
 export type TambolaGrid = [
   [TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell, TambolaCell],
@@ -281,6 +291,7 @@ export interface JaldiPatternConfig {
 export interface JaldiFiveConfig {
   mode: 'classic' | 'custom';
   hostMode: HostParticipationMode;
+  paymentMode: JaldiPaymentMode;
   ticketsPerPlayer: number;
   playerTicketOverrides: Record<string, number>;
   coinsPerTicket: number;
@@ -425,6 +436,8 @@ export interface GameResultDto {
   duplicateDraws: number;
   calledNumbers: number[];
   winners: JaldiWinnerDto[];
+  paymentMode?: JaldiPaymentMode;
+  settlementTransfers?: SettlementTransferDto[];
   playerSummaries: Array<{
     playerId: string;
     nickname: string;
@@ -433,6 +446,7 @@ export interface GameResultDto {
     entryPaid: number;
     wonCoins: number;
     refundedCoins: number;
+    netCoins?: number;
     startingBalance: number;
     endingBalance: number;
   }>;
