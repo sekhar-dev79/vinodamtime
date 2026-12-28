@@ -777,10 +777,11 @@ const SoloLudo: React.FC = () => {
   );
 };
 
-/* --- 9. Snake & Ladder (Async Bot Rolls!) --- */
+/* --- 9. Snake & Ladder (Async Bot Rolls + Manual Move Sync!) --- */
 const SoloSnakeLadder: React.FC = () => {
   const [mode, setMode] = useState<'bot' | 'local2' | 'local4'>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
+  const [animating, setAnimating] = useState(false);
   const makeState = (m: 'bot' | 'local2' | 'local4') => {
     const ids =
       m === 'bot' ? ['You', 'Bot']
@@ -793,12 +794,17 @@ const SoloSnakeLadder: React.FC = () => {
     }).state;
   };
   const [state, setState] = useState<SnakeLadderState>(() => makeState('bot'));
-  const reset = (m: 'bot' | 'local2' | 'local4' = mode) => { setMode(m); setState(makeState(m)); };
+  const reset = (m: 'bot' | 'local2' | 'local4' = mode) => {
+    setMode(m);
+    setAnimating(false);
+    setState(makeState(m));
+  };
+  const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
 
   const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId.startsWith('Bot');
 
   useEffect(() => {
-    if (!isBotTurn) return undefined;
+    if (!isBotTurn || animating) return undefined;
     const t = setTimeout(() => {
       const cfg = snakeLadderModule.defaultConfig;
       const botId = state.currentTurnPlayerId;
@@ -806,10 +812,10 @@ const SoloSnakeLadder: React.FC = () => {
       setState(res.state);
     }, 850);
     return () => clearTimeout(t);
-  }, [isBotTurn, state]);
+  }, [isBotTurn, animating, state]);
 
   const runAction = (action: SnakeLadderAction) => {
-    if (isBotTurn) return;
+    if (isBotTurn || animating) return;
     const cfg = snakeLadderModule.defaultConfig;
     if (!snakeLadderModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
     const res = snakeLadderModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
@@ -829,9 +835,10 @@ const SoloSnakeLadder: React.FC = () => {
       <SnakeLadderGameView
         state={state}
         playerName={(id) => id}
-        canAct={!state.winnerPlayerId && !isBotTurn}
+        canAct={!state.winnerPlayerId && !isBotTurn && !animating}
         botThinking={isBotTurn}
         onAction={runAction}
+        onAnimatingChange={handleAnimatingChange}
       />
     </Card>
   );
