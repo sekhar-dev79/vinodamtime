@@ -844,10 +844,13 @@ const SoloSnakeLadder: React.FC = () => {
   );
 };
 
-/* --- 10. Carrom (Real Async Bot Shots with 4 AI Levels!) --- */
+/* --- 10. Carrom (Real 3-Phase Choreographed Bot + 4 AI Levels + 360° Aim!) --- */
 const SoloCarrom: React.FC = () => {
   const [mode, setMode] = useState<'bot' | 'local'>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('hard');
+  const [animating, setAnimating] = useState(false);
+  const [pendingBotShot, setPendingBotShot] = useState<CarromAction | null>(null);
+
   const makeState = (m: 'bot' | 'local') =>
     carromModule.createInitialState(carromModule.defaultConfig, {
       playerIds: m === 'bot' ? ['You', 'Bot'] : ['Player 1', 'Player 2'],
@@ -855,25 +858,42 @@ const SoloCarrom: React.FC = () => {
       nowIso: new Date().toISOString(),
     }).state;
   const [state, setState] = useState<CarromState>(() => makeState('bot'));
-  const reset = (m: 'bot' | 'local' = mode) => { setMode(m); setState(makeState(m)); };
+  const reset = (m: 'bot' | 'local' = mode) => {
+    setMode(m);
+    setAnimating(false);
+    setPendingBotShot(null);
+    setState(makeState(m));
+  };
+  const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
 
   const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId === 'Bot';
 
-  // Wait cleanly so player's shot animation finishes before Bot aims & fires visibly!
+  // Wait until player's shot animation COMPLETELY finishes, then queue Bot's visible Slide→Aim→Shoot!
   useEffect(() => {
-    if (!isBotTurn) return undefined;
+    if (!isBotTurn || animating || pendingBotShot) return undefined;
     const t = setTimeout(() => {
       const cfg = carromModule.defaultConfig;
       const botAct = carromModule.getBotAction?.(state, 'Bot', difficulty, cfg, browserRng);
       if (!botAct) return;
-      const res = carromModule.applyAction(state, 'Bot', botAct, cfg, browserRng);
-      setState(res.state);
-    }, 1500);
+      setPendingBotShot(botAct);
+    }, 550);
     return () => clearTimeout(t);
-  }, [isBotTurn, state, difficulty]);
+  }, [isBotTurn, animating, pendingBotShot, state, difficulty]);
+
+  const handleBotShotReady = useCallback(
+    (shot: CarromAction) => {
+      setPendingBotShot(null);
+      const cfg = carromModule.defaultConfig;
+      setState((prev) => {
+        if (prev.winnerPlayerId || prev.currentTurnPlayerId !== 'Bot') return prev;
+        return carromModule.applyAction(prev, 'Bot', shot, cfg, browserRng).state;
+      });
+    },
+    [],
+  );
 
   const runAction = (action: CarromAction) => {
-    if (isBotTurn) return;
+    if (isBotTurn || animating || pendingBotShot) return;
     const cfg = carromModule.defaultConfig;
     if (!carromModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
     const res = carromModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
@@ -892,7 +912,11 @@ const SoloCarrom: React.FC = () => {
       <CarromGameView
         state={state}
         playerName={(id) => id}
-        canAct={!state.winnerPlayerId && !isBotTurn}
+        mySide="white"
+        canAct={!state.winnerPlayerId && !isBotTurn && !animating && !pendingBotShot}
+        pendingBotShot={pendingBotShot}
+        onBotShotReady={handleBotShotReady}
+        onAnimatingChange={handleAnimatingChange}
         onAction={runAction}
       />
     </Card>

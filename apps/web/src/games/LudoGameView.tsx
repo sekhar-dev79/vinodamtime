@@ -12,29 +12,68 @@ import {
 import { Badge, Button, cn } from '@vinodam/ui';
 import { Dice3D } from '../components/Dice3D';
 
-type LudoBoardThemeId = 'classic' | 'velvet' | 'heritage';
+type LudoBoardThemeId = 'classic' | 'velvet' | 'heritage' | 'neon-arcade' | 'festival' | 'crystal';
 
-const LUDO_THEMES: Record<LudoBoardThemeId, { label: string; frame: string; boardBg: string; track: string; gridLine: string }> = {
+const LUDO_THEMES: Record<LudoBoardThemeId, { label: string; frame: string; boardBg: string; track: string; gridLine: string; palette?: Record<LudoColor, { bg: string; dark: string; light: string; gloss: string }> }> = {
   classic: {
     label: 'Classic',
-    frame: 'linear-gradient(145deg, #0F2E5C 0%, #0A1D3B 55%, #1E3A8A 100%)',
+    frame: 'linear-gradient(145deg, #1E3A8A 0%, #0A1D3B 55%, #1D4ED8 100%)',
     boardBg: '#FFFFFF',
     track: '#FFFDF9',
     gridLine: 'rgba(148, 163, 184, 0.72)',
   },
   velvet: {
     label: 'Velvet',
-    frame: 'linear-gradient(145deg, #581C87 0%, #3B0764 55%, #6B21A8 100%)',
+    frame: 'linear-gradient(145deg, #6B21A8 0%, #2E1065 55%, #7E22CE 100%)',
     boardBg: '#FAF5FF',
     track: '#FFFFFF',
-    gridLine: 'rgba(167, 139, 250, 0.45)',
+    gridLine: 'rgba(167, 139, 250, 0.48)',
   },
   heritage: {
     label: 'Wood',
-    frame: 'linear-gradient(145deg, #7C4422 0%, #4A2511 55%, #6B3618 100%)',
+    frame: 'linear-gradient(145deg, #854D27 0%, #3E1C0A 55%, #7C4422 100%)',
     boardBg: '#FFFBEB',
     track: '#FFF8E7',
     gridLine: 'rgba(146, 64, 14, 0.35)',
+  },
+  'neon-arcade': {
+    label: 'Neon',
+    frame: 'linear-gradient(145deg, #0F172A 0%, #020617 55%, #1E1B4B 100%)',
+    boardBg: '#0F172A',
+    track: '#1E293B',
+    gridLine: 'rgba(56, 189, 248, 0.28)',
+    palette: {
+      red: { bg: '#F43F5E', dark: '#881337', light: '#4C0519', gloss: '#FDA4AF' },
+      green: { bg: '#10B981', dark: '#064E3B', light: '#022C22', gloss: '#6EE7B7' },
+      yellow: { bg: '#FACC15', dark: '#713F12', light: '#422006', gloss: '#FEF08A' },
+      blue: { bg: '#38BDF8', dark: '#0C4A6E', light: '#082F49', gloss: '#BAE6FD' },
+    },
+  },
+  festival: {
+    label: 'Festival',
+    frame: 'linear-gradient(145deg, #C2410C 0%, #7C2D12 55%, #B45309 100%)',
+    boardBg: '#FFF7ED',
+    track: '#FFFBEB',
+    gridLine: 'rgba(217, 119, 6, 0.32)',
+    palette: {
+      red: { bg: '#BE185D', dark: '#831843', light: '#FCE7F3', gloss: '#F9A8D4' },
+      green: { bg: '#0F766E', dark: '#115E59', light: '#CCFBF1', gloss: '#5EEAD4' },
+      yellow: { bg: '#D97706', dark: '#78350F', light: '#FEF3C7', gloss: '#FDE68A' },
+      blue: { bg: '#6D28D9', dark: '#4C1D95', light: '#EDE9FE', gloss: '#C4B5FD' },
+    },
+  },
+  crystal: {
+    label: 'Crystal',
+    frame: 'linear-gradient(145deg, #475569 0%, #1E293B 55%, #64748B 100%)',
+    boardBg: '#F1F5F9',
+    track: '#FFFFFF',
+    gridLine: 'rgba(100, 116, 139, 0.32)',
+    palette: {
+      red: { bg: '#E11D48', dark: '#9F1239', light: '#FFE4E6', gloss: '#FDA4AF' },
+      green: { bg: '#0D9488', dark: '#115E59', light: '#CCFBF1', gloss: '#5EEAD4' },
+      yellow: { bg: '#F59E0B', dark: '#92400E', light: '#FEF3C7', gloss: '#FDE68A' },
+      blue: { bg: '#0284C7', dark: '#075985', light: '#E0F2FE', gloss: '#7DD3FC' },
+    },
   },
 };
 
@@ -224,6 +263,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
   }, [state.movesCount, state.tokens, state.playerOrder, state.lastDice, state.phase, state.lastEvent, state.winnerPlayerId, onAnimatingChange]);
 
   const theme = LUDO_THEMES[boardTheme];
+  const colorMap = theme.palette ?? COLOR_HEX;
   const activeColor = state.colors[state.currentTurnPlayerId] ?? 'red';
   const curName = playerName(state.currentTurnPlayerId);
   const isBotTurn = state.currentTurnPlayerId.startsWith('Bot');
@@ -344,34 +384,34 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
   };
 
   const cellBg = (r: number, c: number): string => {
-    if (r < 6 && c < 6) return COLOR_HEX.red.bg;
-    if (r < 6 && c > 8) return COLOR_HEX.green.bg;
-    if (r > 8 && c > 8) return COLOR_HEX.yellow.bg;
-    if (r > 8 && c < 6) return COLOR_HEX.blue.bg;
-    if (r === 7 && c >= 1 && c <= 5) return COLOR_HEX.red.bg;
-    if (c === 7 && r >= 1 && r <= 5) return COLOR_HEX.green.bg;
-    if (r === 7 && c >= 9 && c <= 13) return COLOR_HEX.yellow.bg;
-    if (c === 7 && r >= 9 && r <= 13) return COLOR_HEX.blue.bg;
-    if (r === 6 && c === 1) return COLOR_HEX.red.bg;
-    if (r === 1 && c === 8) return COLOR_HEX.green.bg;
-    if (r === 8 && c === 13) return COLOR_HEX.yellow.bg;
-    if (r === 13 && c === 6) return COLOR_HEX.blue.bg;
+    if (r < 6 && c < 6) return colorMap.red.bg;
+    if (r < 6 && c > 8) return colorMap.green.bg;
+    if (r > 8 && c > 8) return colorMap.yellow.bg;
+    if (r > 8 && c < 6) return colorMap.blue.bg;
+    if (r === 7 && c >= 1 && c <= 5) return colorMap.red.bg;
+    if (c === 7 && r >= 1 && r <= 5) return colorMap.green.bg;
+    if (r === 7 && c >= 9 && c <= 13) return colorMap.yellow.bg;
+    if (c === 7 && r >= 9 && r <= 13) return colorMap.blue.bg;
+    if (r === 6 && c === 1) return colorMap.red.bg;
+    if (r === 1 && c === 8) return colorMap.green.bg;
+    if (r === 8 && c === 13) return colorMap.yellow.bg;
+    if (r === 13 && c === 6) return colorMap.blue.bg;
     return theme.track;
   };
 
   const arrowChar = (r: number, c: number): { glyph: string; color: string } | null => {
-    if (r === 7 && c === 0) return { glyph: '→', color: COLOR_HEX.red.bg };
-    if (r === 0 && c === 7) return { glyph: '↓', color: COLOR_HEX.green.bg };
-    if (r === 7 && c === 14) return { glyph: '←', color: COLOR_HEX.yellow.bg };
-    if (r === 14 && c === 7) return { glyph: '↑', color: COLOR_HEX.blue.bg };
+    if (r === 7 && c === 0) return { glyph: '→', color: colorMap.red.bg };
+    if (r === 0 && c === 7) return { glyph: '↓', color: colorMap.green.bg };
+    if (r === 7 && c === 14) return { glyph: '←', color: colorMap.yellow.bg };
+    if (r === 14 && c === 7) return { glyph: '↑', color: colorMap.blue.bg };
     return null;
   };
 
   return (
     <div className="flex flex-col items-center gap-2.5 w-full">
       {/* Compact Theme + 3D View Controls */}
-      <div className="w-full max-w-[460px] flex items-center justify-between gap-2">
-        <div className="flex gap-1">
+      <div className="w-full max-w-[460px] flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1">
           {(Object.keys(LUDO_THEMES) as LudoBoardThemeId[]).map((tid) => (
             <button
               key={tid}
@@ -482,7 +522,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                       )}
                       style={{
                         borderColor: !isCenter && isTrack ? (isHomeLane ? 'rgba(255,255,255,0.45)' : theme.gridLine) : undefined,
-                        backgroundColor: isCenter ? '#F8FAFC' : isYardInner ? '#FFFFFF' : cellBg(r, c),
+                        backgroundColor: isCenter ? '#F8FAFC' : isYardInner ? (boardTheme === 'neon-arcade' ? '#0B1120' : '#FFFFFF') : cellBg(r, c),
                       }}
                     >
                       {/* Recessed colored circular pawn socket inside yard */}
@@ -490,8 +530,8 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                         <span
                           className="absolute inset-[10%] rounded-full border-2"
                           style={{
-                            backgroundColor: yardColor ? COLOR_HEX[yardColor].bg : '#CBD5E1',
-                            borderColor: yardColor ? COLOR_HEX[yardColor].dark : '#94A3B8',
+                            backgroundColor: yardColor ? colorMap[yardColor].bg : '#CBD5E1',
+                            borderColor: yardColor ? colorMap[yardColor].dark : '#94A3B8',
                             boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.28)',
                             opacity: 0.9,
                           }}
@@ -560,10 +600,10 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
               viewBox="0 0 100 100"
               className="pointer-events-none absolute left-[40%] top-[40%] h-[20%] w-[20%] drop-shadow-md"
             >
-              <polygon points="0,0 100,0 50,50" fill={COLOR_HEX.green.bg} stroke="#FFFFFF" strokeWidth="1.5" />
-              <polygon points="100,0 100,100 50,50" fill={COLOR_HEX.yellow.bg} stroke="#FFFFFF" strokeWidth="1.5" />
-              <polygon points="0,100 100,100 50,50" fill={COLOR_HEX.blue.bg} stroke="#FFFFFF" strokeWidth="1.5" />
-              <polygon points="0,0 0,100 50,50" fill={COLOR_HEX.red.bg} stroke="#FFFFFF" strokeWidth="1.5" />
+              <polygon points="0,0 100,0 50,50" fill={colorMap.green.bg} stroke="#FFFFFF" strokeWidth="1.5" />
+              <polygon points="100,0 100,100 50,50" fill={colorMap.yellow.bg} stroke="#FFFFFF" strokeWidth="1.5" />
+              <polygon points="0,100 100,100 50,50" fill={colorMap.blue.bg} stroke="#FFFFFF" strokeWidth="1.5" />
+              <polygon points="0,0 0,100 50,50" fill={colorMap.red.bg} stroke="#FFFFFF" strokeWidth="1.5" />
               <circle cx="50" cy="50" r="15" fill="#FFFBEB" stroke="#D97706" strokeWidth="2.5" />
               <text x="50" y="56" textAnchor="middle" fontSize="15" fontWeight="900" fill="#B45309">★</text>
             </svg>

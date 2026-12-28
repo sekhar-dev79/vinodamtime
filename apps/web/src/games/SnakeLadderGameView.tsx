@@ -11,7 +11,7 @@ import {
 import { Badge, Button, cn } from '@vinodam/ui';
 import { Dice3D } from '../components/Dice3D';
 
-type SnakeBoardThemeId = 'classic-vibrant' | 'royal-wood' | 'pastel';
+type SnakeBoardThemeId = 'classic-vibrant' | 'royal-wood' | 'pastel' | 'jungle' | 'ocean' | 'jaipur';
 
 const BOARD_THEMES: Record<
   SnakeBoardThemeId,
@@ -37,6 +37,27 @@ const BOARD_THEMES: Record<
     tiles: ['#BAE6FD', '#BBF7D0', '#FEF08A', '#FECDD3'],
     text: '#1E293B',
     numStroke: 'rgba(255, 255, 255, 0.75)',
+  },
+  jungle: {
+    label: 'Jungle',
+    frame: 'linear-gradient(145deg, #431407 0%, #270C04 55%, #713F12 100%)',
+    tiles: ['#3F6212', '#15803D', '#CA8A04', '#4D7C0F'],
+    text: '#FEFCE8',
+    numStroke: 'rgba(15, 23, 42, 0.68)',
+  },
+  ocean: {
+    label: 'Ocean',
+    frame: 'linear-gradient(145deg, #075985 0%, #0C4A6E 55%, #0284C7 100%)',
+    tiles: ['#0EA5E9', '#06B6D4', '#FDE68A', '#FB7185'],
+    text: '#FFFFFF',
+    numStroke: 'rgba(15, 23, 42, 0.65)',
+  },
+  jaipur: {
+    label: 'Jaipur',
+    frame: 'linear-gradient(145deg, #9A3412 0%, #7C2D12 55%, #B45309 100%)',
+    tiles: ['#C2410C', '#0F766E', '#F59E0B', '#FEF3C7'],
+    text: '#1E293B',
+    numStroke: 'rgba(255, 255, 255, 0.72)',
   },
 };
 
@@ -313,7 +334,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
       </div>
 
       {/* Board Theme Pills */}
-      <div className="flex gap-1.5">
+      <div className="flex flex-wrap justify-center gap-1.5">
         {(Object.keys(BOARD_THEMES) as SnakeBoardThemeId[]).map((tid) => (
           <button
             key={tid}

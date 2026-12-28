@@ -190,17 +190,21 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
         </Card>
       )}
 
-      {state.gameType === 'carrom' && (
-        <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
-          <h1 className="vt-heading text-2xl font-extrabold">Carrom</h1>
-          <CarromGameView
-            state={state.state as unknown as CarromState}
-            playerName={playerName}
-            canAct={isMyTurn}
-            onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
-          />
-        </Card>
-      )}
+      {state.gameType === 'carrom' && (() => {
+        const s = state.state as unknown as CarromState;
+        return (
+          <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+            <h1 className="vt-heading text-2xl font-extrabold">Carrom</h1>
+            <CarromGameView
+              state={s}
+              playerName={playerName}
+              mySide={s.sides[myPlayerId] ?? 'white'}
+              canAct={isMyTurn}
+              onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
+            />
+          </Card>
+        );
+      })()}
 
       {state.gameType === 'word-hunt' && (
         <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
