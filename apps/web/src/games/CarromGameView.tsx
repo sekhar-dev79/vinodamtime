@@ -296,6 +296,10 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
 }) => {
   const saved = useRef(loadPrefs()).current;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const boardCacheRef = useRef<{ key: string; canvas: HTMLCanvasElement } | null>(null);
+  const animFrameRef = useRef<{ striker: [number, number, boolean]; coins: Array<[number, number, boolean]> } | null>(null);
+  const botVisualRef = useRef<{ phase: 'sliding' | 'aiming'; vx: number; angleRad: number; power: number } | null>(null);
+  const renderCanvasRef = useRef<() => void>(() => {});
   const particlesRef = useRef<Particle[]>([]);
   const rafRef = useRef<number | null>(null);
 
@@ -311,20 +315,15 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
   const [hoverStriker, setHoverStriker] = useState(false);
   const [gesture, setGesture] = useState<'idle' | 'sliding' | 'aiming'>('idle');
   const [pullVec, setPullVec] = useState<{ dx: number; dy: number } | null>(null);
-  const [botVisual, setBotVisual] = useState<{
-    phase: 'sliding' | 'aiming';
-    vx: number;
-    angleRad: number;
-    power: number;
-  } | null>(null);
-
-  const [animFrame, setAnimFrame] = useState<{
-    striker: [number, number, boolean];
-    coins: Array<[number, number, boolean]>;
-  } | null>(null);
+  const [isAnimating, setIsAnimating] = useState(false);
+  const [botPhaseLabel, setBotPhaseLabel] = useState<'sliding' | 'aiming' | null>(null);
 
   const lastShotRef = useRef<number>(state.shotsCount);
   const prevCoinsRef = useRef(state.coins);
+  const onAnimatingRef = useRef(onAnimatingChange);
+  const onBotShotReadyRef = useRef(onBotShotReady);
+  onAnimatingRef.current = onAnimatingChange;
+  onBotShotReadyRef.current = onBotShotReady;
 
   const boardSkin = BOARD_SKINS.find((b) => b.id === boardSkinId) ?? BOARD_SKINS[0]!;
   const strikerSkin = STRIKER_SKINS.find((s) => s.id === strikerSkinId) ?? STRIKER_SKINS[0]!;
@@ -368,19 +367,20 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
     }
   };
 
-  // --- REALISTIC 3-PHASE BOT CHOREOGRAPHY (Slide → Aim & Pull-back → Hold → Fire!) ---
+  // --- REALISTIC 3-PHASE BOT CHOREOGRAPHY (zero per-frame React re-renders!) ---
   useEffect(() => {
-    if (!pendingBotShot || animFrame) {
-      setBotVisual(null);
+    if (!pendingBotShot || isAnimating) {
+      botVisualRef.current = null;
+      setBotPhaseLabel(null);
+      renderCanvasRef.current();
       return undefined;
     }
-    onAnimatingChange?.(true);
+    onAnimatingRef.current?.(true);
 
     const startVx = 50;
     const targetVx = Math.max(24.5, Math.min(75.5, toViewX(pendingBotShot.baselineX)));
     const targetViewAngle = toViewAngle(pendingBotShot.angleRad);
     const startViewAngle = Math.atan2(turnSide === (flip180 ? 'black' : 'white') ? -1 : 1, 0);
-    // Normalize shortest angular sweep
     let deltaAngle = targetViewAngle - startViewAngle;
     while (deltaAngle > Math.PI) deltaAngle -= Math.PI * 2;
     while (deltaAngle < -Math.PI) deltaAngle += Math.PI * 2;
@@ -388,42 +388,53 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
     const startMs = performance.now();
     let botRaf = 0;
     let fired = false;
+    let lastLabel: 'sliding' | 'aiming' | null = null;
 
     const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
     const step = (now: number) => {
       const elapsed = now - startMs;
-      if (elapsed < 720) {
-        // Phase A: Smoothly slide striker along opponent's TOP baseline!
-        const t = easeInOut(Math.min(1, elapsed / 720));
-        setBotVisual({
+      if (elapsed < 650) {
+        const t = easeInOut(Math.min(1, elapsed / 650));
+        botVisualRef.current = {
           phase: 'sliding',
           vx: startVx + (targetVx - startVx) * t,
           angleRad: startViewAngle,
           power: 0,
-        });
-      } else if (elapsed < 1680) {
-        // Phase B: Sweep aim onto target coin & smoothly charge pull-back power!
-        const t = easeInOut(Math.min(1, (elapsed - 720) / 960));
-        setBotVisual({
+        };
+        if (lastLabel !== 'sliding') {
+          lastLabel = 'sliding';
+          setBotPhaseLabel('sliding');
+        }
+        renderCanvasRef.current();
+      } else if (elapsed < 1520) {
+        const t = easeInOut(Math.min(1, (elapsed - 650) / 870));
+        botVisualRef.current = {
           phase: 'aiming',
           vx: targetVx,
           angleRad: startViewAngle + deltaAngle * t,
           power: Math.max(0.18, pendingBotShot.power * t),
-        });
-      } else if (elapsed < 1980) {
-        // Phase C: Brief human-like lock hold so player clearly sees where the Bot hits!
-        setBotVisual({
+        };
+        if (lastLabel !== 'aiming') {
+          lastLabel = 'aiming';
+          setBotPhaseLabel('aiming');
+        }
+        renderCanvasRef.current();
+      } else if (elapsed < 1780) {
+        botVisualRef.current = {
           phase: 'aiming',
           vx: targetVx,
           angleRad: targetViewAngle,
           power: pendingBotShot.power,
-        });
+        };
+        renderCanvasRef.current();
       } else {
         if (!fired) {
           fired = true;
-          setBotVisual(null);
-          onBotShotReady?.(pendingBotShot);
+          botVisualRef.current = null;
+          setBotPhaseLabel(null);
+          renderCanvasRef.current();
+          onBotShotReadyRef.current?.(pendingBotShot);
         }
         return;
       }
@@ -433,11 +444,12 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
     botRaf = requestAnimationFrame(step);
     return () => {
       cancelAnimationFrame(botRaf);
-      setBotVisual(null);
+      botVisualRef.current = null;
+      setBotPhaseLabel(null);
     };
-  }, [pendingBotShot, animFrame, flip180, turnSide, onBotShotReady, onAnimatingChange]);
+  }, [pendingBotShot, isAnimating, flip180, turnSide]);
 
-  // --- Physics Shot Replay with Synchronized Wooden Clacks, Rail Thunks & Pocket Drops ---
+  // --- Physics Shot Replay (zero per-frame React re-renders — locked 60/120fps!) ---
   useEffect(() => {
     const startCoins = prevCoinsRef.current;
     prevCoinsRef.current = state.coins;
@@ -460,7 +472,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
     );
     if (sim.frames.length === 0) return undefined;
 
-    onAnimatingChange?.(true);
+    setIsAnimating(true);
+    onAnimatingRef.current?.(true);
     const playbackSpeed = shotSpeed === 'turbo' ? 1.45 : shotSpeed === 'fast' ? 1.2 : shotSpeed === 'slow' ? 0.78 : 1.0;
     const startMs = performance.now();
     let lastPlayedFrame = -1;
@@ -477,14 +490,14 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
             if (!sfxMuted) {
               if (ev.kind === 'pocket') {
                 audioManager.playCarromPocket();
-                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#FACC15', 14);
+                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#FACC15', 12);
               } else if (ev.kind === 'foul') {
                 audioManager.playSfx('error');
-                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#F87171', 14);
-              } else if (ev.kind === 'hit' && now - lastHitAudioMs > 38) {
+                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#F87171', 12);
+              } else if (ev.kind === 'hit' && now - lastHitAudioMs > 40) {
                 audioManager.playCarromHit(ev.intensity);
                 lastHitAudioMs = now;
-                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#FFFFFF', 4);
+                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#FFFFFF', 3);
               } else if (ev.kind === 'wall' && now - lastHitAudioMs > 45) {
                 audioManager.playCarromWall(ev.intensity);
                 lastHitAudioMs = now;
@@ -496,29 +509,34 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       }
 
       particlesRef.current = particlesRef.current
-        .map((p) => ({ ...p, x: p.x + p.vx * 0.016, y: p.y + p.vy * 0.016, life: p.life - 0.04 }))
+        .map((p) => ({ ...p, x: p.x + p.vx * 0.016, y: p.y + p.vy * 0.016, life: p.life - 0.045 }))
         .filter((p) => p.life > 0);
 
       if (frameIdx >= sim.frames.length) {
-        setAnimFrame(null);
+        animFrameRef.current = null;
+        renderCanvasRef.current();
         if (particlesRef.current.length > 0) {
           rafRef.current = requestAnimationFrame(tick);
         } else {
-          onAnimatingChange?.(false);
+          setIsAnimating(false);
+          onAnimatingRef.current?.(false);
         }
         return;
       }
-      setAnimFrame(sim.frames[frameIdx]!);
+      animFrameRef.current = sim.frames[frameIdx]!;
+      renderCanvasRef.current();
       rafRef.current = requestAnimationFrame(tick);
     };
 
     rafRef.current = requestAnimationFrame(tick);
     return () => {
       cancelled = true;
+      animFrameRef.current = null;
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-      onAnimatingChange?.(false);
+      setIsAnimating(false);
+      onAnimatingRef.current?.(false);
     };
-  }, [state.shotsCount, state.lastShotSummary, state.sides, state.coins, speedMode, sfxMuted, onAnimatingChange]);
+  }, [state.shotsCount, state.lastShotSummary, state.sides, state.coins, speedMode, sfxMuted]);
 
   // Human 360° Slingshot aim (ZERO directional restriction!)
   const pullDist = pullVec ? Math.hypot(pullVec.dx, pullVec.dy) : 0;
@@ -526,8 +544,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
   const aimViewAngleRad = pullVec ? Math.atan2(-pullVec.dy, -pullVec.dx) : Math.atan2(-1, 0);
   const aimPower = Math.min(1, Math.max(0.18, (pullDist - 2.4) / 25));
 
-  // Canvas Renderer
-  useEffect(() => {
+  // Canvas Renderer with cached static board layer (zero per-frame grain/rosette redraws!)
+  const drawBoardNow = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -537,150 +555,145 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
     const scale = (v: number) => (v / CARROM_BOARD_SIZE) * S;
     const pad = scale(4.4);
     const outerR = scale(5.6);
+    const cacheKey = `${boardSkin.id}:${flip180}:${S}`;
+
+    if (!boardCacheRef.current || boardCacheRef.current.key !== cacheKey) {
+      const off = document.createElement('canvas');
+      off.width = S;
+      off.height = S;
+      const octx = off.getContext('2d');
+      if (octx) {
+        const frameGrad = octx.createLinearGradient(0, 0, S, S);
+        frameGrad.addColorStop(0, boardSkin.frameInner);
+        frameGrad.addColorStop(0.5, boardSkin.frameOuter);
+        frameGrad.addColorStop(1, boardSkin.frameInner);
+        drawRoundedRect(octx, 0, 0, S, S, outerR);
+        octx.fillStyle = frameGrad;
+        octx.fill();
+
+        const capSize = scale(12.6);
+        octx.save();
+        drawRoundedRect(octx, 0, 0, S, S, outerR);
+        octx.clip();
+        const capGrad = (x: number, y: number) => {
+          const g = octx.createLinearGradient(x, y, x + capSize, y + capSize);
+          g.addColorStop(0, boardSkin.cornerCapHighlight);
+          g.addColorStop(0.52, boardSkin.cornerCap);
+          g.addColorStop(1, '#451A03');
+          return g;
+        };
+        for (const [cx, cy] of [[0, 0], [S - capSize, 0], [0, S - capSize], [S - capSize, S - capSize]] as Array<[number, number]>) {
+          octx.fillStyle = capGrad(cx, cy);
+          octx.fillRect(cx, cy, capSize, capSize);
+        }
+        octx.restore();
+
+        const innerR = scale(2.8);
+        drawRoundedRect(octx, pad, pad, S - pad * 2, S - pad * 2, innerR);
+        const surfGrad = octx.createRadialGradient(S * 0.5, S * 0.42, S * 0.06, S * 0.5, S * 0.5, S * 0.68);
+        surfGrad.addColorStop(0, boardSkin.surfaceInner);
+        surfGrad.addColorStop(1, boardSkin.surface);
+        octx.fillStyle = surfGrad;
+        octx.fill();
+
+        octx.save();
+        drawRoundedRect(octx, pad, pad, S - pad * 2, S - pad * 2, innerR);
+        octx.clip();
+        if (boardSkin.marble) {
+          octx.strokeStyle = boardSkin.grainColor;
+          octx.lineWidth = scale(0.45);
+          for (let v = 0; v < 10; v++) {
+            octx.beginPath();
+            const sy = pad + ((S - pad * 2) * v) / 10;
+            octx.moveTo(pad, sy);
+            octx.bezierCurveTo(S * 0.35, sy + scale(v % 2 === 0 ? 7 : -6), S * 0.65, sy - scale(v % 2 === 0 ? 5 : -8), S - pad, sy + scale(3));
+            octx.stroke();
+          }
+        } else {
+          octx.fillStyle = boardSkin.grainColor;
+          for (let g = 0; g < 24; g++) {
+            const y = pad + ((S - pad * 2) * g) / 24;
+            octx.fillRect(pad, y, S - pad * 2, Math.max(1.2, S * 0.003));
+          }
+        }
+        octx.restore();
+
+        drawRoundedRect(octx, pad, pad, S - pad * 2, S - pad * 2, innerR);
+        octx.strokeStyle = 'rgba(0,0,0,0.34)';
+        octx.lineWidth = scale(1.1);
+        octx.stroke();
+
+        for (const [px, py] of CARROM_POCKETS) {
+          const cx = scale(toViewX(px));
+          const cy = scale(toViewY(py));
+          const pr = scale(CARROM_POCKET_RADIUS);
+          const pg = octx.createRadialGradient(cx, cy, pr * 0.15, cx, cy, pr);
+          pg.addColorStop(0, '#000000');
+          pg.addColorStop(0.85, boardSkin.pocketBg);
+          pg.addColorStop(1, 'rgba(0,0,0,0.55)');
+          octx.beginPath();
+          octx.arc(cx, cy, pr, 0, Math.PI * 2);
+          octx.fillStyle = pg;
+          octx.fill();
+          octx.strokeStyle = boardSkin.cornerCap;
+          octx.lineWidth = scale(0.45);
+          octx.stroke();
+        }
+
+        const mid = S / 2;
+        octx.strokeStyle = boardSkin.lineColor;
+        octx.lineWidth = Math.max(1.2, S * 0.0026);
+        octx.globalAlpha = 0.72;
+        octx.beginPath();
+        octx.arc(mid, mid, scale(15.2), 0, Math.PI * 2);
+        octx.stroke();
+        octx.beginPath();
+        octx.arc(mid, mid, scale(13.6), 0, Math.PI * 2);
+        octx.stroke();
+
+        octx.save();
+        octx.translate(mid, mid);
+        octx.globalAlpha = 0.25;
+        for (let i = 0; i < 12; i++) {
+          octx.rotate(Math.PI / 6);
+          octx.beginPath();
+          octx.ellipse(0, -scale(8.5), scale(1.9), scale(4.2), 0, 0, Math.PI * 2);
+          octx.strokeStyle = boardSkin.lineColor;
+          octx.lineWidth = 1.1;
+          octx.stroke();
+        }
+        octx.restore();
+        octx.globalAlpha = 1;
+
+        octx.beginPath();
+        octx.arc(mid, mid, scale(3.15), 0, Math.PI * 2);
+        octx.fillStyle = boardSkin.accentColor;
+        octx.globalAlpha = 0.24;
+        octx.fill();
+        octx.globalAlpha = 1;
+        octx.strokeStyle = boardSkin.accentColor;
+        octx.lineWidth = Math.max(1.4, S * 0.003);
+        octx.stroke();
+
+        octx.strokeStyle = boardSkin.lineColor;
+        octx.lineWidth = Math.max(1, S * 0.0022);
+        octx.globalAlpha = 0.45;
+        for (const [x1, y1, x2, y2] of [[14, 14, 34, 34], [86, 14, 66, 34], [14, 86, 34, 66], [86, 86, 66, 66]] as Array<[number, number, number, number]>) {
+          octx.beginPath();
+          octx.moveTo(scale(x1), scale(y1));
+          octx.lineTo(scale(x2), scale(y2));
+          octx.stroke();
+        }
+        octx.globalAlpha = 1;
+      }
+      boardCacheRef.current = { key: cacheKey, canvas: off };
+    }
 
     ctx.clearRect(0, 0, S, S);
+    ctx.drawImage(boardCacheRef.current.canvas, 0, 0);
 
-    // 1. Rounded beveled outer wooden frame
-    const frameGrad = ctx.createLinearGradient(0, 0, S, S);
-    frameGrad.addColorStop(0, boardSkin.frameInner);
-    frameGrad.addColorStop(0.5, boardSkin.frameOuter);
-    frameGrad.addColorStop(1, boardSkin.frameInner);
-    drawRoundedRect(ctx, 0, 0, S, S, outerR);
-    ctx.fillStyle = frameGrad;
-    ctx.fill();
-
-    // 2. Metallic brass/copper corner caps with corner rivets!
-    const capSize = scale(12.6);
-    ctx.save();
-    drawRoundedRect(ctx, 0, 0, S, S, outerR);
-    ctx.clip();
-    const capGrad = (x: number, y: number) => {
-      const g = ctx.createLinearGradient(x, y, x + capSize, y + capSize);
-      g.addColorStop(0, boardSkin.cornerCapHighlight);
-      g.addColorStop(0.52, boardSkin.cornerCap);
-      g.addColorStop(1, '#451A03');
-      return g;
-    };
-    const corners: Array<[number, number]> = [
-      [0, 0],
-      [S - capSize, 0],
-      [0, S - capSize],
-      [S - capSize, S - capSize],
-    ];
-    for (const [cx, cy] of corners) {
-      ctx.fillStyle = capGrad(cx, cy);
-      ctx.fillRect(cx, cy, capSize, capSize);
-    }
-    ctx.restore();
-
-    // 3. Smooth powdered plywood / marble playing surface
-    const innerR = scale(2.8);
-    drawRoundedRect(ctx, pad, pad, S - pad * 2, S - pad * 2, innerR);
-    const surfGrad = ctx.createRadialGradient(S * 0.5, S * 0.42, S * 0.06, S * 0.5, S * 0.5, S * 0.68);
-    surfGrad.addColorStop(0, boardSkin.surfaceInner);
-    surfGrad.addColorStop(1, boardSkin.surface);
-    ctx.fillStyle = surfGrad;
-    ctx.fill();
-
-    // Wood grain OR subtle marble veining
-    ctx.save();
-    drawRoundedRect(ctx, pad, pad, S - pad * 2, S - pad * 2, innerR);
-    ctx.clip();
-    if (boardSkin.marble) {
-      ctx.strokeStyle = boardSkin.grainColor;
-      ctx.lineWidth = scale(0.45);
-      for (let v = 0; v < 10; v++) {
-        ctx.beginPath();
-        const sy = pad + ((S - pad * 2) * v) / 10;
-        ctx.moveTo(pad, sy);
-        ctx.bezierCurveTo(S * 0.35, sy + scale(v % 2 === 0 ? 7 : -6), S * 0.65, sy - scale(v % 2 === 0 ? 5 : -8), S - pad, sy + scale(3));
-        ctx.stroke();
-      }
-    } else {
-      ctx.fillStyle = boardSkin.grainColor;
-      for (let g = 0; g < 26; g++) {
-        const y = pad + ((S - pad * 2) * g) / 26;
-        ctx.fillRect(pad, y, S - pad * 2, Math.max(1.2, S * 0.003));
-      }
-    }
-    ctx.restore();
-
-    // Inner bevel shadow
-    drawRoundedRect(ctx, pad, pad, S - pad * 2, S - pad * 2, innerR);
-    ctx.strokeStyle = 'rgba(0,0,0,0.34)';
-    ctx.lineWidth = scale(1.1);
-    ctx.stroke();
-
-    // 4. Deep corner pockets
-    for (const [px, py] of CARROM_POCKETS) {
-      const cx = scale(toViewX(px));
-      const cy = scale(toViewY(py));
-      const pr = scale(CARROM_POCKET_RADIUS);
-      const pg = ctx.createRadialGradient(cx, cy, pr * 0.15, cx, cy, pr);
-      pg.addColorStop(0, '#000000');
-      pg.addColorStop(0.85, boardSkin.pocketBg);
-      pg.addColorStop(1, 'rgba(0,0,0,0.55)');
-      ctx.beginPath();
-      ctx.arc(cx, cy, pr, 0, Math.PI * 2);
-      ctx.fillStyle = pg;
-      ctx.fill();
-      ctx.strokeStyle = boardSkin.cornerCap;
-      ctx.lineWidth = scale(0.45);
-      ctx.stroke();
-    }
-
-    // 5. Delicate center rosette & diagonal arrows
-    const mid = S / 2;
-    ctx.strokeStyle = boardSkin.lineColor;
-    ctx.lineWidth = Math.max(1.2, S * 0.0026);
-    ctx.globalAlpha = 0.72;
-    ctx.beginPath();
-    ctx.arc(mid, mid, scale(15.2), 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(mid, mid, scale(13.6), 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.save();
-    ctx.translate(mid, mid);
-    ctx.globalAlpha = 0.25;
-    for (let i = 0; i < 12; i++) {
-      ctx.rotate(Math.PI / 6);
-      ctx.beginPath();
-      ctx.ellipse(0, -scale(8.5), scale(1.9), scale(4.2), 0, 0, Math.PI * 2);
-      ctx.strokeStyle = boardSkin.lineColor;
-      ctx.lineWidth = 1.1;
-      ctx.stroke();
-    }
-    ctx.restore();
-    ctx.globalAlpha = 1;
-
-    ctx.beginPath();
-    ctx.arc(mid, mid, scale(3.15), 0, Math.PI * 2);
-    ctx.fillStyle = boardSkin.accentColor;
-    ctx.globalAlpha = 0.24;
-    ctx.fill();
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = boardSkin.accentColor;
-    ctx.lineWidth = Math.max(1.4, S * 0.003);
-    ctx.stroke();
-
-    const arrows: Array<[number, number, number, number]> = [
-      [14, 14, 34, 34],
-      [86, 14, 66, 34],
-      [14, 86, 34, 66],
-      [86, 86, 66, 66],
-    ];
-    ctx.strokeStyle = boardSkin.lineColor;
-    ctx.lineWidth = Math.max(1, S * 0.0022);
-    ctx.globalAlpha = 0.45;
-    for (const [x1, y1, x2, y2] of arrows) {
-      ctx.beginPath();
-      ctx.moveTo(scale(x1), scale(y1));
-      ctx.lineTo(scale(x2), scale(y2));
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
+    const animFrame = animFrameRef.current;
+    const botVisual = botVisualRef.current;
 
     // 6. Clean non-overlapping capsule baselines (active turn baseline glows!)
     const drawCapsuleBaseline = (isHoriz: boolean, fixed: number, from: number, to: number, active: boolean) => {
@@ -974,6 +987,12 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       ctx.fill();
       ctx.restore();
     }
+  };
+
+  renderCanvasRef.current = drawBoardNow;
+
+  useEffect(() => {
+    renderCanvasRef.current();
   }, [
     state.coins,
     state.winnerPlayerId,
@@ -982,8 +1001,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
     turnSide,
     flip180,
     canAct,
-    animFrame,
-    botVisual,
+    isAnimating,
+    botPhaseLabel,
     hoverStriker,
     gesture,
     pullActive,
@@ -1004,7 +1023,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!canAct || animFrame || botVisual || state.winnerPlayerId) return;
+    if (!canAct || isAnimating || botPhaseLabel || state.winnerPlayerId) return;
     audioManager.unlock();
     const pt = toViewPoint(e);
     const distToStriker = Math.hypot(pt.x - viewBaselineX, pt.y - activeViewBaselineY);
@@ -1142,7 +1161,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
 
       {/* Collapsible 8-Board / 5-Striker / 3-Coin Studio */}
       {showCustom && (
-        <div className="rounded-2xl border border-white/20 bg-black/45 backdrop-blur-md p-3 space-y-2 text-[11px] text-white">
+        <div className="rounded-2xl border border-white/20 bg-black/75 p-3 space-y-2 text-[11px] text-white">
           <div>
             <span className="block font-bold text-amber-200 mb-1">Board Finish ({BOARD_SKINS.length})</span>
             <div className="flex flex-wrap gap-1.5">
@@ -1239,7 +1258,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
               </button>
             ))}
           </div>
-          {canAct && !animFrame && !botVisual && !state.winnerPlayerId && (
+          {canAct && !isAnimating && !botPhaseLabel && !state.winnerPlayerId && (
             <Button
               size="sm"
               variant="accent"
@@ -1260,8 +1279,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         <p className="text-[10px] text-white/80 truncate">
           {pullActive
             ? `⚡ 360° Aim · Power ${Math.round(aimPower * 100)}% — Release to shoot!`
-            : botVisual
-              ? botVisual.phase === 'sliding'
+            : botPhaseLabel
+              ? botPhaseLabel === 'sliding'
                 ? '🤖 Bot is positioning striker...'
                 : '🎯 Bot is aiming shot...'
               : state.winnerPlayerId

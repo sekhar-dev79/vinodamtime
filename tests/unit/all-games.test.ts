@@ -3,6 +3,7 @@ import { battle2048Module, hasAny2048Move, slide2048Grid } from '../../packages/
 import { carromModule, createInitialCarromRack, predictCarromAim, simulateCarromShot } from '../../packages/games/carrom/src/index.js';
 import { GAME_CATALOG } from '../../packages/config/src/index.js';
 import { createNodeCsprng } from '../../packages/fairness/src/node.js';
+import { createDefaultJaldiFiveConfig, shouldGameComplete } from '../../packages/games/jaldi-five/src/index.js';
 import {
   computeMovableTokens,
   LUDO_FINISHED_POS,
@@ -58,6 +59,32 @@ describe('All 14 Games Available & Engine Invariants', () => {
     const afterCap = ludoModule.applyAction(preCapture, 'p1', { type: 'move', tokenIndex: 0 }, ludoModule.defaultConfig, fixedRng);
     expect(afterCap.state.tokens.p2![0]).toBe(-1);
     expect(afterCap.currentTurnPlayerId).toBe('p1'); // extra roll on capture!
+    expect(afterCap.state.phase).toBe('roll');
+
+    // Out-of-turn action rejected strictly
+    expect(ludoModule.validateAction(afterCap.state, 'p2', { type: 'roll' }, ludoModule.defaultConfig).valid).toBe(false);
+
+    // Bonus roll on rolling 6 and moving out of yard
+    const roll6 = ludoModule.applyAction(init.state, 'p1', { type: 'roll' }, ludoModule.defaultConfig, { int: () => 6 });
+    expect(roll6.state.phase).toBe('move');
+    const outOfYard = ludoModule.applyAction(roll6.state, 'p1', { type: 'move', tokenIndex: 0 }, ludoModule.defaultConfig, { int: () => 6 });
+    expect(outOfYard.state.tokens.p1![0]).toBe(0);
+    expect(outOfYard.currentTurnPlayerId).toBe('p1');
+    expect(outOfYard.state.phase).toBe('roll');
+
+    // Bonus roll on landing a token HOME (position 56) when other tokens remain
+    const preHome = {
+      ...init.state,
+      phase: 'move' as const,
+      lastDice: 2,
+      movableTokenIndices: [0],
+      tokens: { p1: [54, -1, -1, -1], p2: [-1, -1, -1, -1] },
+    };
+    const afterHome = ludoModule.applyAction(preHome, 'p1', { type: 'move', tokenIndex: 0 }, ludoModule.defaultConfig, { int: () => 2 });
+    expect(afterHome.state.tokens.p1![0]).toBe(56);
+    expect(afterHome.completed).toBe(false);
+    expect(afterHome.currentTurnPlayerId).toBe('p1');
+    expect(afterHome.state.phase).toBe('roll');
 
     // Verify all 4 bot difficulties return valid actions for Ludo
     for (const diff of ['easy', 'medium', 'hard', 'difficult'] as const) {
@@ -95,6 +122,17 @@ describe('All 14 Games Available & Engine Invariants', () => {
     // 0 + 4 = 4 -> ladder to 14!
     expect(res.state.positions.p1).toBe(14);
     expect(res.state.lastEventKind).toBe('ladder');
+    // Strict turn ownership: p1 cannot roll again during p2's turn!
+    expect(res.currentTurnPlayerId).toBe('p2');
+    expect(snakeLadderModule.validateAction(res.state, 'p1', { type: 'roll' }, snakeLadderModule.defaultConfig).valid).toBe(false);
+    expect(snakeLadderModule.validateAction(res.state, 'p2', { type: 'roll' }, snakeLadderModule.defaultConfig).valid).toBe(true);
+  });
+
+  it('Jaldi Five finishes immediately when Full House is claimed under default finishCondition', () => {
+    const cfg = createDefaultJaldiFiveConfig();
+    expect(cfg.finishCondition).toBe('full_house_or_90');
+    expect(shouldGameComplete(cfg, 45, new Set(['full_house']))).toBe(true);
+    expect(shouldGameComplete(cfg, 25, new Set(['early_five', 'top_line']))).toBe(false);
   });
 
   it('Carrom initializes exact 19-disc rack and simulates deterministic elastic collisions', () => {

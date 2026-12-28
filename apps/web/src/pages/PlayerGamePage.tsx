@@ -27,6 +27,7 @@ export const PlayerGamePage: React.FC = () => {
   const room = useAppStore((s) => s.room);
   const jaldiState = useAppStore((s) => s.jaldiState);
   const genericGameState = useAppStore((s) => s.genericGameState);
+  const lastResult = useAppStore((s) => s.lastResult);
   const prefs = useAppStore((s) => s.preferences);
   const setPreferences = useAppStore((s) => s.setPreferences);
   const setRoom = useAppStore((s) => s.setRoom);
@@ -53,10 +54,15 @@ export const PlayerGamePage: React.FC = () => {
   }, [session, roomCode, connectSocket, setRoom, setJaldiState, setGenericGameState]);
 
   useEffect(() => {
-    if (jaldiState?.status === 'COMPLETED' || jaldiState?.status === 'CANCELLED') {
-      navigate(`/results/${jaldiState.gameId}`);
+    if (!jaldiState) return;
+    if (
+      jaldiState.status === 'COMPLETED' ||
+      jaldiState.status === 'CANCELLED' ||
+      lastResult?.gameId === jaldiState.gameId
+    ) {
+      navigate(`/results/${jaldiState.gameId}`, { replace: true });
     }
-  }, [jaldiState?.status, jaldiState?.gameId, navigate]);
+  }, [jaldiState?.status, jaldiState?.gameId, lastResult?.gameId, navigate]);
 
   const calledSet = useMemo(() => new Set(jaldiState?.drawnNumbers ?? []), [jaldiState?.drawnNumbers]);
 
@@ -81,6 +87,20 @@ export const PlayerGamePage: React.FC = () => {
   const isPaused = jaldiState.status === 'PAUSED';
   const lastFour = jaldiState.drawnNumbers.slice(-5, -1).reverse();
   const readyClaims = jaldiState.eligiblePatternsForMe ?? [];
+  const fullHouseWinner = jaldiState.winners.find(
+    (w) => w.patternId === 'full_house' || w.patternId.includes('full_house'),
+  );
+
+  const handleFinishNow = async () => {
+    try {
+      await emitWithAck((cb) =>
+        sock.emit('game:finish', { roomCode: room.roomCode, gameId: jaldiState.gameId, reason: 'Game over — completed after Full House.' }, cb),
+      );
+      navigate(`/results/${jaldiState.gameId}`, { replace: true });
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to finish game.', 'error');
+    }
+  };
 
   const handlePauseToggle = async () => {
     try {
@@ -165,6 +185,21 @@ export const PlayerGamePage: React.FC = () => {
       {isPaused && (
         <div role="alert" className="rounded-xl border border-amber-500 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-900 dark:text-amber-200">
           Game Paused — Wait for the host to resume.
+        </div>
+      )}
+
+      {fullHouseWinner && (
+        <div className="rounded-2xl border-2 border-amber-500 bg-amber-500/15 p-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-extrabold text-amber-900 dark:text-amber-200">
+            🏆 Game Over! {fullHouseWinner.playerNickname} won {fullHouseWinner.patternLabel}!
+          </span>
+          {isHost ? (
+            <Button size="sm" variant="primary" onClick={handleFinishNow}>
+              Finish &amp; Check Results
+            </Button>
+          ) : (
+            <Badge tone="warning">Host finalizing results...</Badge>
+          )}
         </div>
       )}
 

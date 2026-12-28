@@ -858,6 +858,26 @@ export class JaldiService {
     return this.toClaimDto(newClaim);
   }
 
+  async finishGame(
+    roomCode: string,
+    gameId: string,
+    hostPlayerId: string,
+    reason = 'Game finished by host.',
+  ): Promise<GameResultDto | null> {
+    await this.roomService.assertHost(roomCode, hostPlayerId);
+    return this.withGameLock(gameId, async () => {
+      const game = await this.store.getGame(gameId);
+      if (!game || game.roomCode !== roomCode.toUpperCase()) {
+        throw new AppError('GAME_NOT_FOUND', 'Game not found.', 404);
+      }
+      if (game.status === 'COMPLETED' || game.status === 'CANCELLED') {
+        return this.store.getResult(gameId);
+      }
+      await this.completeGameLocked(game, reason);
+      return this.store.getResult(gameId);
+    });
+  }
+
   async cancelGame(
     roomCode: string,
     gameId: string,

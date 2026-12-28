@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Box, Layers, Star } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bot, Lock, Star } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import {
   getTokenBoardCoord,
@@ -14,7 +14,17 @@ import { Dice3D } from '../components/Dice3D';
 
 type LudoBoardThemeId = 'classic' | 'velvet' | 'heritage' | 'neon-arcade' | 'festival' | 'crystal';
 
-const LUDO_THEMES: Record<LudoBoardThemeId, { label: string; frame: string; boardBg: string; track: string; gridLine: string; palette?: Record<LudoColor, { bg: string; dark: string; light: string; gloss: string }> }> = {
+const LUDO_THEMES: Record<
+  LudoBoardThemeId,
+  {
+    label: string;
+    frame: string;
+    boardBg: string;
+    track: string;
+    gridLine: string;
+    palette?: Record<LudoColor, { bg: string; dark: string; light: string; gloss: string }>;
+  }
+> = {
   classic: {
     label: 'Classic',
     frame: 'linear-gradient(145deg, #1E3A8A 0%, #0A1D3B 55%, #1D4ED8 100%)',
@@ -84,7 +94,7 @@ const COLOR_HEX: Record<LudoColor, { bg: string; dark: string; light: string; gl
   blue: { bg: '#2563EB', dark: '#1E3A8A', light: '#DBEAFE', gloss: '#93C5FD' },
 };
 
-/** Classic Ludo King 3D glossy map-pin / teardrop pawn */
+/** Classic Ludo King glossy 3D map-pin pawn (zero CSS drop-shadow filters for crisp 60fps mobile rendering!) */
 const LudoMapPinPawn: React.FC<{
   color: LudoColor;
   idx: number;
@@ -100,39 +110,23 @@ const LudoMapPinPawn: React.FC<{
         'relative flex items-center justify-center transition-transform select-none',
         compact ? 'h-[82%] w-[82%]' : inYard ? 'h-[104%] w-[104%] -mt-[8%]' : 'h-[118%] w-[108%] -mt-[26%]',
         hopping && 'vt-pawn-hop z-30',
-        movable && 'scale-115 z-20',
+        movable && 'scale-110 z-20',
       )}
     >
-      <svg
-        viewBox="0 0 36 46"
-        className={cn(
-          'h-full w-full drop-shadow-[0_3px_3px_rgba(0,0,0,0.48)]',
-          movable && 'drop-shadow-[0_0_5px_rgba(250,204,21,0.95)]',
+      <svg viewBox="0 0 36 46" className="h-full w-full">
+        <ellipse cx="18" cy="42.5" rx="10.5" ry="3.4" fill="rgba(0,0,0,0.34)" />
+        {movable && (
+          <circle cx="18" cy="17" r="14.5" fill="rgba(250, 204, 21, 0.36)" stroke="#FACC15" strokeWidth="2.2" />
         )}
-      >
-        {/* Ground shadow ellipse */}
-        <ellipse cx="18" cy="42" rx="10" ry="3.2" fill="rgba(0,0,0,0.32)" />
-        {/* Teardrop pin body (outer glossy white rim!) */}
         <path
           d="M18 3 C9.5 3, 4 9.2, 4 17 C4 26.5, 18 40, 18 40 C18 40, 32 26.5, 32 17 C32 9.2, 26.5 3, 18 3 Z"
           fill="#FFFFFF"
-          stroke={movable ? '#FACC15' : c.dark}
-          strokeWidth={movable ? '3' : '2'}
+          stroke={movable ? '#CA8A04' : c.dark}
+          strokeWidth={movable ? '2.8' : '2'}
         />
-        {/* Inner rich colored dome */}
         <circle cx="18" cy="17" r="9.5" fill={c.bg} stroke={c.dark} strokeWidth="1.2" />
-        {/* Glossy specular sheen */}
-        <ellipse cx="14.8" cy="13.2" rx="3.5" ry="2.2" fill={c.gloss} opacity="0.82" />
-        {/* Crisp pawn index */}
-        <text
-          x="18"
-          y="20.5"
-          textAnchor="middle"
-          fill="#FFFFFF"
-          fontSize="10"
-          fontWeight="900"
-          style={{ textShadow: '0 1px 1px rgba(0,0,0,0.5)' }}
-        >
+        <ellipse cx="14.8" cy="13.2" rx="3.5" ry="2.2" fill={c.gloss} opacity="0.85" />
+        <text x="18" y="20.6" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="900">
           {idx + 1}
         </text>
       </svg>
@@ -143,64 +137,82 @@ const LudoMapPinPawn: React.FC<{
 export interface LudoGameViewProps {
   state: LudoState;
   playerName: (id: string) => string;
+  myPlayerId?: string;
   canAct: boolean;
   botThinking?: boolean;
   onAction: (action: LudoAction) => void;
   onAnimatingChange?: (animating: boolean) => void;
 }
 
+const SAFE_SET = new Set(
+  LUDO_SAFE_SQUARES.map((idx) => {
+    const [r, c] = LUDO_TRACK_COORDS[idx]!;
+    return `${r},${c}`;
+  }),
+);
+
 export const LudoGameView: React.FC<LudoGameViewProps> = ({
   state,
   playerName,
+  myPlayerId,
   canAct,
   botThinking = false,
   onAction,
   onAnimatingChange,
 }) => {
   const [boardTheme, setBoardTheme] = useState<LudoBoardThemeId>('classic');
-  const [tilt3D, setTilt3D] = useState(true);
   const [diceTick, setDiceTick] = useState(0);
   const [displayTokens, setDisplayTokens] = useState<Record<string, number[]>>(state.tokens);
   const [hoppingKey, setHoppingKey] = useState<string | null>(null);
   const [hopTick, setHopTick] = useState(0);
+  const [bonusBanner, setBonusBanner] = useState<string | null>(null);
 
   const prevTokensRef = useRef<Record<string, number[]>>(state.tokens);
   const prevMovesRef = useRef(state.movesCount);
-  const prevDiceRef = useRef<number | null>(state.lastDice);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const animRunIdRef = useRef(0);
+  const stateRef = useRef(state);
+  const onAnimatingRef = useRef(onAnimatingChange);
 
-  // Sync reset when game restarts
+  stateRef.current = state;
+  onAnimatingRef.current = onAnimatingChange;
+
+  // Release timer cleanly ONLY on unmount
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      onAnimatingRef.current?.(false);
+    };
+  }, []);
+
+  // Sync cleanly when game resets
   useEffect(() => {
     if (state.movesCount === 0) {
+      animRunIdRef.current++;
       if (timerRef.current) clearTimeout(timerRef.current);
       setDisplayTokens(state.tokens);
       prevTokensRef.current = state.tokens;
       prevMovesRef.current = 0;
-      prevDiceRef.current = state.lastDice;
       setHoppingKey(null);
-      onAnimatingChange?.(false);
+      setBonusBanner(null);
+      onAnimatingRef.current?.(false);
     }
-  }, [state.movesCount, state.tokens, state.lastDice, onAnimatingChange]);
+  }, [state.movesCount, state.tokens]);
 
-  // Step-by-step box-by-box hopping animation + exact SFX
+  // Step-by-step box-by-box hopping animation triggered STRICTLY by `state.movesCount`
+  // Parent re-renders (StrictMode, socket updates, botThinking toggles) can NEVER stall `hoppingKey` or block bonus rolls!
   useEffect(() => {
-    if (state.movesCount === prevMovesRef.current) return undefined;
-    const prevTokens = prevTokensRef.current;
-    const nextTokens = state.tokens;
-    prevMovesRef.current = state.movesCount;
-    prevTokensRef.current = nextTokens;
+    const cur = stateRef.current;
+    if (cur.movesCount === prevMovesRef.current || cur.movesCount === 0) return;
 
-    const rolledThisTick =
-      state.lastDice !== null &&
-      (state.phase === 'move' ||
-        state.lastDice !== prevDiceRef.current ||
-        state.lastEvent.includes('no moves') ||
-        state.lastEvent.includes('forfeits'));
-    prevDiceRef.current = state.lastDice;
+    const prevTokens = prevTokensRef.current;
+    const nextTokens = cur.tokens;
+    prevMovesRef.current = cur.movesCount;
+    prevTokensRef.current = nextTokens;
 
     let moving: { pid: string; idx: number; from: number; to: number } | null = null;
     let capturedAny = false;
-    for (const pid of state.playerOrder) {
+    for (const pid of cur.playerOrder) {
       const pArr = prevTokens[pid] ?? [];
       const nArr = nextTokens[pid] ?? [];
       for (let i = 0; i < nArr.length; i++) {
@@ -213,71 +225,84 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
       }
     }
 
+    // No token moved => this tick was a dice roll! Spin the 3D dice cube every single roll!
     if (!moving) {
-      if (rolledThisTick) {
+      if (cur.lastDice !== null) {
         audioManager.playSfx('dice');
         setDiceTick((k) => k + 1);
       }
-      if (state.winnerPlayerId) audioManager.playSfx('winner');
+      if (cur.winnerPlayerId) audioManager.playSfx('winner');
       setDisplayTokens(nextTokens);
-      return undefined;
+      setHoppingKey(null);
+      onAnimatingRef.current?.(false);
+      return;
     }
 
     const mv = moving;
+    const finishedHome = mv.to === 56;
+    const gotBonus = !cur.winnerPlayerId && cur.phase === 'roll' && cur.currentTurnPlayerId === mv.pid;
+    if (gotBonus) {
+      if (capturedAny) setBonusBanner('💥 Capture! Bonus Roll — Roll Again!');
+      else if (finishedHome) setBonusBanner('🏁 Home! Bonus Roll — Roll Again!');
+      else if (cur.lastDice === 6) setBonusBanner('🎉 Rolled 6! Bonus Roll — Roll Again!');
+      else setBonusBanner('Bonus Roll — Roll Again!');
+    } else {
+      setBonusBanner(null);
+    }
+
     const steps: number[] = [];
     if (mv.from === -1 && mv.to === 0) steps.push(0);
     else for (let p = mv.from + 1; p <= mv.to; p++) steps.push(p);
 
+    const runId = ++animRunIdRef.current;
     if (timerRef.current) clearTimeout(timerRef.current);
-    onAnimatingChange?.(true);
+    onAnimatingRef.current?.(true);
 
     const working: Record<string, number[]> = {};
-    for (const pid of state.playerOrder) working[pid] = (prevTokens[pid] ?? nextTokens[pid]!).slice();
+    for (const pid of cur.playerOrder) working[pid] = (prevTokens[pid] ?? nextTokens[pid]!).slice();
 
     let stepIdx = 0;
     const advanceStep = () => {
+      if (animRunIdRef.current !== runId) return;
       if (stepIdx >= steps.length) {
         setDisplayTokens(nextTokens);
         setHoppingKey(null);
         if (capturedAny) audioManager.playSfx('capture');
-        else if (mv.to === 56) audioManager.playSfx('correct');
-        if (state.winnerPlayerId) audioManager.playSfx('winner');
-        onAnimatingChange?.(false);
+        else if (finishedHome) audioManager.playSfx('correct');
+        if (cur.winnerPlayerId) audioManager.playSfx('winner');
+        onAnimatingRef.current?.(false);
         return;
       }
       working[mv.pid]![mv.idx] = steps[stepIdx]!;
       const clone: Record<string, number[]> = {};
-      for (const pid of state.playerOrder) clone[pid] = working[pid]!.slice();
+      for (const pid of cur.playerOrder) clone[pid] = working[pid]!.slice();
       setDisplayTokens(clone);
       setHoppingKey(`${mv.pid}-${mv.idx}`);
       setHopTick((t) => t + 1);
       audioManager.playSfx('hop');
       stepIdx++;
-      timerRef.current = setTimeout(advanceStep, 170);
+      timerRef.current = setTimeout(advanceStep, 125);
     };
 
     advanceStep();
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, [state.movesCount, state.tokens, state.playerOrder, state.lastDice, state.phase, state.lastEvent, state.winnerPlayerId, onAnimatingChange]);
+  }, [state.movesCount]);
+
+  // Clear bonus banner once player rolls their bonus turn
+  useEffect(() => {
+    if (state.phase === 'move') setBonusBanner(null);
+  }, [state.phase]);
 
   const theme = LUDO_THEMES[boardTheme];
   const colorMap = theme.palette ?? COLOR_HEX;
   const activeColor = state.colors[state.currentTurnPlayerId] ?? 'red';
   const curName = playerName(state.currentTurnPlayerId);
   const isBotTurn = state.currentTurnPlayerId.startsWith('Bot');
+  const isAnimating = hoppingKey !== null;
+  const rollUnlocked = canAct && !isAnimating && state.phase === 'roll' && !state.winnerPlayerId;
 
-  const safeSet = new Set(
-    LUDO_SAFE_SQUARES.map((idx) => {
-      const [r, c] = LUDO_TRACK_COORDS[idx]!;
-      return `${r},${c}`;
-    }),
-  );
-
-  // Also map destination squares for MANUAL tap-to-move directly on target cells!
-  const targetCellToToken = new Map<string, number>();
-  if (canAct && !hoppingKey && state.phase === 'move' && !state.winnerPlayerId) {
+  const targetCellToToken = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!canAct || isAnimating || state.phase !== 'move' || state.winnerPlayerId) return map;
     const pid = state.currentTurnPlayerId;
     const col = state.colors[pid]!;
     const dice = state.lastDice ?? 1;
@@ -286,9 +311,10 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
       const cur = arr[idx] ?? -1;
       const dest = cur === -1 ? 0 : cur + dice;
       const [dr, dc] = getTokenBoardCoord(col, dest, idx);
-      targetCellToToken.set(`${dr},${dc}`, idx);
+      map.set(`${dr},${dc}`, idx);
     }
-  }
+    return map;
+  }, [canAct, isAnimating, state.phase, state.winnerPlayerId, state.currentTurnPlayerId, state.colors, state.lastDice, state.tokens, state.movableTokenIndices]);
 
   const tokensByCell = new Map<
     string,
@@ -302,7 +328,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
       const key = `${r},${c}`;
       const movable =
         canAct &&
-        !hoppingKey &&
+        !isAnimating &&
         state.phase === 'move' &&
         state.currentTurnPlayerId === pid &&
         state.movableTokenIndices.includes(idx);
@@ -315,23 +341,21 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
   const playerByColor = (color: LudoColor) =>
     state.playerOrder.find((pid) => state.colors[pid] === color) ?? null;
 
-  /** Ludo King-style corner station dock with embedded 3D dice cube when active! */
   const renderCornerDock = (color: LudoColor, side: 'left' | 'right') => {
     const pid = playerByColor(color);
     const c = COLOR_HEX[color];
     const active = pid !== null && state.currentTurnPlayerId === pid && !state.winnerPlayerId;
     const homeCnt = pid ? (state.tokens[pid] ?? []).filter((p) => p === 56).length : 0;
-    const isRollReady = active && canAct && !hoppingKey && state.phase === 'roll';
+    const isRollReady = active && rollUnlocked;
     const isBot = pid?.startsWith('Bot') ?? false;
+    const isMe = pid !== null && myPlayerId === pid;
 
     return (
       <div
         className={cn(
-          'flex items-center gap-2 rounded-2xl border-2 px-2.5 py-1.5 transition-all min-w-0',
+          'flex items-center gap-2 rounded-2xl border-2 px-2.5 py-1.5 transition-colors min-w-0',
           side === 'right' && 'flex-row-reverse text-right',
-          active
-            ? 'shadow-md scale-[1.02]'
-            : 'border-[var(--vt-border)] bg-[var(--vt-bg)] opacity-65',
+          active ? 'shadow-sm' : 'border-[var(--vt-border)] bg-[var(--vt-bg)] opacity-65',
           !pid && 'invisible',
         )}
         style={{
@@ -339,11 +363,10 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
           backgroundColor: active ? c.light : undefined,
         }}
       >
-        {/* Active Dice Tray inside Corner Dock! */}
         <div
           className={cn(
             'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border bg-white/95 shadow-inner',
-            isRollReady && 'ring-2 ring-amber-400 animate-pulse',
+            isRollReady && 'ring-2 ring-amber-400',
           )}
           style={{ borderColor: active ? c.bg : '#CBD5E1' }}
         >
@@ -354,7 +377,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
               size={34}
               accentColor={c.dark}
               disabled={!isRollReady}
-              ariaLabel={isRollReady ? `Roll dice for ${playerName(pid!)}` : 'Dice'}
+              ariaLabel={isRollReady ? `Roll dice for ${playerName(pid!)}` : 'Dice (locked)'}
               onClick={isRollReady ? () => onAction({ type: 'roll' }) : undefined}
             />
           ) : (
@@ -365,17 +388,19 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
         <div className="min-w-0 flex-1">
           <p className={cn('text-xs font-extrabold truncate text-slate-900 flex items-center gap-1', side === 'right' && 'justify-end')}>
             {isBot && <Bot className="h-3 w-3 shrink-0" />}
-            <span>{pid ? playerName(pid) : ''}</span>
+            <span className="truncate">{pid ? `${playerName(pid)}${isMe ? ' (You)' : ''}` : ''}</span>
           </p>
-          <p className="text-[10px] font-bold text-slate-600 tabular-nums">
+          <p className="text-[10px] font-bold text-slate-700 tabular-nums">
             {active
               ? botThinking
                 ? state.phase === 'roll'
                   ? 'Rolling...'
                   : 'Moving...'
-                : state.phase === 'roll'
-                  ? 'Tap dice!'
-                  : 'Move pawn!'
+                : !canAct
+                  ? 'Rolling...'
+                  : state.phase === 'roll'
+                    ? bonusBanner ? 'Bonus Roll!' : 'Tap dice!'
+                    : 'Move pawn!'
               : `${homeCnt}/${state.tokensPerPlayer} home`}
           </p>
         </div>
@@ -409,59 +434,45 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
 
   return (
     <div className="flex flex-col items-center gap-2.5 w-full">
-      {/* Compact Theme + 3D View Controls */}
-      <div className="w-full max-w-[460px] flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1">
-          {(Object.keys(LUDO_THEMES) as LudoBoardThemeId[]).map((tid) => (
-            <button
-              key={tid}
-              type="button"
-              onClick={() => setBoardTheme(tid)}
-              className={cn(
-                'rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-all',
-                boardTheme === tid
-                  ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]'
-                  : 'border-[var(--vt-border)] bg-[var(--vt-surface)] text-[var(--vt-fg-muted)]',
-              )}
-            >
-              {LUDO_THEMES[tid].label}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={() => setTilt3D((v) => !v)}
-          aria-label="Toggle 3D board view"
-          className={cn(
-            'inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold',
-            tilt3D
-              ? 'border-[var(--vt-accent)] bg-[var(--vt-accent)]/15 text-[var(--vt-accent)]'
-              : 'border-[var(--vt-border)] bg-[var(--vt-surface)] text-[var(--vt-fg-muted)]',
-          )}
-        >
-          {tilt3D ? <Box className="h-3 w-3" /> : <Layers className="h-3 w-3" />}
-          {tilt3D ? '3D' : '2D'}
-        </button>
+      {/* Compact Board Theme Pills */}
+      <div className="w-full max-w-[460px] flex flex-wrap justify-center gap-1.5">
+        {(Object.keys(LUDO_THEMES) as LudoBoardThemeId[]).map((tid) => (
+          <button
+            key={tid}
+            type="button"
+            onClick={() => setBoardTheme(tid)}
+            className={cn(
+              'rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-all',
+              boardTheme === tid
+                ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]'
+                : 'border-[var(--vt-border)] bg-[var(--vt-surface)] text-[var(--vt-fg-muted)]',
+            )}
+          >
+            {LUDO_THEMES[tid].label}
+          </button>
+        ))}
       </div>
 
-      {/* Top Corner Docks (Red & Green — Ludo King layout!) */}
+      {/* Prominent Bonus Roll Pill */}
+      {bonusBanner && canAct && !state.winnerPlayerId && (
+        <div className="w-full max-w-[460px] rounded-xl border-2 border-amber-500 bg-amber-400/20 px-3 py-1.5 text-center text-xs font-extrabold text-amber-900 dark:text-amber-200">
+          {bonusBanner}
+        </div>
+      )}
+
+      {/* Top Corner Docks (Red & Green) */}
       <div className="grid grid-cols-2 gap-2 w-full max-w-[460px]">
         {renderCornerDock('red', 'left')}
         {renderCornerDock('green', 'right')}
       </div>
 
-      {/* 3D Framed Classic Ludo Board */}
-      <div className={cn('w-full max-w-[460px]', tilt3D && 'vt-board-3d-wrap py-1')}>
+      {/* Straight Flat 2D Top-Down Ludo Board with Rich 3D Shading & Glossy Pawns */}
+      <div className="w-full max-w-[460px]">
         <div
-          className={cn(
-            'relative w-full aspect-square rounded-2xl p-2 sm:p-2.5',
-            tilt3D ? 'vt-board-3d-tilt' : 'vt-board-3d-flat',
-          )}
+          className="relative w-full aspect-square rounded-2xl p-2 sm:p-2.5"
           style={{
             background: theme.frame,
-            boxShadow: tilt3D
-              ? '0 10px 0 rgba(15,23,42,0.5), 0 24px 36px -12px rgba(0,0,0,0.55), inset 0 2px 3px rgba(255,255,255,0.28)'
-              : '0 14px 30px -10px rgba(0,0,0,0.45), inset 0 2px 3px rgba(255,255,255,0.22)',
+            boxShadow: '0 10px 26px -8px rgba(0,0,0,0.42), inset 0 2px 3px rgba(255,255,255,0.24)',
           }}
         >
           <div
@@ -491,7 +502,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                     (r === 1 && c === 8) ||
                     (r === 8 && c === 13) ||
                     (r === 13 && c === 6);
-                  const isSafe = safeSet.has(`${r},${c}`);
+                  const isSafe = SAFE_SET.has(`${r},${c}`);
                   const isTrack = (r >= 6 && r <= 8) || (c >= 6 && c <= 8);
                   const isHomeLane =
                     (r === 7 && c >= 1 && c <= 5) ||
@@ -517,7 +528,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                       className={cn(
                         'relative flex items-center justify-center',
                         !isCenter && isTrack && 'border-[0.5px]',
-                        activeYard && !isYardInner && 'brightness-110',
+                        activeYard && !isYardInner && 'brightness-105',
                         targetTokenIdx !== undefined && 'vt-target-pulse cursor-pointer z-20',
                       )}
                       style={{
@@ -525,7 +536,6 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                         backgroundColor: isCenter ? '#F8FAFC' : isYardInner ? (boardTheme === 'neon-arcade' ? '#0B1120' : '#FFFFFF') : cellBg(r, c),
                       }}
                     >
-                      {/* Recessed colored circular pawn socket inside yard */}
                       {isYardSlot && (
                         <span
                           className="absolute inset-[10%] rounded-full border-2"
@@ -595,10 +605,9 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
               )}
             </div>
 
-            {/* 3D Shaded Center Home Crown Triangles */}
             <svg
               viewBox="0 0 100 100"
-              className="pointer-events-none absolute left-[40%] top-[40%] h-[20%] w-[20%] drop-shadow-md"
+              className="pointer-events-none absolute left-[40%] top-[40%] h-[20%] w-[20%]"
             >
               <polygon points="0,0 100,0 50,50" fill={colorMap.green.bg} stroke="#FFFFFF" strokeWidth="1.5" />
               <polygon points="100,0 100,100 50,50" fill={colorMap.yellow.bg} stroke="#FFFFFF" strokeWidth="1.5" />
@@ -611,25 +620,25 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
         </div>
       </div>
 
-      {/* Bottom Corner Docks (Blue & Yellow — Ludo King layout!) */}
+      {/* Bottom Corner Docks (Blue & Yellow) */}
       <div className="grid grid-cols-2 gap-2 w-full max-w-[460px]">
         {renderCornerDock('blue', 'left')}
         {renderCornerDock('yellow', 'right')}
       </div>
 
-      {/* Compact Event & Manual Action Bar */}
+      {/* Compact Event & Action Bar */}
       <div className="w-full max-w-[460px] flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-surface)] px-3 py-2.5 shadow-sm">
         <p className="text-xs font-semibold text-[var(--vt-fg-muted)] leading-snug flex-1 min-w-[140px]">
           {state.winnerPlayerId ? `🏆 ${playerName(state.winnerPlayerId)} wins Ludo!` : state.lastEvent}
         </p>
 
-        {canAct && !hoppingKey && state.phase === 'roll' && !state.winnerPlayerId && (
+        {rollUnlocked && (
           <Button size="sm" variant="primary" onClick={() => onAction({ type: 'roll' })}>
-            Roll Dice ({curName})
+            {bonusBanner ? 'Roll Again!' : `Roll (${curName})`}
           </Button>
         )}
 
-        {canAct && !hoppingKey && state.phase === 'move' && !state.winnerPlayerId && (
+        {canAct && !isAnimating && state.phase === 'move' && !state.winnerPlayerId && (
           <div className="flex flex-wrap gap-1.5">
             {state.movableTokenIndices.map((idx) => (
               <Button key={idx} size="sm" variant="accent" onClick={() => onAction({ type: 'move', tokenIndex: idx })}>
@@ -640,7 +649,9 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
         )}
 
         {!canAct && !state.winnerPlayerId && (
-          <Badge tone="neutral">{isBotTurn ? 'Bot Turn...' : 'Waiting...'}</Badge>
+          <Badge tone="neutral" className="flex items-center gap-1">
+            <Lock className="h-3 w-3" /> {isBotTurn ? 'Bot...' : 'Wait'}
+          </Badge>
         )}
       </div>
     </div>

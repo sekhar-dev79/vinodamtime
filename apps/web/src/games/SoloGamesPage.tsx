@@ -904,6 +904,7 @@ const SoloLudo: React.FC = () => {
       <LudoGameView
         state={state}
         playerName={(id) => id.replace('-', ' ')}
+        myPlayerId={mode === 'bot' ? 'You' : undefined}
         canAct={!state.winnerPlayerId && !isBotTurn && !animating}
         botThinking={isBotTurn}
         onAction={runAction}
@@ -995,6 +996,7 @@ const SoloSnakeLadder: React.FC = () => {
       <SnakeLadderGameView
         state={state}
         playerName={(id) => id}
+        myPlayerId={mode === 'bot' ? 'You' : undefined}
         canAct={!state.winnerPlayerId && !isBotTurn && !animating}
         botThinking={isBotTurn}
         onAction={runAction}

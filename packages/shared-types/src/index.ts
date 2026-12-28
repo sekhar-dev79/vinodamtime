@@ -518,6 +518,7 @@ export interface ClientToServerEvents {
   'game:start': (payload: { roomCode: string; idempotencyKey?: string }, cb: AckCallback<JaldiGameStateDto | GenericGameStateDto>) => void;
   'game:pause': (payload: { roomCode: string; gameId: string; reason?: string }, cb: AckCallback<JaldiGameStateDto | GenericGameStateDto>) => void;
   'game:resume': (payload: { roomCode: string; gameId: string }, cb: AckCallback<JaldiGameStateDto | GenericGameStateDto>) => void;
+  'game:finish': (payload: { roomCode: string; gameId: string; reason?: string }, cb: AckCallback<{ finished: boolean }>) => void;
   'game:cancel': (payload: { roomCode: string; gameId: string; reason?: string }, cb: AckCallback<{ cancelled: boolean }>) => void;
   'game:rematch': (payload: { roomCode: string; resetCoins?: boolean }, cb: AckCallback<RoomDto>) => void;
   'game:action': (payload: { roomCode: string; gameId: string; action: Record<string, unknown>; idempotencyKey?: string }, cb: AckCallback<GenericGameStateDto>) => void;

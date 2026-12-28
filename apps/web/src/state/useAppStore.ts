@@ -308,8 +308,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     sock.on('game:complete', (res) => {
       audioManager.playSfx('complete');
       get().triggerCelebration();
-      set({ lastResult: res });
-      get().pushToast('Game completed! View results & verify fairness.', 'success');
+      set((s) => ({
+        lastResult: res,
+        jaldiState:
+          s.jaldiState && s.jaldiState.gameId === res.gameId
+            ? { ...s.jaldiState, status: res.status }
+            : s.jaldiState,
+      }));
+      get().pushToast('🎉 Game Over! Opening results...', 'success');
     });
     sock.on('game:cancel', (payload) => {
       get().pushToast(`Game cancelled. Refunded ${payload.refundedCoins} coin(s).`, 'info');

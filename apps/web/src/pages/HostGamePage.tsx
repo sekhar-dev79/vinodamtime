@@ -39,6 +39,7 @@ export const HostGamePage: React.FC = () => {
   const session = useAppStore((s) => s.session);
   const room = useAppStore((s) => s.room);
   const jaldiState = useAppStore((s) => s.jaldiState);
+  const lastResult = useAppStore((s) => s.lastResult);
   const prefs = useAppStore((s) => s.preferences);
   const setPreferences = useAppStore((s) => s.setPreferences);
   const setRoom = useAppStore((s) => s.setRoom);
@@ -66,10 +67,15 @@ export const HostGamePage: React.FC = () => {
   }, [session, roomCode, connectSocket, setRoom, setJaldiState]);
 
   useEffect(() => {
-    if (jaldiState?.status === 'COMPLETED' || jaldiState?.status === 'CANCELLED') {
-      navigate(`/results/${jaldiState.gameId}`);
+    if (!jaldiState) return;
+    if (
+      jaldiState.status === 'COMPLETED' ||
+      jaldiState.status === 'CANCELLED' ||
+      lastResult?.gameId === jaldiState.gameId
+    ) {
+      navigate(`/results/${jaldiState.gameId}`, { replace: true });
     }
-  }, [jaldiState?.status, jaldiState?.gameId, navigate]);
+  }, [jaldiState?.status, jaldiState?.gameId, lastResult?.gameId, navigate]);
 
   const calledSet = useMemo(() => new Set(jaldiState?.drawnNumbers ?? []), [jaldiState?.drawnNumbers]);
 
@@ -183,17 +189,35 @@ export const HostGamePage: React.FC = () => {
     }
   };
 
+  const handleFinishNow = async () => {
+    try {
+      await emitWithAck((cb) =>
+        sock.emit(
+          'game:finish',
+          { roomCode: room.roomCode, gameId: jaldiState.gameId, reason: 'Game over — completed after Full House.' },
+          cb,
+        ),
+      );
+      navigate(`/results/${jaldiState.gameId}`, { replace: true });
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'Unable to finish game.', 'error');
+    }
+  };
+
   const handleEndGame = async () => {
     try {
       await emitWithAck((cb) =>
         sock.emit('game:cancel', { roomCode: room.roomCode, gameId: jaldiState.gameId, reason: 'Ended by host.' }, cb),
       );
-      navigate(`/results/${jaldiState.gameId}`);
+      navigate(`/results/${jaldiState.gameId}`, { replace: true });
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Unable to end game.', 'error');
     }
   };
 
+  const fullHouseWinner = jaldiState.winners.find(
+    (w) => w.patternId === 'full_house' || w.patternId.includes('full_house'),
+  );
   const readyClaims = jaldiState.eligiblePatternsForMe ?? [];
 
   return (
@@ -233,7 +257,7 @@ export const HostGamePage: React.FC = () => {
       </div>
 
       {/* Always-accessible Sticky Caller Bar (one thumb on mobile!) */}
-      <Card className="sticky top-2 z-30 p-3 sm:p-4 space-y-3 bg-[var(--vt-surface)]/95 backdrop-blur-md">
+      <Card className="sticky top-2 z-30 p-3 sm:p-4 space-y-3 bg-[var(--vt-surface)]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <NumberBall value={jaldiState.currentNumber} size={tvMode ? 'xl' : 'md'} pulse />
@@ -324,6 +348,23 @@ export const HostGamePage: React.FC = () => {
       {isPaused && (
         <div role="alert" className="rounded-xl border border-amber-500 bg-amber-500/15 px-3 py-2 text-xs sm:text-sm font-bold text-amber-900 dark:text-amber-200">
           Game Paused — No new numbers will be drawn until you press Resume.
+        </div>
+      )}
+
+      {/* Celebratory Full House Game Over banner */}
+      {fullHouseWinner && (
+        <div className="rounded-2xl border-2 border-amber-500 bg-amber-500/15 p-3.5 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
+          <div>
+            <p className="text-sm sm:text-base font-extrabold text-amber-900 dark:text-amber-200">
+              🏆 Game Over! {fullHouseWinner.playerNickname} won {fullHouseWinner.patternLabel}!
+            </p>
+            <p className="text-xs text-[var(--vt-fg-muted)]">
+              Finish now to settle rewards &amp; show complete results to everyone.
+            </p>
+          </div>
+          <Button size="md" variant="primary" onClick={handleFinishNow}>
+            <Trophy className="h-4 w-4" /> Finish &amp; Check Results
+          </Button>
         </div>
       )}
 

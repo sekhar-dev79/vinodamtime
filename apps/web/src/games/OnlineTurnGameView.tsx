@@ -264,6 +264,7 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
           <LudoGameView
             state={state.state as unknown as LudoState}
             playerName={playerName}
+            myPlayerId={myPlayerId}
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
@@ -276,6 +277,7 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
           <SnakeLadderGameView
             state={state.state as unknown as SnakeLadderState}
             playerName={playerName}
+            myPlayerId={myPlayerId}
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />

@@ -428,6 +428,20 @@ export function attachSocketServer(deps: {
       });
     });
 
+    socket.on('game:finish', (payload, cb) => {
+      handle(socket.id, cb, async () => {
+        const session = requirePlayer();
+        const roomCode = roomCodeSchema.parse(payload?.roomCode);
+        await jaldiService.finishGame(
+          roomCode,
+          payload.gameId,
+          session.playerId,
+          payload.reason ?? 'Full House completed — game finished by host.',
+        );
+        return { finished: true };
+      });
+    });
+
     socket.on('game:cancel', (payload, cb) => {
       handle(socket.id, cb, async () => {
         const session = requirePlayer();

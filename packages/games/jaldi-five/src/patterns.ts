@@ -260,7 +260,7 @@ export function createDefaultJaldiFiveConfig(): JaldiFiveConfig {
     allowPriorFullHouseTicket: false,
     allowClaimsDuringPause: false,
     autoPauseOnClaimReview: false,
-    finishCondition: 'all_patterns_or_90',
+    finishCondition: 'full_house_or_90',
     distributionConfirmed: false,
     patterns: PATTERN_LIBRARY.map((p) => ({ ...p })),
   };

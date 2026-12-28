@@ -71,7 +71,6 @@ html[data-theme='retro-arcade'] .vt-heading {
   border: var(--vt-border-w) solid var(--vt-border);
   border-radius: var(--vt-radius);
   box-shadow: var(--vt-shadow-card);
-  backdrop-filter: blur(8px);
   transition:
     transform var(--vt-transition-ms) var(--vt-transition-ease),
     box-shadow var(--vt-transition-ms) var(--vt-transition-ease),
@@ -297,21 +296,6 @@ html[data-pattern='wood'] .vt-surface-pattern {
 
 .vt-dice-3d-roll {
   animation: vtDice3DRoll 460ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.vt-board-3d-wrap {
-  perspective: 1100px;
-}
-
-.vt-board-3d-tilt {
-  transform: rotateX(15deg) translateY(-4px);
-  transform-style: preserve-3d;
-  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms ease;
-}
-
-.vt-board-3d-flat {
-  transform: rotateX(0deg);
-  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 320ms ease;
 }
 
 @keyframes vtTargetPulse {

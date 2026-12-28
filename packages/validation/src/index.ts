@@ -280,7 +280,7 @@ export const jaldiFiveConfigSchema = z.object({
   autoPauseOnClaimReview: z.boolean().default(false),
   finishCondition: z
     .enum(['all_patterns_or_90', 'full_house_or_90', 'all_90'])
-    .default('all_patterns_or_90'),
+    .default('full_house_or_90'),
   distributionConfirmed: z.boolean().default(false),
   patterns: z.array(jaldiPatternConfigSchema).min(1).max(30),
 });

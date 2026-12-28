@@ -49,6 +49,7 @@ function normalizeConfig(raw: JaldiFiveConfig | null | undefined): JaldiFiveConf
     ...raw,
     hostMode: raw.hostMode ?? 'play_and_call',
     paymentMode: raw.paymentMode ?? 'postpaid',
+    finishCondition: raw.finishCondition ?? 'full_house_or_90',
     playerTicketOverrides:
       raw.playerTicketOverrides && typeof raw.playerTicketOverrides === 'object'
         ? raw.playerTicketOverrides
@@ -602,6 +603,20 @@ export const ConfigureGamePage: React.FC = () => {
               <option value="allocate_to_full_house">Add to Full House</option>
             </Select>
           </div>
+          <Select
+            label="End Game When"
+            value={config.finishCondition ?? 'full_house_or_90'}
+            onChange={(e) =>
+              setConfig((prev) => ({
+                ...prev,
+                finishCondition: e.target.value as JaldiFiveConfig['finishCondition'],
+              }))
+            }
+          >
+            <option value="full_house_or_90">Full House is Won (Show Results Immediately)</option>
+            <option value="all_patterns_or_90">All Patterns are Won (or 90 Called)</option>
+            <option value="all_90">All 90 Numbers are Called</option>
+          </Select>
           <Switch label="Voice Announcements" checked={config.voiceEnabled} onChange={(v) => setConfig((prev) => ({ ...prev, voiceEnabled: v }))} />
           <Switch label="Auto-Mark Tickets" checked={config.autoMark} onChange={(v) => setConfig((prev) => ({ ...prev, autoMark: v }))} />
           <Switch label="Allow Multiple Wins / Ticket" checked={config.allowMultiPatternPerTicket} onChange={(v) => setConfig((prev) => ({ ...prev, allowMultiPatternPerTicket: v }))} />
