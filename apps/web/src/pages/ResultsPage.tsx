@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Download, RotateCcw, Share2, ShieldCheck, Trophy } from 'lucide-react';
+import { audioManager } from '@vinodam/audio';
 import { emitWithAck } from '@vinodam/multiplayer';
 import type { GameResultDto, RoomDto } from '@vinodam/shared-types';
 import { Avatar, Badge, Button, Card, ErrorState } from '@vinodam/ui';
@@ -14,6 +15,7 @@ export const ResultsPage: React.FC = () => {
   const room = useAppStore((s) => s.room);
   const setRoom = useAppStore((s) => s.setRoom);
   const connectSocket = useAppStore((s) => s.connectSocket);
+  const triggerCelebration = useAppStore((s) => s.triggerCelebration);
   const pushToast = useAppStore((s) => s.pushToast);
 
   const [result, setResult] = useState<GameResultDto | null>(null);
@@ -22,9 +24,14 @@ export const ResultsPage: React.FC = () => {
   useEffect(() => {
     apiClient
       .getGameResults(gameId)
-      .then(setResult)
+      .then((res) => {
+        setResult(res);
+        triggerCelebration();
+        audioManager.unlock();
+        audioManager.playSfx(res.status === 'COMPLETED' ? 'winner' : 'complete');
+      })
       .catch((err) => setError(err instanceof Error ? err.message : 'Results not found.'));
-  }, [gameId]);
+  }, [gameId, triggerCelebration]);
 
   if (error) {
     return (

@@ -26,6 +26,7 @@ import type { JaldiTicketDto } from '@vinodam/shared-types';
 import { appendLocalGameHistory } from '@vinodam/storage';
 import { Badge, Button, Card, cn } from '@vinodam/ui';
 import { GameArtwork } from '../components/GameArtwork';
+import { GameResultsCard } from '../components/GameResultsCard';
 import { TambolaBoard } from '../components/TambolaBoard';
 import { NumberBall } from '../components/NumberBall';
 import { TambolaTicketView } from '../components/TambolaTicketView';
@@ -165,6 +166,24 @@ const SoloJaldiFive: React.FC = () => {
     });
   };
 
+  const fullHouseDone = round.ticket.grid.flat().filter((n): n is number => n !== null).every((n) => calledSet.has(n));
+  if (fullHouseDone) {
+    return (
+      <GameResultsCard
+        gameName="Jaldi Five"
+        headline="Full House!"
+        subtitle="Every number on your ticket has been called!"
+        stats={[
+          { label: 'Numbers Drawn', value: `${drawn.length}/90` },
+          { label: 'Ticket Numbers', value: '15/15' },
+        ]}
+        onPlayAgain={() => { setAuto(false); setDrawn([]); setRound(makeRound()); }}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -303,6 +322,24 @@ const SoloTicTacToe: React.FC = () => {
     setState(next.state);
   };
 
+  if (state.winnerPlayerId || state.isDraw) {
+    return (
+      <GameResultsCard
+        gameName="Tic-Tac-Toe"
+        headline={state.isDraw ? "It's a Draw!" : `${state.winnerPlayerId} Wins!`}
+        subtitle={state.isDraw ? 'Well matched!' : `${state.boardSize}×${state.boardSize} board victory`}
+        isDraw={state.isDraw}
+        stats={[
+          { label: 'Board', value: `${state.boardSize}×${state.boardSize}` },
+          { label: 'Moves', value: state.moves },
+        ]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-5 flex flex-col items-center gap-4">
       <h1 className="vt-heading text-2xl font-extrabold">Tic-Tac-Toe</h1>
@@ -384,6 +421,21 @@ const SoloConnectFour: React.FC = () => {
     setState(next.state);
   };
 
+  if (state.winnerPlayerId || state.isDraw) {
+    return (
+      <GameResultsCard
+        gameName="Connect Four"
+        headline={state.isDraw ? "It's a Draw!" : `${state.winnerPlayerId} Wins!`}
+        subtitle={state.isDraw ? 'Full board — play again to break the tie!' : 'Four in a row!'}
+        isDraw={state.isDraw}
+        stats={[{ label: 'Grid', value: `${state.rows}×${state.cols}` }]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-5 flex flex-col items-center gap-4">
       <h1 className="vt-heading text-2xl font-extrabold">Connect Four</h1>
@@ -460,6 +512,23 @@ const SoloMemoryMatch: React.FC = () => {
   };
   const allMatched = cards.every((c) => c.matched);
 
+  if (allMatched) {
+    return (
+      <GameResultsCard
+        gameName="Memory Match"
+        headline="All Pairs Matched!"
+        subtitle="Sharp memory — well played!"
+        stats={[
+          { label: 'Moves', value: moves },
+          { label: 'Pairs', value: cards.length / 2 },
+        ]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-5 flex flex-col items-center gap-4">
       <h1 className="font-display text-2xl font-extrabold">Memory Match</h1>
@@ -534,6 +603,24 @@ const SoloNumberRush: React.FC = () => {
     }
   };
 
+  if (expected === null) {
+    return (
+      <GameResultsCard
+        gameName="Number Rush"
+        headline="Board Cleared!"
+        subtitle="Lightning-fast tapping!"
+        stats={[
+          { label: 'Time', value: `${(elapsedMs / 1000).toFixed(2)}s` },
+          { label: 'Misses', value: penalties },
+          { label: 'Grid', value: `${board.gridSize}×${board.gridSize}` },
+        ]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-5 flex flex-col items-center gap-4">
       <h1 className="font-display text-2xl font-extrabold">Number Rush</h1>
@@ -587,38 +674,46 @@ const SoloColorRush: React.FC = () => {
     setPrompt(createColorRushPrompt('medium', browserRng));
   };
 
+  if (round > totalRounds) {
+    return (
+      <GameResultsCard
+        gameName="Color Rush"
+        headline={`Score: ${score}/${totalRounds}!`}
+        subtitle={score >= 8 ? 'Incredible focus!' : 'Great reflexes — try again!'}
+        stats={[
+          { label: 'Correct', value: `${score}/${totalRounds}` },
+          { label: 'Accuracy', value: `${Math.round((score / totalRounds) * 100)}%` },
+        ]}
+        onPlayAgain={() => { setScore(0); setRound(1); setPrompt(createColorRushPrompt('medium', browserRng)); }}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-6 flex flex-col items-center gap-5 text-center">
       <h1 className="font-display text-2xl font-extrabold">Color Rush</h1>
       <p className="text-xs text-[var(--vt-fg-muted)]">Match the <strong>ink color & shape</strong>, not the written word!</p>
-      {round > totalRounds ? (
-        <div className="space-y-4">
-          <p className="font-display text-4xl font-extrabold text-emerald-600">{score}/{totalRounds}</p>
-          <Button onClick={() => { setScore(0); setRound(1); setPrompt(createColorRushPrompt('medium', browserRng)); }}>Play Again</Button>
-        </div>
-      ) : (
-        <>
-          <Badge tone="neutral">Round {round}/{totalRounds} · Score {score}</Badge>
-          <div className="rounded-2xl border-2 border-[var(--vt-border)] bg-[var(--vt-bg)] px-10 py-8">
-            <p className="font-display text-4xl sm:text-5xl font-extrabold" style={{ color: prompt.ink.hex }}>
-              {prompt.ink.shape} {prompt.word.label}
-            </p>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 w-full">
-            {COLOR_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => choose(opt.id)}
-                className="min-h-[52px] rounded-xl border-2 font-bold text-white shadow-sm hover:brightness-110"
-                style={{ backgroundColor: opt.hex, borderColor: opt.hex }}
-              >
-                {opt.shape} {opt.label}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      <Badge tone="neutral">Round {round}/{totalRounds} · Score {score}</Badge>
+      <div className="rounded-2xl border-2 border-[var(--vt-border)] bg-[var(--vt-bg)] px-10 py-8">
+        <p className="font-display text-4xl sm:text-5xl font-extrabold" style={{ color: prompt.ink.hex }}>
+          {prompt.ink.shape} {prompt.word.label}
+        </p>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 w-full">
+        {COLOR_OPTIONS.map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            onClick={() => choose(opt.id)}
+            className="min-h-[52px] rounded-xl border-2 font-bold text-white shadow-sm hover:brightness-110"
+            style={{ backgroundColor: opt.hex, borderColor: opt.hex }}
+          >
+            {opt.shape} {opt.label}
+          </button>
+        ))}
+      </div>
     </Card>
   );
 };
@@ -660,6 +755,26 @@ const SoloReactionBattle: React.FC = () => {
 
   const avg = computeAverageReactionMs(results);
 
+  if (phase === 'done') {
+    const valid = results.filter((r) => !r.falseStart && r.reactionMs !== null);
+    const best = valid.length > 0 ? Math.min(...valid.map((r) => r.reactionMs!)) : null;
+    return (
+      <GameResultsCard
+        gameName="Reaction Battle"
+        headline={avg !== null ? `Average: ${avg} ms!` : 'Rounds Complete!'}
+        subtitle={valid.length === totalRounds ? 'Zero false starts!' : `${results.length - valid.length} early tap(s)`}
+        stats={[
+          { label: 'Average', value: avg !== null ? `${avg} ms` : '—' },
+          { label: 'Fastest', value: best !== null ? `${best} ms` : '—' },
+          { label: 'Clean Hits', value: `${valid.length}/${totalRounds}` },
+        ]}
+        onPlayAgain={() => { setResults([]); setPhase('idle'); }}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-6 flex flex-col items-center gap-4 text-center">
       <h1 className="font-display text-2xl font-extrabold">Reaction Battle</h1>
@@ -674,7 +789,6 @@ const SoloReactionBattle: React.FC = () => {
           phase === 'waiting' && 'bg-[#B91C1C] border-red-300',
           phase === 'go' && 'bg-[#15803D] border-emerald-300',
           phase === 'result' && 'bg-[#0369A1] border-sky-300',
-          phase === 'done' && 'bg-[var(--vt-accent)] border-[var(--vt-gold)]',
         )}
       >
         {phase === 'idle' && 'Tap to Start Round 1'}
@@ -684,7 +798,6 @@ const SoloReactionBattle: React.FC = () => {
           (results[results.length - 1]?.falseStart
             ? 'False Start! Tap for Next'
             : `${results[results.length - 1]?.reactionMs} ms! Tap for Next`)}
-        {phase === 'done' && `Avg: ${avg} ms`}
       </button>
 
       <div className="flex flex-wrap justify-center gap-2">
@@ -694,12 +807,6 @@ const SoloReactionBattle: React.FC = () => {
           </Badge>
         ))}
       </div>
-
-      {phase === 'done' && (
-        <Button variant="outline" onClick={() => { setResults([]); setPhase('idle'); }}>
-          <RotateCcw className="h-4 w-4" /> Play Again
-        </Button>
-      )}
     </Card>
   );
 };
@@ -754,6 +861,35 @@ const SoloLudo: React.FC = () => {
     const res = ludoModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
     setState(res.state);
   };
+
+  if (state.winnerPlayerId && !animating) {
+    const standings = state.playerOrder
+      .slice()
+      .sort((a, b) => {
+        const ra = state.rankings.indexOf(a);
+        const rb = state.rankings.indexOf(b);
+        if (ra >= 0 || rb >= 0) return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb);
+        return state.tokens[b]!.filter((p) => p === 56).length - state.tokens[a]!.filter((p) => p === 56).length;
+      })
+      .map((id) => ({
+        id,
+        name: id.replace('-', ' '),
+        metric: `${state.tokens[id]!.filter((p) => p === 56).length}/${state.tokensPerPlayer} home`,
+        isWinner: id === state.winnerPlayerId,
+      }));
+    return (
+      <GameResultsCard
+        gameName="Ludo"
+        headline={`${state.winnerPlayerId.replace('-', ' ')} Wins!`}
+        subtitle="All tokens brought safely home!"
+        standings={standings}
+        stats={[{ label: 'Total Rolls', value: state.movesCount }]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
 
   return (
     <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
@@ -821,6 +957,30 @@ const SoloSnakeLadder: React.FC = () => {
     const res = snakeLadderModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
     setState(res.state);
   };
+
+  if (state.winnerPlayerId && !animating) {
+    const standings = state.playerOrder
+      .slice()
+      .sort((a, b) => (state.positions[b] ?? 0) - (state.positions[a] ?? 0))
+      .map((id) => ({
+        id,
+        name: id,
+        metric: `Sq ${state.positions[id] ?? 0}/100`,
+        isWinner: id === state.winnerPlayerId,
+      }));
+    return (
+      <GameResultsCard
+        gameName="Snake & Ladder"
+        headline={`${state.winnerPlayerId} Wins!`}
+        subtitle="Reached square 100 first!"
+        standings={standings}
+        stats={[{ label: 'Total Turns', value: state.movesCount }]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
 
   return (
     <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
@@ -900,6 +1060,30 @@ const SoloCarrom: React.FC = () => {
     setState(res.state);
   };
 
+  if (state.winnerPlayerId && !animating) {
+    const standings = state.playerOrder
+      .slice()
+      .sort((a, b) => (state.scores[b] ?? 0) - (state.scores[a] ?? 0))
+      .map((id) => ({
+        id,
+        name: id,
+        metric: `${state.scores[id] ?? 0} pts`,
+        isWinner: id === state.winnerPlayerId,
+      }));
+    return (
+      <GameResultsCard
+        gameName="Carrom"
+        headline={`${state.winnerPlayerId} Wins!`}
+        subtitle={state.queenOwner ? `Queen won by ${state.queenOwner}!` : 'Great strikes!'}
+        standings={standings}
+        stats={[{ label: 'Total Shots', value: state.shotsCount }]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
       <h1 className="vt-heading text-2xl font-extrabold">Carrom</h1>
@@ -941,6 +1125,23 @@ const SoloWordHunt: React.FC = () => {
     setState(res.state);
   };
 
+  if (state.foundCount >= state.words.length) {
+    return (
+      <GameResultsCard
+        gameName="Word Hunt"
+        headline="All Words Found!"
+        subtitle={`Completed ${state.words.length} hidden words!`}
+        stats={[
+          { label: 'Words', value: `${state.foundCount}/${state.words.length}` },
+          { label: 'Score', value: state.scores.You ?? 0 },
+        ]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
       <h1 className="vt-heading text-2xl font-extrabold">Word Hunt</h1>
@@ -975,6 +1176,24 @@ const SoloQuizBattle: React.FC = () => {
     setState(res.state);
   };
 
+  if (state.phase === 'finished') {
+    const score = state.scores.You ?? 0;
+    return (
+      <GameResultsCard
+        gameName="Quiz Battle"
+        headline={`Quiz Complete: ${score} pts!`}
+        subtitle={`Answered ${state.questions.length} questions`}
+        stats={[
+          { label: 'Score', value: score },
+          { label: 'Questions', value: state.questions.length },
+        ]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
       <h1 className="vt-heading text-2xl font-extrabold">Quiz Battle</h1>
@@ -1005,6 +1224,23 @@ const SoloMazeRace: React.FC = () => {
     setState(mazeRaceModule.applyAction(state, 'You', action, cfg, browserRng).state);
   };
 
+  if (state.winnerPlayerId) {
+    return (
+      <GameResultsCard
+        gameName="Maze Race"
+        headline="Maze Escaped!"
+        subtitle={`Reached the finish on a ${state.size}×${state.size} maze!`}
+        stats={[
+          { label: 'Steps', value: state.steps.You ?? 0 },
+          { label: 'Maze', value: `${state.size}×${state.size}` },
+        ]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
   return (
     <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
       <h1 className="vt-heading text-2xl font-extrabold">Maze Race</h1>
@@ -1034,6 +1270,26 @@ const SoloBattle2048: React.FC = () => {
     if (!battle2048Module.validateAction(state, 'You', action, cfg).valid) return;
     setState(battle2048Module.applyAction(state, 'You', action, cfg, browserRng).state);
   };
+
+  const myBoard = state.boards.You!;
+  if (myBoard.done) {
+    return (
+      <GameResultsCard
+        gameName="2048 Battle"
+        headline={myBoard.reachedTarget ? `Reached ${state.targetTile}!` : `Final Score: ${myBoard.score}!`}
+        subtitle={myBoard.reachedTarget ? 'Tile master victory!' : 'No more merges left — beat your high score!'}
+        isDraw={!myBoard.reachedTarget}
+        stats={[
+          { label: 'Score', value: myBoard.score },
+          { label: 'Best Tile', value: myBoard.maxTile },
+          { label: 'Moves', value: myBoard.moves },
+        ]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
 
   return (
     <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">

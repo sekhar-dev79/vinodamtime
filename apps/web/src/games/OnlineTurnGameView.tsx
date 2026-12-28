@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, RotateCcw } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import type { Battle2048State } from '@vinodam/game-battle-2048';
 import type { CarromState } from '@vinodam/game-carrom';
 import type { ConnectFourState } from '@vinodam/game-connect-four';
@@ -13,6 +13,7 @@ import type { WordHuntState } from '@vinodam/game-word-hunt';
 import { emitWithAck } from '@vinodam/multiplayer';
 import type { GenericGameStateDto, RoomDto } from '@vinodam/shared-types';
 import { Badge, Button, Card, cn } from '@vinodam/ui';
+import { GameResultsCard, type ResultStanding } from '../components/GameResultsCard';
 import { useAppStore } from '../state/useAppStore';
 import { Battle2048GameView } from './Battle2048GameView';
 import { CarromGameView } from './CarromGameView';
@@ -64,22 +65,113 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
 
   const winnerNames = state.winnerPlayerIds.map((id) => playerName(id)).join(', ');
 
+  // IMMEDIATELY replace the finished game board with celebratory Results!
+  if (state.status === 'COMPLETED') {
+    const gameLabelMap: Record<string, string> = {
+      'tic-tac-toe': 'Tic-Tac-Toe',
+      'connect-four': 'Connect Four',
+      ludo: 'Ludo',
+      'snake-and-ladder': 'Snake & Ladder',
+      carrom: 'Carrom',
+      'word-hunt': 'Word Hunt',
+      'quiz-battle': 'Quiz Battle',
+      'maze-race': 'Maze Race',
+      'battle-2048': '2048 Battle',
+    };
+    const gameName = gameLabelMap[state.gameType] ?? state.gameType;
+
+    // Build ranked standings based on each game's real score/progress
+    let standings: ResultStanding[] = [];
+    if (state.gameType === 'carrom') {
+      const s = state.state as unknown as CarromState;
+      standings = s.playerOrder
+        .slice()
+        .sort((a, b) => (s.scores[b] ?? 0) - (s.scores[a] ?? 0))
+        .map((id) => ({ id, name: playerName(id), metric: `${s.scores[id] ?? 0} pts`, isWinner: state.winnerPlayerIds.includes(id) }));
+    } else if (state.gameType === 'quiz-battle') {
+      const s = state.state as unknown as QuizBattleState;
+      standings = s.playerOrder
+        .slice()
+        .sort((a, b) => (s.scores[b] ?? 0) - (s.scores[a] ?? 0))
+        .map((id) => ({ id, name: playerName(id), metric: `${s.scores[id] ?? 0} pts`, isWinner: state.winnerPlayerIds.includes(id) }));
+    } else if (state.gameType === 'word-hunt') {
+      const s = state.state as unknown as WordHuntState;
+      standings = s.playerOrder
+        .slice()
+        .sort((a, b) => (s.scores[b] ?? 0) - (s.scores[a] ?? 0))
+        .map((id) => ({ id, name: playerName(id), metric: `${s.scores[id] ?? 0} pts`, isWinner: state.winnerPlayerIds.includes(id) }));
+    } else if (state.gameType === 'battle-2048') {
+      const s = state.state as unknown as Battle2048State;
+      standings = s.playerOrder
+        .slice()
+        .sort((a, b) => (s.boards[b]?.score ?? 0) - (s.boards[a]?.score ?? 0))
+        .map((id) => ({ id, name: playerName(id), metric: `${s.boards[id]?.score ?? 0} pts`, isWinner: state.winnerPlayerIds.includes(id) }));
+    } else if (state.gameType === 'snake-and-ladder') {
+      const s = state.state as unknown as SnakeLadderState;
+      standings = s.playerOrder
+        .slice()
+        .sort((a, b) => (s.positions[b] ?? 0) - (s.positions[a] ?? 0))
+        .map((id) => ({ id, name: playerName(id), metric: `Sq ${s.positions[id] ?? 0}/100`, isWinner: state.winnerPlayerIds.includes(id) }));
+    } else if (state.gameType === 'maze-race') {
+      const s = state.state as unknown as MazeRaceState;
+      standings = s.playerOrder
+        .slice()
+        .sort((a, b) => (s.steps[a] ?? 0) - (s.steps[b] ?? 0))
+        .map((id) => ({ id, name: playerName(id), metric: `${s.steps[id] ?? 0} steps`, isWinner: state.winnerPlayerIds.includes(id) }));
+    } else if (state.gameType === 'ludo') {
+      const s = state.state as unknown as LudoState;
+      standings = s.playerOrder
+        .slice()
+        .sort((a, b) => {
+          const ra = s.rankings.indexOf(a);
+          const rb = s.rankings.indexOf(b);
+          if (ra >= 0 || rb >= 0) return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb);
+          return s.tokens[b]!.filter((p) => p === 56).length - s.tokens[a]!.filter((p) => p === 56).length;
+        })
+        .map((id) => ({
+          id,
+          name: playerName(id),
+          metric: `${s.tokens[id]!.filter((p) => p === 56).length}/${s.tokensPerPlayer} home`,
+          isWinner: state.winnerPlayerIds.includes(id),
+        }));
+    } else {
+      standings = state.playerOrder.map((id) => ({
+        id,
+        name: playerName(id),
+        metric: state.isDraw ? 'Draw' : state.winnerPlayerIds.includes(id) ? 'Winner' : 'Played',
+        isWinner: state.winnerPlayerIds.includes(id),
+      }));
+    }
+
+    return (
+      <div className="mx-auto max-w-2xl px-3 sm:px-4 py-6 sm:py-10">
+        <GameResultsCard
+          gameName={gameName}
+          headline={state.isDraw ? "It's a Draw!" : `${winnerNames} Wins!`}
+          subtitle={state.isDraw ? 'Close match — rematch to break the tie!' : `Room ${room.roomCode} Champion`}
+          isDraw={state.isDraw}
+          standings={standings}
+          onPlayAgain={isHost ? handleRematch : undefined}
+          playAgainLabel="Play Again / Rematch"
+          secondaryLinkTo={`/rooms/${room.roomCode}`}
+          secondaryLinkLabel="Back to Lobby"
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-2xl px-3 sm:px-4 py-4 sm:py-6 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <Link to={`/rooms/${room.roomCode}`}>
           <Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4" /> Lobby</Button>
         </Link>
-        <Badge tone={state.status === 'COMPLETED' ? 'success' : isMyTurn ? 'primary' : 'neutral'}>
-          {state.status === 'COMPLETED'
-            ? state.isDraw
-              ? 'Draw!'
-              : `Winner: ${winnerNames}`
-            : isSimultaneous
-              ? 'Live Race!'
-              : isMyTurn
-                ? 'Your Turn!'
-                : `${playerName(state.currentTurnPlayerId)}'s Turn`}
+        <Badge tone={isMyTurn ? 'primary' : 'neutral'}>
+          {isSimultaneous
+            ? 'Live Race!'
+            : isMyTurn
+              ? 'Your Turn!'
+              : `${playerName(state.currentTurnPlayerId)}'s Turn`}
         </Badge>
       </div>
 
@@ -255,12 +347,6 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
         </Card>
-      )}
-
-      {state.status === 'COMPLETED' && isHost && (
-        <Button size="lg" className="w-full" onClick={handleRematch}>
-          <RotateCcw className="h-5 w-5" /> Back to Lobby / Rematch
-        </Button>
       )}
     </div>
   );
