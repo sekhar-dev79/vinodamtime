@@ -227,7 +227,7 @@ export const ResultsPage: React.FC = () => {
             <Share2 className="h-4 w-4" /> Share Image
           </Button>
           <Button variant="accent" loading={busyImage} onClick={handleDownloadImage} className="w-full sm:w-auto">
-            <Download className="h-4 w-4" /> Download HD PNG
+            <Download className="h-4 w-4 shrink-0" /> Save HD PNG
           </Button>
           <Button variant="outline" loading={busyImage} onClick={handlePreviewImage} className="w-full sm:w-auto">
             {previewUrl ? <X className="h-4 w-4" /> : <ImageIcon className="h-4 w-4" />}

@@ -414,7 +414,13 @@ export async function renderJaldiResultBlob(result: GameResultDto): Promise<Blob
       if (transfers.length === 0) {
         ctx.fillStyle = '#92400E';
         ctx.font = '700 21px system-ui, -apple-system, sans-serif';
-        ctx.fillText('Everyone broke even — no transfers needed!', PAD + 32, y + 80);
+        ctx.fillText(
+          result.status === 'CANCELLED'
+            ? 'Game was cancelled — nobody owes any points.'
+            : 'Everyone broke even — no transfers needed!',
+          PAD + 32,
+          y + 80,
+        );
       } else {
         transfers.forEach((tr, idx) => {
           const sy = y + 82 + idx * 64;
@@ -475,21 +481,27 @@ export async function renderJaldiResultBlob(result: GameResultDto): Promise<Blob
   const bxStart = PAD + 32;
   const ballSize = 44;
   const ballGap = Math.floor((INNER_W - 64 - ballSize * ballsPerRow) / (ballsPerRow - 1));
-  result.calledNumbers.forEach((num, idx) => {
-    const col = idx % ballsPerRow;
-    const row = Math.floor(idx / ballsPerRow);
-    const bx = bxStart + col * (ballSize + ballGap);
-    const by = y + 74 + row * 52;
-    const isLast = idx === result.calledNumbers.length - 1;
-    ctx.fillStyle = isLast ? '#F59E0B' : '#EEF2FF';
-    roundRect(ctx, bx, by, ballSize, ballSize, 12);
-    ctx.fill();
-    ctx.fillStyle = isLast ? '#422006' : '#1E293B';
-    ctx.font = `${isLast ? '900' : '800'} 19px system-ui, -apple-system, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(String(num), bx + ballSize / 2, by + ballSize / 2 + 1);
-  });
+  if (result.calledNumbers.length === 0) {
+    ctx.fillStyle = '#64748B';
+    ctx.font = '600 20px system-ui, -apple-system, sans-serif';
+    ctx.fillText('No numbers were called for this game.', bxStart, y + 78);
+  } else {
+    result.calledNumbers.forEach((num, idx) => {
+      const col = idx % ballsPerRow;
+      const row = Math.floor(idx / ballsPerRow);
+      const bx = bxStart + col * (ballSize + ballGap);
+      const by = y + 74 + row * 52;
+      const isLast = idx === result.calledNumbers.length - 1;
+      ctx.fillStyle = isLast ? '#F59E0B' : '#EEF2FF';
+      roundRect(ctx, bx, by, ballSize, ballSize, 12);
+      ctx.fill();
+      ctx.fillStyle = isLast ? '#422006' : '#1E293B';
+      ctx.font = `${isLast ? '900' : '800'} 19px system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(num), bx + ballSize / 2, by + ballSize / 2 + 1);
+    });
+  }
   y += numbersCardH + gap;
 
   // --- FOOTER ---
