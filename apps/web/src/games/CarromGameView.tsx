@@ -1051,7 +1051,9 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
             ? `⚡ Power ${Math.round(aimPower * 100)}% — Release to shoot!`
             : state.winnerPlayerId
               ? `🏆 ${playerName(state.winnerPlayerId)} Wins!`
-              : state.lastEvent}
+              : !canAct && state.currentTurnPlayerId.startsWith('Bot')
+                ? '🤖 Bot is aiming...'
+                : state.lastEvent}
         </p>
       </div>
     </div>

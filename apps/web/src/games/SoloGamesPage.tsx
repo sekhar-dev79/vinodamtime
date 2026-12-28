@@ -891,7 +891,7 @@ const SoloCarrom: React.FC = () => {
       {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
       <CarromGameView
         state={state}
-        playerName={(id) => (id === 'Bot' && isBotTurn ? 'Bot (aiming...)' : id)}
+        playerName={(id) => id}
         canAct={!state.winnerPlayerId && !isBotTurn}
         onAction={runAction}
       />

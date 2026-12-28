@@ -52,13 +52,14 @@ const LudoMapPinPawn: React.FC<{
   hopping: boolean;
   movable: boolean;
   compact: boolean;
-}> = ({ color, idx, hopping, movable, compact }) => {
+  inYard?: boolean;
+}> = ({ color, idx, hopping, movable, compact, inYard = false }) => {
   const c = COLOR_HEX[color];
   return (
     <div
       className={cn(
         'relative flex items-center justify-center transition-transform select-none',
-        compact ? 'h-[82%] w-[82%]' : 'h-[118%] w-[108%] -mt-[26%]',
+        compact ? 'h-[82%] w-[82%]' : inYard ? 'h-[104%] w-[104%] -mt-[8%]' : 'h-[118%] w-[108%] -mt-[26%]',
         hopping && 'vt-pawn-hop z-30',
         movable && 'scale-115 z-20',
       )}
@@ -537,6 +538,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                                 hopping={tk.hopping}
                                 movable={tk.movable}
                                 compact={tokens.length > 1}
+                                inYard={isYardSlot}
                               />
                             </button>
                           ))}
