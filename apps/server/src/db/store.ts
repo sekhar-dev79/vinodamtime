@@ -104,6 +104,7 @@ export interface ClaimRecord extends JaldiPendingClaimDto {
   gameId: string;
   roomCode: string;
   rank: number;
+  grid?: TambolaGrid;
 }
 
 export interface FeedbackRecord {

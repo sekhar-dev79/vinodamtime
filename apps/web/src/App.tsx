@@ -10,8 +10,7 @@ import { CreateRoomPage } from './pages/CreateRoomPage';
 import { JoinRoomPage } from './pages/JoinRoomPage';
 import { RoomLobbyPage } from './pages/RoomLobbyPage';
 import { ConfigureGamePage } from './pages/ConfigureGamePage';
-import { HostGamePage } from './pages/HostGamePage';
-import { PlayerGamePage } from './pages/PlayerGamePage';
+import { OnlineTambola } from './games/jaldi/OnlineTambola';
 import { SpectatorPage } from './pages/SpectatorPage';
 import { ResultsPage } from './pages/ResultsPage';
 import { FairnessPage } from './pages/FairnessPage';
@@ -80,8 +79,8 @@ export const App: React.FC = () => {
             <Route path="/rooms/:roomCode" element={<RoomLobbyPage />} />
             <Route path="/rooms/:roomCode/ready" element={<RoomLobbyPage />} />
             <Route path="/rooms/:roomCode/configure" element={<ConfigureGamePage />} />
-            <Route path="/rooms/:roomCode/host" element={<HostGamePage />} />
-            <Route path="/rooms/:roomCode/play" element={<PlayerGamePage />} />
+            <Route path="/rooms/:roomCode/host" element={<OnlineTambola />} />
+            <Route path="/rooms/:roomCode/play" element={<OnlineTambola />} />
             <Route path="/results/:gameId" element={<ResultsPage />} />
             <Route path="/fairness" element={<FairnessPage />} />
             <Route path="/fairness/:gameId" element={<FairnessPage />} />

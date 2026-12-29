@@ -619,6 +619,7 @@ export const ConfigureGamePage: React.FC = () => {
           </Select>
           <Switch label="Voice Announcements" checked={config.voiceEnabled} onChange={(v) => setConfig((prev) => ({ ...prev, voiceEnabled: v }))} />
           <Switch label="Auto-Mark Tickets" checked={config.autoMark} onChange={(v) => setConfig((prev) => ({ ...prev, autoMark: v }))} />
+          <Switch label="A wrong claim puts the ticket out" checked={config.bogeyRule === 'ticket_out'} onChange={(v) => setConfig((prev) => ({ ...prev, bogeyRule: v ? 'ticket_out' : 'warn' }))} />
           <Switch label="Allow Multiple Wins / Ticket" checked={config.allowMultiPatternPerTicket} onChange={(v) => setConfig((prev) => ({ ...prev, allowMultiPatternPerTicket: v }))} />
 
           {/* Enable/disable extra patterns */}

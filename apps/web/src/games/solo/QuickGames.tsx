@@ -1,25 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pause, Play, SkipForward } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
-import { TICKET_THEMES } from '@vinodam/config';
-import { generateNumberSequence } from '@vinodam/fairness';
 import { COLOR_OPTIONS, createColorRushPrompt } from '@vinodam/game-color-rush';
 import { connectFourModule, type ConnectFourState } from '@vinodam/game-connect-four';
-import { createDefaultJaldiFiveConfig, evaluatePattern, generateTambolaTicket } from '@vinodam/game-jaldi-five';
 import { createMemoryDeck, type MemoryCard, type MemoryTheme } from '@vinodam/game-memory-match';
 import { createNumberRushBoard, getNextExpectedNumber } from '@vinodam/game-number-rush';
 import { computeAverageReactionMs, sampleReactionDelayMs, type ReactionRoundResult } from '@vinodam/game-reaction-battle';
 import { ticTacToeModule, type TicTacToeState } from '@vinodam/game-tic-tac-toe';
-import type { JaldiTicketDto } from '@vinodam/shared-types';
 import { Badge, Button, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../../components/BoardThemePills';
-import { NumberBall } from '../../components/NumberBall';
-import { TambolaBoard } from '../../components/TambolaBoard';
-import { TambolaTicketView } from '../../components/TambolaTicketView';
 import { GameScreen, type MatchResult } from '../../stage/GameScreen';
 import { useStage } from '../../stage/GameStage';
 import { StageOption } from '../../stage/StageOption';
-import { useAppStore } from '../../state/useAppStore';
 import { ConnectFourBoard, TicTacToeBoard } from '../ClassicBoards';
 import { MEM_THEME_IDS, MEM_THEME_OPTIONS, MEM_THEMES, NR_THEME_IDS, NR_THEME_OPTIONS, NR_THEMES, type MemThemeId, type NrThemeId } from '../classicBoardThemes';
 import {
@@ -32,147 +23,6 @@ import {
   type BotDifficulty,
   type VsMode,
 } from './shared';
-
-/* --- Jaldi Five practice --- */
-export const SoloJaldiFive: React.FC = () => {
-  const stage = useStage();
-  const prefs = useAppStore((s) => s.preferences);
-  const setPreferences = useAppStore((s) => s.setPreferences);
-  const makeRound = () => {
-    const ticket: JaldiTicketDto = {
-      ticketId: `solo-${Date.now().toString(36)}`,
-      gameId: 'solo-practice',
-      playerId: 'solo',
-      ticketIndex: 0,
-      grid: generateTambolaTicket(browserRng),
-      marks: [],
-      issuedAt: nowIso(),
-    };
-    return { ticket, seq: generateNumberSequence(90, browserRng) };
-  };
-
-  const [round, setRound] = useState(makeRound);
-  const [drawn, setDrawn] = useState<number[]>([]);
-  const [auto, setAuto] = useState(false);
-  const [showBoard, setShowBoard] = useState(false);
-  const cfg = useMemo(() => createDefaultJaldiFiveConfig(), []);
-  const calledSet = useMemo(() => new Set(drawn), [drawn]);
-  const fullHouse = round.ticket.grid.flat().every((n) => n === null || calledSet.has(n));
-
-  const drawNext = () => {
-    const n = round.seq[drawn.length];
-    if (n === undefined || fullHouse) return;
-    audioManager.announceNumber(n, prefs.locale);
-    setDrawn([...drawn, n]);
-  };
-  const drawNextRef = useRef(drawNext);
-  drawNextRef.current = drawNext;
-
-  useEffect(() => {
-    if (!auto || !stage.active) return undefined;
-    const t = setInterval(() => drawNextRef.current(), 3500);
-    return () => clearInterval(t);
-  }, [auto, stage.active]);
-
-  const toggleMark = (_tid: string, num: number, marked: boolean) => {
-    if (marked && !calledSet.has(num)) {
-      audioManager.playSfx('error');
-      return;
-    }
-    audioManager.playSfx('mark');
-    setRound((r) => {
-      const set = new Set(r.ticket.marks);
-      if (marked) set.add(num);
-      else set.delete(num);
-      return { ...r, ticket: { ...r.ticket, marks: Array.from(set).sort((a, b) => a - b) } };
-    });
-  };
-
-  const patterns = cfg.patterns
-    .filter((p) => p.enabled)
-    .map((p) => ({ ...p, ev: evaluatePattern(round.ticket.grid, p, calledSet) }));
-  const doneCount = patterns.filter((p) => p.ev.satisfied).length;
-  const prevDoneRef = useRef(0);
-  useEffect(() => {
-    if (doneCount > prevDoneRef.current) audioManager.playSfx('correct');
-    prevDoneRef.current = doneCount;
-  }, [doneCount]);
-
-  return (
-    <GameScreen
-      variant="Practice"
-      status={fullHouse ? 'Full House!' : `${drawn.length} of 90 called`}
-      setup={
-        <StageOption
-          label="Ticket"
-          options={TICKET_THEMES}
-          value={prefs.ticketTheme}
-          onChange={(ticketTheme) => setPreferences({ ticketTheme })}
-        />
-      }
-      result={
-        fullHouse
-          ? {
-              kind: 'done',
-              headline: 'Full House!',
-              subtitle: 'All 15 numbers on your ticket have been called.',
-              score: { value: drawn.length, label: `${drawn.length} calls`, better: 'low' },
-              stats: [
-                { label: 'Numbers called', value: `${drawn.length} of 90` },
-                { label: 'Patterns', value: `${doneCount} of ${patterns.length}` },
-              ],
-            }
-          : null
-      }
-      onRestart={() => {
-        setAuto(false);
-        setDrawn([]);
-        setRound(makeRound());
-      }}
-    >
-      <div className="vt-split">
-        <div className="vt-split-side space-y-4">
-        <div className="flex flex-wrap items-center justify-center gap-4">
-          <NumberBall value={drawn[drawn.length - 1] ?? null} size="lg" pulse />
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button size="lg" onClick={drawNext}><SkipForward className="h-5 w-5" /> Draw</Button>
-            <Button size="lg" variant={auto ? 'danger' : 'secondary'} onClick={() => setAuto((v) => !v)}>
-              {auto ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />} {auto ? 'Stop' : 'Auto'}
-            </Button>
-          </div>
-        </div>
-        {drawn.length > 1 && (
-          <p className="text-center text-sm font-bold tabular-nums text-[var(--vt-fg-muted)]">
-            Earlier: {drawn.slice(-6, -1).reverse().join(', ')}
-          </p>
-        )}
-        <div className="flex justify-center">
-          <Button size="sm" variant="outline" aria-expanded={showBoard} onClick={() => setShowBoard((v) => !v)}>
-            {showBoard ? 'Hide' : 'Show'} all 90 numbers
-          </Button>
-        </div>
-        </div>
-        <div className="w-full max-w-2xl space-y-3">
-        <TambolaTicketView
-          ticket={round.ticket}
-          theme={prefs.ticketTheme}
-          calledNumbers={calledSet}
-          largeText={prefs.largeText}
-          onToggleMark={toggleMark}
-        />
-        <div className="flex flex-wrap justify-center gap-2">
-          {patterns.map((p) => (
-            <Badge key={p.id} tone={p.ev.satisfied ? 'success' : 'neutral'}>
-              {p.label}: {p.ev.matchedCount}/{p.ev.targetCount} {p.ev.satisfied ? '✓' : ''}
-            </Badge>
-          ))}
-        </div>
-        {showBoard && <TambolaBoard drawnNumbers={drawn} currentNumber={drawn[drawn.length - 1] ?? null} compact />}
-        </div>
-      </div>
-    </GameScreen>
-  );
-};
 
 /* --- Tic-Tac-Toe --- */
 type TttSize = 3 | 4 | 5;

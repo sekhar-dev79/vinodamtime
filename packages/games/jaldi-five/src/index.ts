@@ -9,6 +9,8 @@ import { extractTicketNumbers } from './ticket.js';
 
 export * from './ticket.js';
 export * from './patterns.js';
+export * from './calls.js';
+export * from './hall.js';
 
 /**
  * Validates toggling a manual mark on a player's ticket.
@@ -47,11 +49,15 @@ export interface ClaimValidationContext {
   calledNumbers: ReadonlyArray<number>;
   existingWinners: ReadonlyArray<JaldiWinnerDto>;
   isPaused: boolean;
+  /** The ticket already made a wrong claim in this game */
+  hasBogey?: boolean;
 }
 
 export interface ClaimValidationOutcome {
   valid: boolean;
   reason?: string;
+  /** The pattern itself was not complete, as opposed to being too late or not allowed */
+  bogey?: boolean;
 }
 
 /**
@@ -62,6 +68,9 @@ export function validateJaldiClaim(ctx: ClaimValidationContext): ClaimValidation
 
   if (isPaused && !config.allowClaimsDuringPause) {
     return { valid: false, reason: 'Game is paused. Claims resume when the host resumes play.' };
+  }
+  if (ctx.hasBogey && config.bogeyRule === 'ticket_out') {
+    return { valid: false, reason: 'This ticket is out after a wrong claim.' };
   }
   if (!pattern.enabled) {
     return { valid: false, reason: 'This winning pattern is not enabled for this game.' };
@@ -120,7 +129,8 @@ export function validateJaldiClaim(ctx: ClaimValidationContext): ClaimValidation
   if (!evalResult.satisfied) {
     return {
       valid: false,
-      reason: evalResult.reason ?? `${pattern.label} is not complete yet.`,
+      bogey: true,
+      reason: evalResult.reason ? `Only ${evalResult.reason}` : `${pattern.label} is not complete yet.`,
     };
   }
 

@@ -260,6 +260,7 @@ export function createDefaultJaldiFiveConfig(): JaldiFiveConfig {
     allowPriorFullHouseTicket: false,
     allowClaimsDuringPause: false,
     autoPauseOnClaimReview: false,
+    bogeyRule: 'warn',
     finishCondition: 'full_house_or_90',
     distributionConfirmed: false,
     patterns: PATTERN_LIBRARY.map((p) => ({ ...p })),
@@ -321,7 +322,7 @@ export function evaluatePattern(
       requiredNumbers: req,
       matchedCount: matched,
       targetCount: req.length,
-      reason: matched === req.length ? undefined : `${matched}/${req.length} numbers called.`,
+      reason: matched === req.length ? undefined : `${matched} of ${req.length} have been called.`,
     };
   };
 
@@ -333,7 +334,7 @@ export function evaluatePattern(
       requiredNumbers: allNums,
       matchedCount: Math.min(matched, target),
       targetCount: target,
-      reason: matched >= target ? undefined : `${matched}/${target} numbers called.`,
+      reason: matched >= target ? undefined : `${matched} of ${target} have been called.`,
     };
   };
 

@@ -1,109 +1,60 @@
 import React from 'react';
-import { Check } from 'lucide-react';
 import type { JaldiTicketDto, TicketTheme } from '@vinodam/shared-types';
 import { cn } from '@vinodam/ui';
 
 export interface TambolaTicketViewProps {
-  ticket: JaldiTicketDto;
+  ticket: Pick<JaldiTicketDto, 'ticketId' | 'ticketIndex' | 'grid' | 'marks'>;
   theme: TicketTheme;
-  calledNumbers: ReadonlySet<number>;
+  /** Called numbers to point out when they are not marked yet */
+  missed?: ReadonlySet<number>;
+  /** Numbers outlined for a moment, such as the ones a prize needs */
+  focus?: ReadonlySet<number>;
   autoMark?: boolean;
-  interactive?: boolean;
   largeText?: boolean;
+  /** Out of the game after a wrong claim */
+  out?: boolean;
   onToggleMark?: (ticketId: string, num: number, nextMarked: boolean) => void;
   label?: string;
 }
 
+const NONE: ReadonlySet<number> = new Set();
+
 export const TambolaTicketView: React.FC<TambolaTicketViewProps> = ({
-  ticket,
-  theme,
-  calledNumbers,
-  autoMark = false,
-  interactive = true,
-  largeText = false,
-  onToggleMark,
-  label,
+  ticket, theme, missed = NONE, focus = NONE, autoMark = false, largeText = false, out = false, onToggleMark, label,
 }) => {
-  const markedSet = new Set(ticket.marks);
-  const markedCount = ticket.grid.flat().filter((n) => n !== null && markedSet.has(n)).length;
-
+  const marked = new Set(ticket.marks);
+  const name = label ?? `Ticket ${ticket.ticketIndex + 1}`;
   return (
-    <div
-      className={cn(
-        'w-full rounded-2xl border-2 p-2 sm:p-3.5 shadow-sm select-none transition-colors',
-        `ticket-${theme}`,
-      )}
-    >
-      <div className="mb-2 flex items-center justify-between gap-2 text-xs font-bold">
-        <span className="truncate opacity-85">
-          {label ?? `Ticket #${ticket.ticketIndex + 1}`} ·{' '}
-          <span className="font-mono opacity-75">{ticket.ticketId.slice(-6)}</span>
-        </span>
-        <span className="rounded-full bg-current/10 px-2 py-0.5 tabular-nums">
-          {markedCount}/15 marked
-        </span>
+    <div className={cn('vt-ticket', `ticket-${theme}`, out && 'vt-ticket-out')}>
+      <div className="flex items-center justify-between gap-2 px-1 pb-1.5 text-xs font-extrabold">
+        <span className="truncate">{name}</span>
+        <span className="tabular-nums opacity-75">{out ? 'Out of the game' : `${marked.size} of 15`}</span>
       </div>
-
-      <div
-        role="grid"
-        aria-label={label ?? `Tambola Ticket ${ticket.ticketIndex + 1}`}
-        className="grid grid-rows-3 gap-1 sm:gap-1.5 font-sans"
-        style={{ fontFamily: '"Nunito", "Inter", system-ui, sans-serif' }}
-      >
-        {ticket.grid.map((row, rIdx) => (
-          <div key={rIdx} role="row" className="grid grid-cols-9 gap-1 sm:gap-1.5">
-            {row.map((cell, cIdx) => {
-              if (cell === null) {
-                return (
-                  <div
-                    key={cIdx}
-                    role="gridcell"
-                    aria-label="Empty cell"
-                    className="aspect-square min-h-[34px] rounded-md border border-dashed border-current/20 bg-current/[0.04]"
-                  />
-                );
-              }
-              const isMarked = markedSet.has(cell);
-              const isCalled = calledNumbers.has(cell);
-              return (
+      <div role="grid" aria-label={name} className="vt-ticket-grid">
+        {ticket.grid.map((row, r) => (
+          <div key={r} role="row" className="contents">
+            {row.map((cell, c) =>
+              cell === null ? (
+                <div key={c} role="gridcell" aria-label="Empty" className="vt-ticket-cell vt-ticket-blank" />
+              ) : (
                 <button
-                  key={cIdx}
+                  key={c}
                   type="button"
                   role="gridcell"
-                  disabled={!interactive || autoMark}
-                  aria-pressed={isMarked}
-                  aria-label={`Number ${cell}${isCalled ? ', called' : ''}${isMarked ? ', marked' : ''}`}
-                  onClick={() => onToggleMark?.(ticket.ticketId, cell, !isMarked)}
-                  className={cn(
-                    'relative flex aspect-square min-h-[30px] w-full items-center justify-center rounded-md border font-bold tabular-nums transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]',
-                    largeText ? 'text-base sm:text-xl' : 'text-xs sm:text-base md:text-lg',
-                    isMarked
-                      ? theme === 'high-contrast'
-                        ? 'border-[#facc15] bg-[#facc15] text-black font-extrabold'
-                        : 'border-emerald-700 bg-emerald-600 text-white shadow-inner'
-                      : isCalled
-                        ? 'border-amber-500 bg-amber-200/80 text-slate-900 ring-1 ring-amber-500/60'
-                        : 'border-current/25 bg-white/80 dark:bg-white/10',
-                    theme === 'high-contrast' && !isMarked && 'bg-black text-white border-white/70',
-                    interactive && !autoMark && 'hover:brightness-95 active:scale-95',
-                  )}
+                  disabled={autoMark || out || !onToggleMark}
+                  aria-pressed={marked.has(cell)}
+                  aria-label={`${cell}${marked.has(cell) ? ', marked' : missed.has(cell) ? ', called, not marked yet' : ''}`}
+                  onClick={() => onToggleMark?.(ticket.ticketId, cell, !marked.has(cell))}
+                  className={cn('vt-ticket-cell', largeText && 'vt-ticket-large', missed.has(cell) && !marked.has(cell) && 'vt-ticket-missed', focus.has(cell) && 'vt-ticket-focus')}
                 >
-                  <span>{cell}</span>
-                  {isMarked && (
-                    <Check
-                      className="absolute right-0.5 top-0.5 h-2.5 w-2.5 sm:h-3 sm:w-3 stroke-[3]"
-                      aria-hidden="true"
-                    />
+                  {marked.has(cell) && (
+                    // Every dab lands a little differently, like a real marker pen
+                    <span aria-hidden="true" className="vt-dab" style={{ '--dab': `${(cell * 47) % 360}deg` } as React.CSSProperties} />
                   )}
-                  {!isMarked && isCalled && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute bottom-0.5 h-1 w-1 sm:h-1.5 sm:w-1.5 rounded-full bg-amber-700"
-                    />
-                  )}
+                  <span className="relative">{cell}</span>
                 </button>
-              );
-            })}
+              ),
+            )}
           </div>
         ))}
       </div>

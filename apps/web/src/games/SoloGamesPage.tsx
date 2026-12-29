@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { SoloTambola } from './jaldi/SoloTambola';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Dices } from 'lucide-react';
 import { GAME_CATALOG, GAME_CATEGORIES_META } from '@vinodam/config';
@@ -25,7 +26,6 @@ import {
 import {
   SoloColorRush,
   SoloConnectFour,
-  SoloJaldiFive,
   SoloMemoryMatch,
   SoloNumberRush,
   SoloReactionBattle,
@@ -34,7 +34,7 @@ import {
 import { browserRng } from './solo/shared';
 
 const SOLO_GAMES: Record<GameId, React.FC> = {
-  'jaldi-five': SoloJaldiFive,
+  'jaldi-five': SoloTambola,
   'tic-tac-toe': SoloTicTacToe,
   'connect-four': SoloConnectFour,
   'memory-match': SoloMemoryMatch,

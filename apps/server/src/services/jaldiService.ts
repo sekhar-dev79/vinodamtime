@@ -698,6 +698,7 @@ export class JaldiService {
       calledNumbers: game.drawnNumbers,
       existingWinners,
       isPaused: game.status === 'PAUSED',
+      hasBogey: allClaims.some((c) => c.ticketId === ticketId && c.bogey),
     });
 
     const nowIso = new Date().toISOString();
@@ -717,6 +718,7 @@ export class JaldiService {
         drawIndex,
         status: 'rejected',
         reason: validation.reason,
+        ...(validation.bogey ? { bogey: true } : {}),
         rewardCoins: 0,
         rank: 0,
         claimedAt: nowIso,
@@ -748,6 +750,7 @@ export class JaldiService {
       rewardCoins: 0,
       rank: existingPatternCount + 1,
       claimedAt: nowIso,
+      grid: ticket.grid,
     };
     await this.store.createClaim(newClaim);
 
@@ -853,6 +856,9 @@ export class JaldiService {
     if (shouldGameComplete(cfg, updatedGame.drawnNumbers.length, claimedSet)) {
       await this.completeGameLocked(updatedGame, 'All winning patterns completed.');
     }
+
+    // Hold the caller for a full interval so everyone can see the ticket being checked
+    if (updatedGame.callingMode === 'automatic' && this.timers.has(game.gameId)) this.scheduleAutoCall(updatedGame);
 
     newClaim.rewardCoins = awardedCoins;
     return this.toClaimDto(newClaim);
@@ -1318,6 +1324,7 @@ export class JaldiService {
       rewardCoins: c.rewardCoins,
       rank: c.rank,
       claimedAt: c.claimedAt,
+      ...(c.grid ? { grid: c.grid } : {}),
     };
   }
 
@@ -1334,6 +1341,7 @@ export class JaldiService {
       reason: c.reason,
       rewardCoins: c.rewardCoins,
       claimedAt: c.claimedAt,
+      ...(c.bogey ? { bogey: true } : {}),
     };
   }
 }

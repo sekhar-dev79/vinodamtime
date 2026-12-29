@@ -48,6 +48,7 @@ export interface BoardThemePillsProps<T extends string> {
   darkSurface?: boolean;
   compact?: boolean;
   label?: string;
+  noun?: string;
 }
 
 /**
@@ -62,6 +63,7 @@ export function BoardThemePills<T extends string>({
   darkSurface = false,
   compact = false,
   label = 'Board style',
+  noun = 'Board',
 }: BoardThemePillsProps<T>) {
   const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const stage = useOptionalStage();
@@ -70,7 +72,7 @@ export function BoardThemePills<T extends string>({
     return createPortal(
       <div>
         <p className="px-1 text-xs font-bold text-[var(--vt-fg-muted)]">
-          Board: <span className="text-white">{options.find((o) => o.id === value)?.label}</span>
+          {noun}: <span className="text-white">{options.find((o) => o.id === value)?.label}</span>
         </p>
         <div role="group" aria-label={label} className="mt-1 flex flex-wrap gap-0.5">
           {options.map((opt) => (

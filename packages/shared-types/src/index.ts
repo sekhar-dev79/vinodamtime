@@ -317,6 +317,8 @@ export interface JaldiFiveConfig {
   allowPriorFullHouseTicket: boolean;
   allowClaimsDuringPause: boolean;
   autoPauseOnClaimReview: boolean;
+  /** What a wrong claim costs: nothing, or the ticket */
+  bogeyRule?: 'warn' | 'ticket_out';
   finishCondition: 'all_patterns_or_90' | 'full_house_or_90' | 'all_90';
   distributionConfirmed: boolean;
   patterns: JaldiPatternConfig[];
@@ -343,6 +345,8 @@ export interface JaldiWinnerDto {
   rewardCoins: number;
   rank: number;
   claimedAt: string;
+  /** The winning ticket, read out to the whole room as in a real hall */
+  grid?: TambolaGrid;
 }
 
 export interface JaldiPendingClaimDto {
@@ -357,6 +361,8 @@ export interface JaldiPendingClaimDto {
   reason?: string;
   rewardCoins: number;
   claimedAt: string;
+  /** Wrong claim: the pattern was not complete */
+  bogey?: boolean;
 }
 
 export interface FairnessCommitmentPublicDto {

@@ -44,7 +44,7 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFB52E', keyEdge: '#A45A06', keyInk: '#3A1503', accent: '#FF7A59',
     particles: 'petals', particleColors: ['#FFB52E', '#FF7A2F', '#FFD978'], pattern: 'dots',
     music: { root: 53, scale: MOHANAM, tempo: 96, voice: 'marimba', density: 0.5 },
-    howTo: ['Draw numbers one at a time, or let Auto call them for you.', 'Tap a number on your ticket once it has been called.', 'Complete patterns along the way. All 15 numbers is a Full House.'],
+    howTo: ['Listen for each number and tap it on your tickets.', 'Tap a prize to see which numbers it needs. Finished it? Claim it before a rival does.', 'Every claim is checked in front of the hall. All 15 numbers on one ticket is a Full House.', 'Finish on the same number as someone else and you share the prize.'],
     reserve: 330,
   },
   ludo: {

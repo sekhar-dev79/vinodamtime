@@ -285,6 +285,7 @@ export const jaldiFiveConfigSchema = z.object({
   allowPriorFullHouseTicket: z.boolean().default(false),
   allowClaimsDuringPause: z.boolean().default(false),
   autoPauseOnClaimReview: z.boolean().default(false),
+  bogeyRule: z.enum(['warn', 'ticket_out']).default('warn'),
   finishCondition: z
     .enum(['all_patterns_or_90', 'full_house_or_90', 'all_90'])
     .default('full_house_or_90'),

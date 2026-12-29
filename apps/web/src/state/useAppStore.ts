@@ -295,18 +295,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         audioManager.announceNumber(payload.number, cur.voiceLocale);
       }
     });
-    sock.on('jaldi:winner', (payload) => {
+    sock.on('jaldi:winner', () => {
       audioManager.playSfx('winner');
       get().triggerCelebration();
-      const names = payload.winners.map((w) => w.playerNickname).join(', ');
-      const pat = payload.winners[0]?.patternLabel ?? 'Pattern';
-      get().pushToast(`🎉 ${names} won ${pat}!`, 'success');
-    });
-    sock.on('jaldi:claim-result', (claim) => {
-      if (claim.status === 'rejected') {
-        audioManager.playSfx('error');
-        get().pushToast(claim.reason ?? 'Claim rejected.', 'warning');
-      }
     });
     sock.on('game:complete', (res) => {
       audioManager.playSfx('complete');

@@ -477,7 +477,8 @@ export function getNumberAnnouncementText(num: number, locale: Locale): string {
     case 'gu': return `નંબર ${num}`;
     case 'pa': return `ਨੰਬਰ ${num}`;
     case 'or': return `ନମ୍ବର ${num}`;
-    default: return num < 10 ? `Single number ${num}` : `Number ${num}`;
+    // Digits first, the way callers do it, so 15 and 50 never sound alike
+    default: return num < 10 ? `Only number ${num}` : `${Math.floor(num / 10)}, ${num % 10}. ${num}.`;
   }
 }
 

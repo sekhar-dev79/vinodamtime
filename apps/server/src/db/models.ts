@@ -136,6 +136,8 @@ const WinningClaimSchema = new Schema({
   rewardCoins: { type: Number, default: 0 },
   rank: { type: Number, default: 1 },
   claimedAt: { type: String, required: true },
+  bogey: { type: Boolean },
+  grid: { type: Schema.Types.Mixed },
 });
 WinningClaimSchema.index({ gameId: 1, patternId: 1, drawIndex: 1 });
 
