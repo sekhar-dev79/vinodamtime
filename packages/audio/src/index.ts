@@ -167,7 +167,27 @@ class VinodamAudioManager {
     }
   }
 
-  playSfx(type: SfxType): void {
+  /** One short woody knock: filtered noise with a pitched body */
+  private playKnock(offset: number, freq: number, level: number): void {
+    const noise = this.getNoiseBuffer();
+    if (!this.ctx || !noise) return;
+    const at = this.ctx.currentTime + offset;
+    const src = this.ctx.createBufferSource();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+    src.buffer = noise;
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = 5;
+    gain.gain.setValueAtTime(this.volume * level * 2.2, at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
+    src.connect(filter).connect(gain).connect(this.ctx.destination);
+    src.start(at);
+    src.stop(at + 0.07);
+  }
+
+  /** `pitch` shifts the whole effect, e.g. each hop of a token a little higher than the last */
+  playSfx(type: SfxType, pitch = 1): void {
     this.feel(type);
     if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
     try {
@@ -180,7 +200,7 @@ class VinodamAudioManager {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         osc.type = wave;
-        osc.frequency.setValueAtTime(freq, now + startOffset);
+        osc.frequency.setValueAtTime(freq * pitch, now + startOffset);
         gain.gain.setValueAtTime(0.0001, now + startOffset);
         gain.gain.exponentialRampToValueAtTime(Math.max(0.001, this.volume * gainScale), now + startOffset + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
@@ -228,10 +248,9 @@ class VinodamAudioManager {
           playTone(185, 0.12, 0.18, 'sawtooth', 0.08);
           break;
         case 'dice':
-          for (let i = 0; i < 5; i++) {
-            playTone(300 + (i % 3) * 140 + Math.random() * 80, i * 0.045, 0.035, 'square', 0.06);
-          }
-          playTone(180, 0.24, 0.06, 'triangle', 0.12);
+          // A hollow cup rattle, then the cube knocking on wood as it settles
+          for (let i = 0; i < 7; i++) this.playKnock(i * 0.055, 1500 + Math.random() * 1300, 0.16 + Math.random() * 0.1);
+          [0.42, 0.5, 0.55].forEach((t, i) => this.playKnock(t, 620 - i * 90, 0.5 - i * 0.13));
           break;
         case 'hop':
           playTone(480, 0, 0.055, 'sine', 0.1);

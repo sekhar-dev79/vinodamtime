@@ -115,9 +115,30 @@ export const ludoConfigSchema = z.object({
   tokensPerPlayer: z.union([z.literal(2), z.literal(4)]).default(4),
   requireSixToExit: z.boolean().default(true),
   forfeitOnThreeSixes: z.boolean().default(true),
+  /** Which rolls bring a token out of its yard (only read while `requireSixToExit` is on) */
+  exitOn: z.enum(['six', 'one-or-six']).default('six'),
+  /** 'first' ends the match with the first player home, 'places' plays on for 2nd, 3rd, ... */
+  finish: z.enum(['first', 'places']).default('first'),
 });
 
 export type LudoConfig = z.infer<typeof ludoConfigSchema>;
+
+/** What the last action did, so every screen can replay exactly the same thing */
+export type LudoEvent =
+  | { kind: 'roll'; playerId: string; dice: number; outcome: 'move' | 'no-move' | 'three-sixes' }
+  | {
+      kind: 'move';
+      playerId: string;
+      ownerId: string;
+      tokenIndex: number;
+      dice: number;
+      from: number;
+      /** Every square touched, in order; the last one is where the token stands */
+      path: number[];
+      captured: Array<{ playerId: string; tokenIndex: number; from: number }>;
+      home: boolean;
+      bonus: boolean;
+    };
 
 export interface LudoState {
   playerOrder: string[];
@@ -143,6 +164,7 @@ export interface LudoState {
   rankings: string[];
   winningTeam?: 0 | 1 | null;
   lastEvent: string;
+  event?: LudoEvent | null;
   movesCount: number;
   winnerPlayerId: string | null;
   log: string[];
@@ -288,23 +310,34 @@ export function computeMovableTokens(
   playerTokens: ReadonlyArray<number>,
   dice: number,
   requireSixToExit: boolean,
-  homeEntry = LUDO_HOME_ENTRY,
   finishedPos = LUDO_FINISHED_POS,
-  mustCaptureForHome = false,
-  myCaptures = 0,
+  exitOn: 'six' | 'one-or-six' = 'six',
 ): number[] {
   const movable: number[] = [];
   for (let i = 0; i < playerTokens.length; i++) {
     const pos = playerTokens[i]!;
     if (pos === finishedPos) continue;
     if (pos === -1) {
-      if (!requireSixToExit || dice === 6) movable.push(i);
+      if (!requireSixToExit || dice === 6 || (exitOn === 'one-or-six' && dice === 1)) movable.push(i);
     } else if (pos + dice <= finishedPos) {
-      if (mustCaptureForHome && myCaptures < 1 && pos + dice >= homeEntry) continue;
       movable.push(i);
     }
   }
   return movable;
+}
+
+/**
+ * Squares a token touches for a roll. In Master mode the home lane stays shut until the owner has
+ * made a capture, so the token runs another lap instead of getting stuck at the gate.
+ */
+export function getLudoPath(state: LudoState, ownerId: string, from: number, dice: number): number[] {
+  if (from === -1) return [0];
+  const geo = resolveGeo(state);
+  const homeLocked = state.mode === 'master' && (state.captures?.[ownerId] ?? 0) < 1;
+  return Array.from({ length: dice }, (_, i) => {
+    const pos = from + i + 1;
+    return homeLocked && from < geo.homeEntry ? pos % geo.homeEntry : pos;
+  });
 }
 
 function getTeammateId(state: LudoState, playerId: string): string | null {
@@ -341,8 +374,9 @@ function isTeammate(state: LudoState, a: string, b: string): boolean {
   return state.teams[a] !== undefined && state.teams[a] === state.teams[b];
 }
 
+/** Two rival tokens together off the stars: nobody else may land there or pass (Master mode) */
 function isSquareBlockadedByEnemy(state: LudoState, playerId: string, absSq: number): boolean {
-  if (state.mode !== 'master') return false;
+  if (state.mode !== 'master' || resolveSafeSquares(state).includes(absSq)) return false;
   for (const oppId of state.playerOrder) {
     if (oppId === playerId || isTeammate(state, playerId, oppId)) continue;
     const count = (state.tokens[oppId] ?? []).filter(
@@ -351,6 +385,25 @@ function isSquareBlockadedByEnemy(state: LudoState, playerId: string, absSq: num
     if (count >= 2) return true;
   }
   return false;
+}
+
+function computeStateMovable(state: LudoState, ownerId: string, dice: number, config: LudoConfig): number[] {
+  const { finishedPos } = resolveGeo(state);
+  const tokens = state.tokens[ownerId]!;
+  const homeLocked = state.mode === 'master' && (state.captures?.[ownerId] ?? 0) < 1;
+  return computeMovableTokens(
+    // A token kept out of its home lane laps the board, so it can always use the roll
+    homeLocked ? tokens.map((p) => (p > 0 ? 0 : p)) : tokens,
+    dice,
+    config.requireSixToExit,
+    finishedPos,
+    config.exitOn,
+  ).filter((i) =>
+    getLudoPath(state, ownerId, tokens[i]!, dice).every((pos) => {
+      const abs = toStateAbsoluteTrackSquare(state, ownerId, pos);
+      return abs === null || !isSquareBlockadedByEnemy(state, ownerId, abs);
+    }),
+  );
 }
 
 function pickDefaultRng(): RandomSource {
@@ -371,19 +424,26 @@ function pickDefaultRng(): RandomSource {
 export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
   id: 'ludo',
   name: 'Ludo',
-  description: 'Ludo King-style 2–8 player race with 2v2 Team Up, Quick, Master, and Classic modes.',
-  version: '2.0.0',
+  description: 'Race four tokens home. 2 to 8 players, with Classic, Quick, Master and 2v2 rules.',
+  version: '3.0.0',
   supportedModes: ['online_private', 'solo', 'same_device', 'offline'],
   minPlayers: 1,
   maxPlayers: 8,
   offlineCapable: true,
   instructions: [
-    'Play Classic, Quick (2 tokens start out, 1 kill + 1 home wins!), Master (blockades + kill to enter home!), or 2v2 Team Up.',
-    'Supports 2, 3, 4 players on the classic cross board, 5–6 players on the hexagonal board, and 7–8 players on the octagonal board!',
-    'Roll a 6 to exit the yard. Rolling a 6, capturing an opponent, or finishing a token earns a bonus roll.',
-    'Star squares are safe zones — tokens on safe squares cannot be captured.',
+    'Tap your dice to roll. A 6 brings a token out of its yard.',
+    'Tap a glowing token to move it. Landing on a rival sends that token back to its yard.',
+    'A 6, a capture or a token reaching home earns another roll. Three 6s in a row lose the turn.',
+    'Star squares are safe. Master mode adds blockades and keeps your home lane shut until you make a capture.',
   ],
-  defaultConfig: { mode: 'classic', tokensPerPlayer: 4, requireSixToExit: true, forfeitOnThreeSixes: true },
+  defaultConfig: {
+    mode: 'classic',
+    tokensPerPlayer: 4,
+    requireSixToExit: true,
+    forfeitOnThreeSixes: true,
+    exitOn: 'six',
+    finish: 'first',
+  },
   configSchema: ludoConfigSchema,
   createInitialState(config, ctx) {
     const mode: LudoMode = config.mode ?? 'classic';
@@ -455,15 +515,16 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
         winningTeam: null,
         lastEvent:
           mode === 'quick'
-            ? 'Quick Mode! 2 tokens start out — make 1 capture & bring 1 home to win!'
+            ? 'One capture and one token home wins.'
             : mode === 'team'
-              ? '2v2 Team Up! Team A (Red+Yellow) vs Team B (Green+Blue)!'
+              ? 'Partners sit opposite. Bring all eight tokens home.'
               : mode === 'master'
-                ? 'Master Mode! Make 1 capture to unlock home lane. Paired tokens form blockades!'
-                : 'Tap Roll Dice to start!',
+                ? 'Capture once to open your home lane.'
+                : 'Tap the dice to start.',
+        event: null,
         movesCount: 0,
         winnerPlayerId: null,
-        log: [`${mode.toUpperCase()} game started (${players.length} players)!`],
+        log: [],
       },
       currentTurnPlayerId: first,
     };
@@ -492,8 +553,6 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
     const ownerId = getControlledPlayerId(state, playerId);
     const color = state.colors[ownerId]!;
     const rollerColor = state.colors[playerId]!;
-    const mustCaptureForHome = mode === 'master';
-    const ownerCaptures = state.captures?.[ownerId] ?? 0;
 
     if (action.type === 'roll') {
       const dice = rng.int(1, 7);
@@ -511,6 +570,7 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
             actingForPlayerId: getControlledPlayerId(state, nextTurn),
             currentTurnPlayerId: nextTurn,
             lastEvent: msg,
+            event: { kind: 'roll', playerId, dice, outcome: 'three-sixes' },
             movesCount: state.movesCount + 1,
             log: [msg, ...state.log].slice(0, 12),
           },
@@ -521,15 +581,7 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
         };
       }
 
-      const movable = computeMovableTokens(
-        state.tokens[ownerId]!,
-        dice,
-        config.requireSixToExit,
-        geo.homeEntry,
-        geo.finishedPos,
-        mustCaptureForHome,
-        ownerCaptures,
-      );
+      const movable = computeStateMovable(state, ownerId, dice, config);
       if (movable.length === 0) {
         const nextTurn = dice === 6 ? playerId : nextActivePlayer(state, playerId);
         const msg = `${rollerColor.toUpperCase()} rolled ${dice} — no moves available.`;
@@ -543,6 +595,7 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
             actingForPlayerId: getControlledPlayerId(state, nextTurn),
             currentTurnPlayerId: nextTurn,
             lastEvent: msg,
+            event: { kind: 'roll', playerId, dice, outcome: 'no-move' },
             movesCount: state.movesCount + 1,
             log: [msg, ...state.log].slice(0, 12),
           },
@@ -564,6 +617,7 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
           movableTokenIndices: movable,
           actingForPlayerId: ownerId,
           lastEvent: msg,
+          event: { kind: 'roll', playerId, dice, outcome: 'move' },
           movesCount: state.movesCount + 1,
           log: [msg, ...state.log].slice(0, 12),
         },
@@ -581,7 +635,9 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
     const nextCaptures: Record<string, number> = { ...(state.captures ?? {}) };
 
     const curPos = nextTokens[ownerId]![action.tokenIndex]!;
-    const newPos = curPos === -1 ? 0 : curPos + dice;
+    const path = getLudoPath(state, ownerId, curPos, dice);
+    const newPos = path[path.length - 1]!;
+    const capturedTokens: Array<{ playerId: string; tokenIndex: number; from: number }> = [];
     nextTokens[ownerId]![action.tokenIndex] = newPos;
 
     let captured = false;
@@ -591,7 +647,7 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
     if (curPos === -1) {
       eventMsg = `${color.toUpperCase()} brought token ${action.tokenIndex + 1} onto the board!`;
     } else if (finishedToken) {
-      eventMsg = `🏁 ${color.toUpperCase()} brought token ${action.tokenIndex + 1} HOME!`;
+      eventMsg = `${color.toUpperCase()} brought token ${action.tokenIndex + 1} HOME!`;
     }
 
     // Check captures on non-safe outer track squares (never capture teammates; respect Master blockades!)
@@ -604,11 +660,12 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
         for (let t = 0; t < oppArr.length; t++) {
           const oppAbs = toStateAbsoluteTrackSquare(state, oppId, oppArr[t]!);
           if (oppAbs === destAbs) {
+            capturedTokens.push({ playerId: oppId, tokenIndex: t, from: oppArr[t]! });
             oppArr[t] = -1;
             captured = true;
             nextCaptures[ownerId] = (nextCaptures[ownerId] ?? 0) + 1;
             if (ownerId !== playerId) nextCaptures[playerId] = (nextCaptures[playerId] ?? 0) + 1;
-            eventMsg = `💥 ${color.toUpperCase()} captured ${oppColor.toUpperCase()}! Extra roll!`;
+            eventMsg = `${color.toUpperCase()} captured ${oppColor.toUpperCase()}! Extra roll!`;
           }
         }
       }
@@ -623,12 +680,14 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
     if (mode === 'quick') {
       const hasHome = nextTokens[ownerId]!.some((p) => p === geo.finishedPos);
       const hasKill = (nextCaptures[ownerId] ?? 0) >= 1;
-      if (hasHome && hasKill) {
+      const allHome = nextTokens[ownerId]!.every((p) => p === geo.finishedPos);
+      // Everyone home without a capture still wins, otherwise the match could never end
+      if ((hasHome && hasKill) || allHome) {
         winnerPlayerId = ownerId;
         rankings = [ownerId];
         completed = true;
       } else if (hasHome && !hasKill) {
-        eventMsg = `🏁 Token home! Now capture 1 opponent to win Quick Mode!`;
+        eventMsg = `Token home! Now capture 1 opponent to win Quick Mode!`;
       }
     } else if (mode === 'team' && state.teams) {
       const myTeam = state.teams[ownerId]!;
@@ -645,11 +704,17 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
       if (allDone && !state.rankings.includes(ownerId)) {
         rankings = [...state.rankings, ownerId];
       }
-      winnerPlayerId = rankings[0] ?? null;
-      completed = Boolean(winnerPlayerId);
+      const stillRacing = state.playerOrder.filter((p) => !rankings.includes(p));
+      completed = rankings.length > 0 && (config.finish !== 'places' || stillRacing.length <= 1);
+      if (completed) {
+        if (stillRacing.length === 1) rankings = [...rankings, stillRacing[0]!];
+        winnerPlayerId = rankings[0] ?? null;
+      }
     }
 
-    const extraRoll = !completed && (dice === 6 || captured || finishedToken);
+    // Someone who has just taken a place has nothing left to roll for
+    const outOfRace = mode !== 'team' && rankings.includes(ownerId);
+    const extraRoll = !completed && !outOfRace && (dice === 6 || captured || finishedToken);
     const nextStateBase: LudoState = {
       ...state,
       tokens: nextTokens,
@@ -674,9 +739,21 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
         winnerPlayerId,
         lastEvent: completed
           ? mode === 'team'
-            ? `🎉 Team ${winningTeam === 0 ? 'A (Red+Yellow)' : 'B (Green+Blue)'} wins Team Up!`
-            : `🎉 ${color.toUpperCase()} wins Ludo!`
+            ? `Team ${winningTeam === 0 ? 'A (Red+Yellow)' : 'B (Green+Blue)'} wins Team Up!`
+            : `${color.toUpperCase()} wins Ludo!`
           : eventMsg,
+        event: {
+          kind: 'move',
+          playerId,
+          ownerId,
+          tokenIndex: action.tokenIndex,
+          dice,
+          from: curPos,
+          path,
+          captured: capturedTokens,
+          home: finishedToken,
+          bonus: extraRoll,
+        },
         movesCount: state.movesCount + 1,
         log: [eventMsg, ...state.log].slice(0, 12),
       },
@@ -711,7 +788,7 @@ export const ludoModule: GameModule<LudoConfig, LudoState, LudoAction> = {
 
     for (const idx of movable) {
       const cur = myTokens[idx]!;
-      const next = cur === -1 ? 0 : cur + dice;
+      const next = getLudoPath(state, ownerId, cur, dice).at(-1)!;
       let score = next * 1.2;
 
       if (next === geo.finishedPos) score += difficulty === 'difficult' ? 350 : 220;

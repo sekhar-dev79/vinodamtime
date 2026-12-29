@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { audioManager } from '@vinodam/audio';
 import { battle2048Module, type Battle2048Action, type Battle2048State } from '@vinodam/game-battle-2048';
-import { carromModule, type CarromAction, type CarromGameStyle, type CarromState } from '@vinodam/game-carrom';
+import { carromModule, type CarromAction, type CarromBoardSpeed, type CarromGameStyle, type CarromState } from '@vinodam/game-carrom';
 import { checkersModule, type CheckersAction, type CheckersState } from '@vinodam/game-checkers';
 import { chessModule, type ChessAction, type ChessState } from '@vinodam/game-chess';
 import { getLudoGeometry, ludoModule, type LudoAction, type LudoMode, type LudoState } from '@vinodam/game-ludo';
@@ -50,6 +50,8 @@ export const SoloLudo: React.FC = () => {
   const [opponent, setOpponent] = useState<VsMode>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
   const [animating, setAnimating] = useState(false);
+  const [finish, setFinish] = useState<'first' | 'places'>('first');
+  const [exitOn, setExitOn] = useState<'six' | 'one-or-six'>('six');
   const vsBots = opponent === 'bot';
 
   const makeState = (mode: LudoMode, count: number, opp: VsMode): LudoState =>
@@ -76,13 +78,14 @@ export const SoloLudo: React.FC = () => {
   };
 
   const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
+  const racing = ludoMode === 'classic' || ludoMode === 'master';
   const isBotTurn = vsBots && !state.winnerPlayerId && state.currentTurnPlayerId.startsWith('Bot');
-  const cfg = useMemo(() => ({ ...ludoModule.defaultConfig, mode: ludoMode }), [ludoMode]);
+  const cfg = useMemo(() => ({ ...ludoModule.defaultConfig, mode: ludoMode, finish, exitOn }), [ludoMode, finish, exitOn]);
 
   // One bot action at a time, so every roll and hop is visible
   useEffect(() => {
     if (!isBotTurn || animating || !stage.active) return undefined;
-    const delayMs = state.phase === 'roll' ? (state.lastEvent.includes('no moves') ? 1150 : 780) : 600;
+    const delayMs = state.phase === 'roll' ? 420 : 480;
     const t = setTimeout(() => {
       const botId = state.currentTurnPlayerId;
       const act = ludoModule.getBotAction?.(state, botId, difficulty, cfg, browserRng);
@@ -143,6 +146,20 @@ export const SoloLudo: React.FC = () => {
           )}
           <VsModeOption value={opponent} onChange={(opp) => reset({ opp })} />
           {vsBots && <BotLevelOption value={difficulty} onChange={setDifficulty} />}
+          <StageOption
+            label="Leave the yard on"
+            options={[{ id: 'six', label: 'A 6' }, { id: 'one-or-six', label: 'A 1 or a 6' }]}
+            value={exitOn}
+            onChange={setExitOn}
+          />
+          {racing && playerCount > 2 && (
+            <StageOption
+              label="Match ends"
+              options={[{ id: 'first', label: 'First player home' }, { id: 'places', label: 'Play for places' }]}
+              value={finish}
+              onChange={setFinish}
+            />
+          )}
         </>
       }
       result={buildResult()}
@@ -153,7 +170,6 @@ export const SoloLudo: React.FC = () => {
         playerName={spaced}
         myPlayerId={vsBots ? 'You' : undefined}
         canAct={stage.active && !state.winnerPlayerId && !isBotTurn && !animating}
-        botThinking={isBotTurn}
         onAction={runAction}
         onAnimatingChange={handleAnimatingChange}
       />
@@ -245,100 +261,114 @@ const CARROM_STYLES = [
   { id: 'freestyle', label: 'Free style' },
   { id: 'disc-pool', label: 'Disc pool' },
 ] as const satisfies ReadonlyArray<{ id: CarromGameStyle; label: string }>;
-const carromConfig = (gameStyle: CarromGameStyle) => ({ gameStyle, targetScore: gameStyle === 'freestyle' ? 120 : 9 });
+const BOARD_SPEEDS = [
+  { id: 'slow', label: 'Slow' },
+  { id: 'normal', label: 'Normal' },
+  { id: 'fast', label: 'Fast' },
+] as const satisfies ReadonlyArray<{ id: CarromBoardSpeed; label: string }>;
 
 export const SoloCarrom: React.FC = () => {
   const stage = useStage();
   const [gameStyle, setGameStyle] = useState<CarromGameStyle>('classic');
+  const [boardSpeed, setBoardSpeed] = useState<CarromBoardSpeed>('normal');
   const [mode, setMode] = useState<VsMode>('bot');
+  const [count, setCount] = useState<2 | 4>(2);
   const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
   const [animating, setAnimating] = useState(false);
-  const [pendingBotShot, setPendingBotShot] = useState<CarromAction | null>(null);
 
-  const makeState = (m: VsMode, st: CarromGameStyle): CarromState =>
-    carromModule.createInitialState(carromConfig(st), {
-      playerIds: m === 'bot' ? ['You', 'Bot'] : ['Player 1', 'Player 2'],
-      rng: browserRng,
-      nowIso: nowIso(),
-    }).state;
-  const [state, setState] = useState(() => makeState('bot', 'classic'));
-  const reset = ({ m = mode, st = gameStyle } = {}) => {
+  const makeState = (m: VsMode, st: CarromGameStyle, n: 2 | 4, speed: CarromBoardSpeed): CarromState =>
+    carromModule.createInitialState(
+      { ...carromModule.defaultConfig, gameStyle: st, boardSpeed: speed },
+      {
+        playerIds: Array.from({ length: n }, (_, i) => (m === 'local' ? `Player ${i + 1}` : i === 0 ? 'You' : n === 2 ? 'Bot' : i === 2 ? 'Bot partner' : `Bot ${(i + 1) / 2}`)),
+        rng: browserRng,
+        nowIso: nowIso(),
+      },
+    ).state;
+  const [state, setState] = useState(() => makeState('bot', 'classic', 2, 'normal'));
+  const reset = ({ m = mode, st = gameStyle, n = count, speed = boardSpeed } = {}) => {
     setMode(m);
     setGameStyle(st);
+    setCount(n);
+    setBoardSpeed(speed);
     setAnimating(false);
-    setPendingBotShot(null);
-    setState(makeState(m, st));
+    setState(makeState(m, st, n, speed));
   };
   const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
-  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId === 'Bot';
-  const cfg = useMemo(() => carromConfig(gameStyle), [gameStyle]);
+  const cfg = useMemo(() => ({ ...carromModule.defaultConfig, gameStyle, boardSpeed }), [gameStyle, boardSpeed]);
+  const turn = state.currentTurnPlayerId;
+  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && turn !== 'You';
 
-  // Wait for the coins to settle, then queue the bot's visible slide, aim and shot
+  // The board shows the bot sliding, aiming and drawing back before its shot plays
   useEffect(() => {
-    if (!isBotTurn || animating || pendingBotShot || !stage.active) return undefined;
+    if (!isBotTurn || animating || !stage.active) return undefined;
     const t = setTimeout(() => {
-      const act = carromModule.getBotAction?.(state, 'Bot', difficulty, cfg, browserRng);
-      if (act) setPendingBotShot(act);
-    }, 550);
+      const act = carromModule.getBotAction?.(state, turn, difficulty, cfg, browserRng);
+      if (act) setState(carromModule.applyAction(state, turn, act, cfg, browserRng).state);
+    }, 350);
     return () => clearTimeout(t);
-  }, [isBotTurn, animating, pendingBotShot, stage.active, state, difficulty, cfg]);
-
-  const handleBotShotReady = useCallback(
-    (shot: CarromAction) => {
-      setPendingBotShot(null);
-      setState((prev) =>
-        prev.winnerPlayerId || prev.currentTurnPlayerId !== 'Bot' ? prev : carromModule.applyAction(prev, 'Bot', shot, cfg, browserRng).state,
-      );
-    },
-    [cfg],
-  );
+  }, [isBotTurn, animating, stage.active, state, turn, difficulty, cfg]);
 
   const runAction = (action: CarromAction) => {
-    if (isBotTurn || animating || pendingBotShot || !stage.active) return;
-    if (!carromModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
-    setState(carromModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng).state);
+    if (isBotTurn || animating || !stage.active) return;
+    if (!carromModule.validateAction(state, turn, action, cfg).valid) return;
+    setState(carromModule.applyAction(state, turn, action, cfg, browserRng).state);
   };
 
   const styleLabel = CARROM_STYLES.find((s) => s.id === gameStyle)!.label;
+  const winners = state.winnerPlayerIds;
+  const won = mode === 'local' || winners.includes('You');
+  const queenBy = state.queenOwner && winners.includes(state.queenOwner);
   return (
     <GameScreen
       variant={`${styleLabel}, ${mode === 'bot' ? botLevelLabel(difficulty) : 'pass and play'}`}
       sameDevice={mode === 'local'}
       myTurn={mode === 'bot' && !isBotTurn && !animating}
-      status={state.winnerPlayerId ? 'Board cleared' : isBotTurn ? "Bot's shot" : mode === 'bot' ? 'Your shot' : `${state.currentTurnPlayerId}'s shot`}
+      status={animating ? 'Shot in play' : state.winnerPlayerId ? 'Board cleared' : isBotTurn ? `${turn}'s shot` : mode === 'bot' ? 'Your shot' : `${turn}'s shot`}
       setup={
         <>
           <StageOption label="Rules" options={CARROM_STYLES} value={gameStyle} onChange={(st) => reset({ st })} />
           <VsModeOption value={mode} onChange={(m) => reset({ m })} />
+          <StageOption
+            label="Players"
+            options={[{ id: 2, label: 'One on one' }, { id: 4, label: gameStyle === 'freestyle' ? 'Four players' : 'Doubles' }]}
+            value={count}
+            onChange={(n) => reset({ n: n as 2 | 4 })}
+          />
           {mode === 'bot' && <BotLevelOption value={difficulty} onChange={setDifficulty} />}
+          <StageOption label="Board speed" options={BOARD_SPEEDS} value={boardSpeed} onChange={(speed) => reset({ speed })} />
         </>
       }
       result={
         state.winnerPlayerId && !animating
-          ? versusResult(state.winnerPlayerId, mode === 'bot', {
-              subtitle: state.queenOwner ? `${state.queenOwner} covered the queen.` : undefined,
+          ? versusResult(mode === 'bot' && won ? 'You' : state.winnerPlayerId, mode === 'bot', {
+              subtitle:
+                gameStyle === 'freestyle'
+                  ? undefined
+                  : `${winners.length > 1 ? `${winners.join(' and ')} take` : 'Worth'} ${state.boardPoints} point${state.boardPoints === 1 ? '' : 's'}${queenBy ? ', queen included' : ''}.`,
               standings: state.playerOrder
                 .slice()
-                .sort((a, b) => (state.scores[b] ?? 0) - (state.scores[a] ?? 0))
-                .map((id) => ({ id, name: id, metric: `${state.scores[id] ?? 0} pts`, isWinner: id === state.winnerPlayerId })),
+                .sort((a, b) => Number(winners.includes(b)) - Number(winners.includes(a)) || (state.scores[b] ?? 0) - (state.scores[a] ?? 0))
+                .map((id) => ({
+                  id,
+                  name: id,
+                  metric: gameStyle === 'freestyle' ? `${state.scores[id] ?? 0} pts` : `${state.scores[id] ?? 0} of 9`,
+                  isWinner: winners.includes(id),
+                })),
               stats: [{ label: 'Shots taken', value: state.shotsCount }],
             })
           : null
       }
       onRestart={() => reset()}
     >
-      <div className="flex justify-center">
-        <CarromGameView
-          state={state}
-          playerName={(id) => id}
-          mySide="white"
-          canAct={stage.active && !state.winnerPlayerId && !isBotTurn && !animating && !pendingBotShot}
-          pendingBotShot={pendingBotShot}
-          onBotShotReady={handleBotShotReady}
-          onAnimatingChange={handleAnimatingChange}
-          onAction={runAction}
-        />
-      </div>
+      <CarromGameView
+        state={state}
+        playerName={(id) => id}
+        myPlayerId={mode === 'bot' ? 'You' : undefined}
+        canAct={stage.active && !state.winnerPlayerId && !isBotTurn && !animating}
+        onAnimatingChange={handleAnimatingChange}
+        onAction={runAction}
+      />
     </GameScreen>
   );
 };

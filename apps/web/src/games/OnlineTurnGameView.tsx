@@ -286,7 +286,7 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             <CarromGameView
               state={s}
               playerName={playerName}
-              mySide={s.sides[myPlayerId] ?? 'white'}
+              myPlayerId={myPlayerId}
               canAct={isMyTurn}
               onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
             />

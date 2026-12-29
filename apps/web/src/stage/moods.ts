@@ -53,8 +53,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFC93C', keyEdge: '#9C6A00', keyInk: '#2B1D00', accent: '#FF6B6B',
     particles: 'dust', particleColors: ['#FFE08A', '#C9CEFF'], pattern: 'weave',
     music: { root: 52, scale: HAMSADHWANI, tempo: 92, voice: 'pluck', density: 0.42 },
-    howTo: ['Roll a 6 to bring a token out of its yard.', 'Land on a rival to send them home and roll again. Stars are safe.', 'Get every token to the centre first.'],
-    reserve: 316,
+    howTo: ['Tap your dice. A 6 brings a token out of its yard.', 'Tap a glowing token to move it. Land on a rival to send them back. Stars are safe.', 'Get every token to the centre first.'],
+    reserve: 300,
   },
   'snake-and-ladder': {
     scene: 'Deep jungle, after dark. Something is moving in the vines.',
@@ -71,8 +71,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFC46B', keyEdge: '#8F5512', keyInk: '#2C1703', accent: '#5EC6B5',
     particles: 'dust', particleColors: ['#FFDFA8', '#FFC97A'], pattern: 'none',
     music: { root: 50, scale: DORIAN, tempo: 70, voice: 'pluck', density: 0.34 },
-    howTo: ['Slide the striker along your line.', 'Pull back anywhere to aim the other way. Pull further for more power.', 'Pocket your coins, and cover the queen with one of your own.'],
-    reserve: 262,
+    howTo: ['Move the striker with the slider under the board.', 'Pull back anywhere on the board to aim. Pull further for more power, then let go.', 'Pocket your nine coins. Take the queen, then cover her with your next shot.'],
+    reserve: 326,
   },
   chess: {
     scene: 'A candlelit study. Take your time. Your opponent will.',

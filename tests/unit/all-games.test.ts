@@ -148,27 +148,21 @@ describe('All 14 Games Available & Engine Invariants', () => {
     expect(rack.filter((c) => c.kind === 'black')).toHaveLength(9);
     expect(rack.filter((c) => c.kind === 'queen')).toHaveLength(1);
 
-    const sim = simulateCarromShot(rack, 'white', {
-      type: 'shoot',
-      baselineX: 50,
-      angleRad: -Math.PI / 2,
-      power: 0.9,
-      speedMode: 'fast',
-    }, true);
+    const straight = { baselineX: 50, angleRad: -Math.PI / 2, power: 0.9 };
+    const sim = simulateCarromShot(rack, 0, straight, { recordFrames: true });
     // Breaking shot straight up must scatter coins off center (50,50) and record collision events
     const moved = sim.coins.some((c, i) => Math.hypot(c.x - rack[i]!.x, c.y - rack[i]!.y) > 1);
     expect(moved).toBe(true);
     expect(sim.frames.some((f) => f.events.some((e) => e.kind === 'hit'))).toBe(true);
 
     // Pro ray-cast aim preview must detect a coin straight above baseline center
-    const preview = predictCarromAim(rack, 'white', 50, -Math.PI / 2);
+    const preview = predictCarromAim(rack, 0, 50, -Math.PI / 2);
     expect(preview.hitKind).toBe('coin');
     expect(preview.deflectDir).toBeDefined();
 
-    // Speed multiplier verification: turbo frame reaches further distance than slow in first 10 frames
-    const slow = simulateCarromShot(rack, 'white', { type: 'shoot', baselineX: 50, angleRad: -Math.PI / 2, power: 0.8, speedMode: 'slow' }, true);
-    const turbo = simulateCarromShot(rack, 'white', { type: 'shoot', baselineX: 50, angleRad: -Math.PI / 2, power: 0.8, speedMode: 'turbo' }, true);
-    expect(turbo.frames[4]!.striker[1]).toBeLessThan(slow.frames[4]!.striker[1]);
+    // More power covers more ground in the same time
+    const soft = simulateCarromShot(rack, 0, { ...straight, power: 0.3 }, { recordFrames: true });
+    expect(sim.frames[4]!.striker[1]).toBeLessThan(soft.frames[4]!.striker[1]);
 
     const init = carromModule.createInitialState(carromModule.defaultConfig, {
       playerIds: ['p1', 'p2'],
