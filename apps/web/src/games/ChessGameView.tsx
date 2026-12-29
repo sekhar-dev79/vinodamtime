@@ -72,8 +72,9 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
     const n = state.history.length;
     const last = state.history[n - 1];
     if (n > heardRef.current && last) {
-      audioManager.playSfx(last.includes('x') ? 'capture' : 'step');
-      if (last.endsWith('+')) audioManager.playSfx('error', 1.5);
+      audioManager.playSfx(last.startsWith('O-O') ? 'chess-castle' : last.includes('x') ? 'chess-take' : 'chess-move');
+      if (last.includes('=')) audioManager.playSfx('promote');
+      if (last.endsWith('+')) audioManager.playSfx('chess-check');
     }
     heardRef.current = n;
     setSelected(null);

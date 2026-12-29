@@ -165,7 +165,7 @@ export const OnlineTambola: React.FC = () => {
       return;
     }
     // Mark at once: waiting for the server makes the pen feel slow
-    audioManager.playSfx('mark');
+    audioManager.playSfx(marked ? 'daub' : 'undaub');
     const put = (marks: number[]) => {
       const cur = useAppStore.getState().jaldiState;
       if (cur) setGame({ ...cur, myTickets: cur.myTickets.map((t) => (t.ticketId === ticketId ? { ...t, marks } : t)) });
@@ -179,7 +179,7 @@ export const OnlineTambola: React.FC = () => {
     audioManager.playSfx('claim');
     const res = await run<JaldiPendingClaimDto>((cb) => sock.emit('jaldi:claim', { ...ids, ticketId, patternId, idempotencyKey: createIdempotencyKey('claim') }, cb), 'Your claim did not reach the caller.');
     if (res?.status !== 'rejected') return;
-    audioManager.playSfx('wrong');
+    audioManager.playSfx('quiz-wrong');
     setChecks((q) => [...q, {
       key: res.claimId, name: 'You', prize: game.config.patterns.find((p) => p.id === patternId)!, valid: false,
       grid: res.bogey ? game.myTickets.find((t) => t.ticketId === ticketId)!.grid : null,

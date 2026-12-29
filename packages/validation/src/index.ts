@@ -2,11 +2,14 @@ import { z } from 'zod';
 import {
   AVATAR_PRESETS,
   EMOJI_REACTIONS,
+  isKnownThemeId,
   LEGACY_AVATAR_MAP,
   MAX_AUTO_CALL_SECONDS,
   MAX_PLAYERS_HARD_LIMIT,
   MAX_TICKETS_PER_PLAYER,
   MIN_AUTO_CALL_SECONDS,
+  normalizeThemeId,
+  PROFILE_BANNERS,
   ROOM_CODE_LENGTH,
 } from '@vinodam/config';
 
@@ -21,42 +24,11 @@ export const animationIntensitySchema = z.enum(['off', 'subtle', 'full']);
 
 export const fontOverrideSchema = z.enum(['theme', 'sans', 'rounded', 'classic', 'mono']);
 
-export const globalThemeSchema = z.enum([
-  'light',
-  'dark',
-  'system',
-  'classic',
-  'traditional',
-  'playful',
-  'minimal',
-  'high-contrast',
-  'pixar-3d',
-  'retro-vintage',
-  'retro-arcade',
-  'cyberpunk',
-  'royal-kingdom',
-  'esports-pro',
-  'candy-pop',
-  'scifi-galaxy',
-  'indian-traditional',
-  'comic-universe',
-  'liquid-glass',
-  'neon-arcade',
-  'anime-gaming',
-  'dark-fantasy',
-  'synthwave',
-  'wooden-classic',
-  'clay-3d',
-  'steampunk',
-  'neon-sports',
-  'ocean-world',
-  'jungle-adventure',
-  'neo-brutalism',
-  'minimal-gaming',
-  'paper-craft',
-  'holographic',
-  'festive-india',
-]);
+/** Retired theme ids still arrive from saved settings and older app versions, so they map to a live one */
+export const globalThemeSchema = z
+  .string()
+  .refine(isKnownThemeId, { message: 'Unknown theme' })
+  .transform(normalizeThemeId);
 
 export const ticketThemeSchema = z.enum([
   'traditional-paper',
@@ -395,4 +367,86 @@ export const socketGameActionSchema = z.object({
   gameId: z.string().min(4).max(80),
   action: z.record(z.unknown()),
   idempotencyKey: z.string().min(4).max(100).optional(),
+});
+
+/* Accounts */
+
+const RESERVED_USERNAMES = new Set(['admin', 'administrator', 'moderator', 'support', 'help', 'system', 'vinodamtime', 'vinodam', 'me', 'root', 'official']);
+
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9_]{3,20}$/, 'Use 3 to 20 letters, numbers or underscores')
+  .refine((v) => !RESERVED_USERNAMES.has(v), { message: 'That username is reserved' });
+
+const EASY_PASSWORDS = new Set(['password', 'password1', 'password123', '12345678', '123456789', '1234567890', 'qwertyui', 'qwerty123', '11111111', 'iloveyou', 'abcd1234', 'vinodamtime']);
+
+export const newPasswordSchema = z
+  .string()
+  .min(8, 'Use at least 8 characters')
+  .max(100, 'Use 100 characters or fewer')
+  .refine((v) => !EASY_PASSWORDS.has(v.toLowerCase()), { message: 'That password is too easy to guess' });
+
+const typedPasswordSchema = z.string().min(1, 'Enter your password').max(100);
+
+export const registerSchema = z
+  .object({
+    username: usernameSchema,
+    password: newPasswordSchema,
+    displayName: nicknameSchema,
+    avatarId: avatarIdSchema,
+    showOnRanks: z.boolean().default(true),
+    preferences: userPreferencesSchema.partial().optional(),
+  })
+  .refine((v) => v.password.toLowerCase() !== v.username, { message: 'Your password cannot be your username', path: ['password'] });
+
+export const loginSchema = z.object({
+  username: z.string().trim().toLowerCase().min(1, 'Enter your username').max(40),
+  password: typedPasswordSchema,
+});
+
+export const recoverSchema = z.object({
+  username: z.string().trim().toLowerCase().min(1, 'Enter your username').max(40),
+  recoveryCode: z.string().trim().min(8, 'Enter your recovery code').max(60),
+  newPassword: newPasswordSchema,
+});
+
+export const accountUpdateSchema = z.object({
+  displayName: nicknameSchema.optional(),
+  avatarId: avatarIdSchema.optional(),
+  banner: z.enum(PROFILE_BANNERS).optional(),
+  title: z.string().max(40).nullable().optional(),
+  favoriteGameId: gameIdSchema.nullable().optional(),
+  showOnRanks: z.boolean().optional(),
+});
+
+export const passwordChangeSchema = z.object({ current: typedPasswordSchema, next: newPasswordSchema });
+export const passwordConfirmSchema = z.object({ password: typedPasswordSchema });
+
+/** Online games are recorded by the server that ran them, so a browser may only report the other kinds */
+export const playSchema = z.object({
+  id: z.string().min(8).max(80).regex(/^[\w-]+$/),
+  gameId: gameIdSchema,
+  kind: z.enum(['win', 'loss', 'draw', 'done']),
+  mode: z.enum(['solo', 'same_device']),
+  variant: z.string().max(80),
+  durationMs: z.number().int().min(0).max(4 * 3_600_000),
+  playedAt: z.string().datetime(),
+  score: z
+    .object({ value: z.number().finite().min(0).max(1e9), label: z.string().max(30), better: z.enum(['high', 'low']) })
+    .optional(),
+});
+
+export const playsSchema = z.object({
+  tzOffset: z.number().int().min(-840).max(720),
+  /** The sender's clock, so games from a phone that is set wrong still land at the right time */
+  sentAt: z.string().datetime().optional(),
+  plays: z.array(playSchema).min(1).max(50),
+});
+
+export const leaderboardQuerySchema = z.object({
+  metric: z.enum(['xp', 'plays', 'wins', 'time', 'streak', 'online']).default('xp'),
+  period: z.enum(['all', 'week']).default('all'),
+  game: gameIdSchema.optional(),
 });

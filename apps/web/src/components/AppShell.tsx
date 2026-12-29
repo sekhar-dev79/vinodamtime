@@ -1,28 +1,36 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
-import {
-  ChevronDown,
-  Compass,
-  Download,
-  Gamepad2,
-  Home,
-  Moon,
-  Palette,
-  Settings,
-  ShieldCheck,
-  Sparkles,
-  Sun,
-  WifiOff,
-  X,
-} from 'lucide-react';
+import { Compass, Download, Home, Languages, Moon, Palette, Settings, Sun, Trophy, UserRound, Users, WifiOff, X, type LucideIcon } from 'lucide-react';
+import { audioManager } from '@vinodam/audio';
 import { resolveEffectiveAppearance, SUPPORTED_LOCALES_META } from '@vinodam/config';
-import type { Locale } from '@vinodam/shared-types';
 import { Avatar, Button, cn, Dialog } from '@vinodam/ui';
 import { useT } from '../lib/i18n';
 import { useAppStore } from '../state/useAppStore';
+import { useProgress } from '../state/useProgress';
 import { BrandLogo } from './BrandLogo';
 import { CelebrationOverlay } from './CelebrationOverlay';
-import { ThemeStudioPanel } from './ThemeStudioPanel';
+import { BadgeToaster } from './progress';
+import { ThemeGallery } from './ThemeGallery';
+
+const NAV: ReadonlyArray<{ to: string; label: string; icon: LucideIcon; also?: string[] }> = [
+  { to: '/', label: 'nav.home', icon: Home },
+  { to: '/games', label: 'nav.games', icon: Compass, also: ['/solo'] },
+  { to: '/rooms/create', label: 'nav.friends', icon: Users, also: ['/rooms', '/join'] },
+  { to: '/ranks', label: 'nav.ranks', icon: Trophy, also: ['/players'] },
+  { to: '/profile', label: 'nav.me', icon: UserRound, also: ['/badges', '/history', '/login', '/signup'] },
+];
+
+const FOOTER: ReadonlyArray<[string, ReadonlyArray<[string, string]>]> = [
+  ['Play', [['/games', 'All games'], ['/rooms/create', 'Create a room'], ['/rooms/join', 'Join a room'], ['/offline', 'Without internet']]],
+  ['You', [['/profile', 'Profile'], ['/badges', 'Badges'], ['/ranks', 'Ranks'], ['/settings', 'Settings']]],
+  ['Help', [['/how-to-play', 'How to play'], ['/faq', 'Questions'], ['/fairness', 'Check a game'], ['/contact', 'Contact'], ['/about', 'About'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]],
+];
+
+const ICON_BUTTON =
+  'inline-flex h-10 w-10 items-center justify-center rounded-[var(--vt-radius-btn)] text-[var(--vt-fg)] transition-colors hover:bg-[var(--vt-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]';
+const IconButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> = ({ className, ...props }) => (
+  <button type="button" className={cn(ICON_BUTTON, className)} {...props} />
+);
 
 export const AppShell: React.FC = () => {
   const { t, locale } = useT();
@@ -37,7 +45,8 @@ export const AppShell: React.FC = () => {
   const setPreferences = useAppStore((s) => s.setPreferences);
   const installPrompt = useAppStore((s) => s.installPrompt);
   const setInstallPrompt = useAppStore((s) => s.setInstallPrompt);
-  const [themeOpen, setThemeOpen] = useState(false);
+  const account = useProgress((s) => s.profile?.account);
+  const [panel, setPanel] = useState<'theme' | 'language' | null>(null);
 
   const isGameRoute =
     location.pathname.startsWith('/solo/') ||
@@ -66,18 +75,18 @@ export const AppShell: React.FC = () => {
     typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
   const effectiveAppearance = resolveEffectiveAppearance(prefs.theme, prefs.appearance, prefersDark);
 
-  const toggleLightDark = () => {
-    setPreferences({ appearance: effectiveAppearance === 'dark' ? 'light' : 'dark' });
-  };
-
-  const handleInstall = async () => {
-    if (!installPrompt) return;
-    await installPrompt.prompt();
-    setInstallPrompt(null);
-  };
+  // Buttons on the pages have one soft tap between them. Games make their own sounds.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const hit = (e.target as Element).closest('button, a[href], select, [role="switch"], [role="radio"]');
+      if (hit && !hit.closest('.vt-arena')) audioManager.playSfx('tap');
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--vt-bg)] text-[var(--vt-fg)]">
+    <div className="vt-page flex min-h-screen flex-col">
       <CelebrationOverlay />
 
       {!online && (
@@ -90,207 +99,145 @@ export const AppShell: React.FC = () => {
         </div>
       )}
 
-      {/* Clean, Minimal, Mobile-First Header */}
       {!isImmersiveGame && (
-        <header className="sticky top-0 z-40 border-b border-[var(--vt-border)] bg-[var(--vt-surface)]/95 backdrop-blur-md">
+        <header className="sticky top-0 z-40 border-b-[length:var(--vt-border-w)] border-[var(--vt-border)] bg-[var(--vt-surface)]">
           <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:px-4">
-            <Link
-              to="/"
-              className="group shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]"
-            >
+            <Link to="/" className="group shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]">
               <BrandLogo locale={locale} />
             </Link>
 
-            <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
-              {[
-                { to: '/', label: t('nav.home') },
-                { to: '/games', label: t('nav.games') },
-                { to: '/solo', label: t('nav.solo') },
-                { to: '/offline', label: t('nav.offline') },
-                { to: '/fairness', label: t('nav.fairness') },
-                { to: '/help', label: t('nav.help') },
-              ].map((item) => (
+            <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
+              {NAV.slice(0, 4).map((item) => (
                 <NavLink
                   key={item.to}
                   to={item.to}
                   end={item.to === '/'}
                   className={({ isActive }) =>
                     cn(
-                      'rounded-lg px-3 py-2 text-sm font-bold transition-colors',
-                      isActive
-                        ? 'bg-[var(--vt-primary)]/15 text-[var(--vt-primary)]'
-                        : 'text-[var(--vt-fg-muted)] hover:bg-[var(--vt-surface-muted)] hover:text-[var(--vt-fg)]',
+                      'rounded-[var(--vt-radius-btn)] px-3.5 py-2 text-[15px] font-extrabold transition-colors',
+                      isActive || item.also?.some((p) => location.pathname.startsWith(p))
+                        ? 'bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]'
+                        : 'text-[var(--vt-fg)] hover:bg-[var(--vt-surface-muted)]',
                     )
                   }
                 >
-                  {item.label}
+                  {t(item.label)}
                 </NavLink>
               ))}
             </nav>
 
-            <div className="flex items-center gap-1.5 sm:gap-2">
-              {/* Quick Light / Dark toggle */}
-              <button
-                type="button"
-                onClick={toggleLightDark}
-                aria-label={effectiveAppearance === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] text-[var(--vt-fg)] hover:bg-[var(--vt-surface-muted)] transition-colors"
+            <div className="flex items-center gap-1 sm:gap-1.5">
+              <IconButton
+                onClick={() => setPreferences({ appearance: effectiveAppearance === 'dark' ? 'light' : 'dark' })}
+                aria-label={effectiveAppearance === 'dark' ? 'Switch to light' : 'Switch to dark'}
+                className="hidden sm:inline-flex"
               >
-                {effectiveAppearance === 'dark' ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
-              </button>
-
-              {/* Quick Theme Studio button (26 gaming themes!) */}
-              <button
-                type="button"
-                onClick={() => setThemeOpen(true)}
-                aria-label="Open Themes & Colors"
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2.5 text-xs font-bold text-[var(--vt-fg)] hover:bg-[var(--vt-surface-muted)] transition-colors"
-              >
-                <Palette className="h-4 w-4 text-[var(--vt-primary)]" />
-                <span className="hidden lg:inline">Themes</span>
-              </button>
-
-              {/* Compact language selector (11 Indian languages) */}
-              <label className="sr-only" htmlFor="vt-lang-select">
-                Language
-              </label>
-              <div className="relative hidden sm:inline-flex shrink-0 items-center">
-                <select
-                  id="vt-lang-select"
-                  value={locale}
-                  onChange={(e) => setPreferences({ locale: e.target.value as Locale })}
-                  className="appearance-none h-9 rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] pl-3 pr-7 py-0 text-xs font-bold text-[var(--vt-fg)] leading-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)] cursor-pointer"
-                >
-                  {SUPPORTED_LOCALES_META.map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {l.nativeLabel}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-2 h-3.5 w-3.5 text-[var(--vt-fg-muted)]"
-                />
-              </div>
-
-              {installPrompt && (
-                <Button variant="outline" size="sm" onClick={handleInstall} className="hidden lg:inline-flex">
-                  <Download className="h-3.5 w-3.5" />
-                  {t('home.installApp')}
-                </Button>
-              )}
-
-              <Link
-                to="/profile"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--vt-border)] bg-[var(--vt-bg)] p-0.5 sm:pr-2.5 text-xs font-bold hover:bg-[var(--vt-surface-muted)]"
-                aria-label={session ? `Profile: ${session.nickname}` : 'Guest Profile'}
-              >
-                {session ? (
-                  <>
-                    <Avatar avatarId={session.avatarId} size="sm" className="h-8 w-8 text-sm" />
-                    <span className="hidden sm:inline max-w-[80px] truncate">{session.nickname}</span>
-                  </>
-                ) : (
-                  <span className="px-2.5 py-1 font-bold text-[var(--vt-fg)]">Play</span>
-                )}
+                {effectiveAppearance === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+              </IconButton>
+              <IconButton onClick={() => setPanel('language')} aria-label="Language" className="hidden sm:inline-flex">
+                <Languages className="h-5 w-5" />
+              </IconButton>
+              <IconButton onClick={() => setPanel('theme')} aria-label="Themes">
+                <Palette className="h-5 w-5" />
+              </IconButton>
+              <Link to="/settings" aria-label={t('nav.settings')} className={ICON_BUTTON}>
+                <Settings className="h-5 w-5" />
               </Link>
+              {account || session ? (
+                <Link to="/profile" aria-label="Your profile" className="ml-1 flex items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]">
+                  <Avatar avatarId={account?.avatarId ?? session!.avatarId} className="h-10 w-10 ring-[var(--vt-ink)]" />
+                </Link>
+              ) : (
+                <Link to="/login" className="ml-1 whitespace-nowrap">
+                  <Button size="sm" className="px-3.5">Sign in</Button>
+                </Link>
+              )}
             </div>
           </div>
         </header>
       )}
 
       {/* Main Content */}
-      <main className={cn('flex-1', !isImmersiveGame && 'pb-20 md:pb-8')}>
+      <main className={cn('flex-1', !isImmersiveGame && 'pb-8')}>
         <Outlet />
       </main>
 
-      {/* Footer */}
       {!isImmersiveGame && (
-        <footer className="hidden md:block border-t border-[var(--vt-border)] bg-[var(--vt-surface)]">
-          <div className="mx-auto max-w-6xl px-4 py-8">
-            <div className="flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
-              <div className="max-w-sm">
-                <BrandLogo locale={locale} />
-                <p className="mt-2.5 text-sm text-[var(--vt-fg-muted)]">
-                  {t('brand.tagline')} {t('brand.promise')}
-                </p>
-                <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[var(--vt-surface-muted)] px-2.5 py-1 text-xs font-semibold text-[var(--vt-fg-muted)]">
-                  <ShieldCheck className="h-3.5 w-3.5 text-[var(--vt-accent)] shrink-0" />
-                  {t('brand.entertainmentNote')}
-                </p>
-              </div>
-              <div className="grid grid-cols-3 gap-6 text-sm">
-                <div className="flex flex-col gap-2">
-                  <span className="font-bold text-[var(--vt-fg)]">Play</span>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/rooms/create">Create Room</Link>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/rooms/join">Join Room</Link>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/games">All Games</Link>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/solo">Solo Games</Link>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <span className="font-bold text-[var(--vt-fg)]">Trust</span>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/fairness">Verify Fairness</Link>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/fair-play">Fair Play Policy</Link>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/privacy">Privacy Policy</Link>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/terms">Terms of Use</Link>
-                </div>
-                <div className="flex flex-col gap-2">
-                  <span className="font-bold text-[var(--vt-fg)]">Support</span>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/how-to-play">How to Play</Link>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/faq">FAQ</Link>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/about">About</Link>
-                  <Link className="text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]" to="/contact">Contact &amp; Feedback</Link>
-                </div>
-              </div>
+        <footer className="border-t-[length:var(--vt-border-w)] border-[var(--vt-border)] bg-[var(--vt-surface)] pb-20 md:pb-0">
+          <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-8 md:flex-row md:justify-between">
+            <div className="max-w-xs">
+              <BrandLogo locale={locale} />
+              <p className="mt-3 text-sm font-semibold text-[var(--vt-fg-muted)]">{t('brand.entertainmentNote')}</p>
+              {installPrompt && (
+                <Button variant="outline" size="sm" className="mt-3" onClick={() => void installPrompt.prompt().then(() => setInstallPrompt(null))}>
+                  <Download className="h-4 w-4" /> {t('home.installApp')}
+                </Button>
+              )}
             </div>
-            <div className="mt-6 border-t border-[var(--vt-border)] pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--vt-fg-muted)]">
-              <span>© {new Date().getFullYear()} VinodamTime (vinodamtime.com)</span>
-              <Link to="/admin" className="hover:text-[var(--vt-primary)]">Admin Portal</Link>
+            <div className="grid grid-cols-2 gap-x-8 gap-y-6 text-sm sm:grid-cols-3">
+              {FOOTER.map(([title, links]) => (
+                <nav key={title} aria-label={title} className="flex flex-col">
+                  <span className="mb-1 font-extrabold">{title}</span>
+                  {links.map(([to, label]) => (
+                    <Link key={to} to={to} className="py-1 font-semibold text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]">{label}</Link>
+                  ))}
+                </nav>
+              ))}
             </div>
           </div>
         </footer>
       )}
 
-      {/* Mobile Bottom Navigation */}
       {!isImmersiveGame && (
-        <nav
-          aria-label="Mobile navigation"
-          className="fixed bottom-0 inset-x-0 z-40 border-t border-[var(--vt-border)] bg-[var(--vt-surface)] shadow-[0_-4px_16px_rgba(0,0,0,0.08)] pb-safe md:hidden"
-        >
-          <div className="grid grid-cols-5 h-16 items-center">
-            {[
-              { to: '/', label: t('nav.home'), icon: Home },
-              { to: '/games', label: t('nav.games'), icon: Compass },
-              { to: '/rooms/create', label: 'Party', icon: Sparkles },
-              { to: '/solo', label: t('nav.solo'), icon: Gamepad2 },
-              { to: '/settings', label: t('nav.settings'), icon: Settings },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === '/'}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex flex-col items-center justify-center gap-0.5 h-full text-[11px] font-bold',
-                      isActive ? 'text-[var(--vt-primary)]' : 'text-[var(--vt-fg-muted)]',
-                    )
-                  }
-                >
-                  <Icon className="h-5 w-5" />
-                  <span>{item.label}</span>
-                </NavLink>
-              );
-            })}
+        <nav aria-label="Main" className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t-[length:var(--vt-border-w)] border-[var(--vt-border)] bg-[var(--vt-surface)] md:hidden">
+          <div className="grid h-16 grid-cols-5">
+            {NAV.map(({ to, label, icon: Icon, also }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={to === '/'}
+                className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-extrabold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--vt-ring)]"
+              >
+                {({ isActive }) => {
+                  const on = isActive || also?.some((p) => location.pathname.startsWith(p));
+                  return (
+                    <>
+                      <span className={cn('flex h-7 w-12 items-center justify-center rounded-full', on ? 'bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]' : 'text-[var(--vt-fg-muted)]')}>
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <span className={cn('max-w-full truncate px-0.5', !on && 'text-[var(--vt-fg-muted)]')}>{t(label)}</span>
+                    </>
+                  );
+                }}
+              </NavLink>
+            ))}
           </div>
         </nav>
       )}
 
-      {/* Quick Theme & Language Studio Dialog */}
-      <Dialog open={themeOpen} onClose={() => setThemeOpen(false)} title="Theme & Language Studio">
-        <ThemeStudioPanel compact />
+      <Dialog open={panel === 'theme'} onClose={() => setPanel(null)} title="Themes">
+        <ThemeGallery compact />
       </Dialog>
+      <Dialog open={panel === 'language'} onClose={() => setPanel(null)} title="Language">
+        <div className="grid grid-cols-2 gap-2">
+          {SUPPORTED_LOCALES_META.map((l) => (
+            <button
+              key={l.code}
+              type="button"
+              aria-pressed={l.code === locale}
+              onClick={() => {
+                setPreferences({ locale: l.code });
+                setPanel(null);
+              }}
+              className={cn('flex min-h-[56px] flex-col items-start justify-center rounded-xl border-2 px-3 text-left', l.code === locale ? 'border-[var(--vt-primary)] bg-[var(--vt-surface-muted)]' : 'border-[var(--vt-border)]')}
+            >
+              <span className="font-extrabold">{l.nativeLabel}</span>
+              <span className="text-xs font-semibold text-[var(--vt-fg-muted)]">{l.label}</span>
+            </button>
+          ))}
+        </div>
+      </Dialog>
+      <BadgeToaster />
 
       {/* Toast stack */}
       <div

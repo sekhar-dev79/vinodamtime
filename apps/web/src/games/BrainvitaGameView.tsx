@@ -152,7 +152,7 @@ export const BrainvitaGameView: React.FC = () => {
   const jump = (from: number, to: number) => {
     const next = applyBrainvitaMove(state, { from, to });
     if (next === state) return;
-    audioManager.playSfx(next.won ? 'winner' : 'hop', 0.9 + Math.random() * 0.2);
+    audioManager.playSfx(next.won ? 'winner' : 'marble-jump', 0.9 + Math.random() * 0.2);
     show(next);
   };
 
@@ -160,7 +160,7 @@ export const BrainvitaGameView: React.FC = () => {
     if (!stage.active || state.completed) return;
     if (selected !== null && targets.has(idx)) jump(selected, idx);
     else if (movable.has(idx)) {
-      audioManager.playSfx('mark');
+      audioManager.playSfx('marble-lift');
       setSelected(idx === selected ? null : idx);
     } else {
       if (state.board[idx] === 1) audioManager.playSfx('error');
@@ -175,7 +175,7 @@ export const BrainvitaGameView: React.FC = () => {
     if (!stage.active || !movable.has(idx)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     grab.current = { from: idx, x: e.clientX, y: e.clientY, was: selected === idx, moved: false };
-    if (selected !== idx) audioManager.playSfx('mark');
+    if (selected !== idx) audioManager.playSfx('marble-lift');
     setSelected(idx);
   };
   const onPointerMove = (e: React.PointerEvent) => {

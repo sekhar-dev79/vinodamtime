@@ -62,7 +62,7 @@ export const JoinRoomPage: React.FC = () => {
 
   return (
     <div className="mx-auto max-w-md px-4 py-8">
-      <h1 className="font-display text-3xl font-extrabold">Join Room</h1>
+      <h1 className="vt-heading text-3xl font-extrabold">Join Room</h1>
       <p className="mt-1 text-sm text-[var(--vt-fg-muted)]">
         Joining as <strong>{session.nickname}</strong>. Enter the 6-character code from your host.
       </p>

@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect } from 'react';
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppShell } from './components/AppShell';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -15,14 +15,9 @@ import { SpectatorPage } from './pages/SpectatorPage';
 import { ResultsPage } from './pages/ResultsPage';
 import { FairnessPage } from './pages/FairnessPage';
 import { SoloGamesPage } from './games/SoloGamesPage';
-import {
-  AchievementsPage,
-  HistoryPage,
-  OfflinePage,
-  OfflineStatusPage,
-  ProfilePage,
-  SettingsPage,
-} from './pages/FeaturePages';
+import { OfflinePage, OfflineStatusPage } from './pages/FeaturePages';
+import { AccountPage, BadgesPage, HistoryPage, PlayerPage, ProfilePage, RanksPage } from './pages/PlayerPages';
+import { SettingsPage } from './pages/SettingsPage';
 import {
   AboutPage,
   AdminDashboardPage,
@@ -36,6 +31,7 @@ import {
   TermsPage,
 } from './pages/InfoPages';
 import { useAppStore } from './state/useAppStore';
+import { useProgress } from './state/useProgress';
 
 const queryClient = new QueryClient();
 
@@ -45,9 +41,13 @@ export const App: React.FC = () => {
   const setInstallPrompt = useAppStore((s) => s.setInstallPrompt);
 
   useEffect(() => {
-    void hydrate();
+    const catchUp = () => void hydrate().then(() => useProgress.getState().sync());
+    catchUp();
     void warmGames();
-    const onOnline = () => setOnline(true);
+    const onOnline = () => {
+      setOnline(true);
+      catchUp();
+    };
     const onOffline = () => setOnline(false);
     const onInstall = (e: Event) => {
       e.preventDefault();
@@ -91,7 +91,12 @@ export const App: React.FC = () => {
             <Route path="/offline-status" element={<OfflineStatusPage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/history" element={<HistoryPage />} />
-            <Route path="/achievements" element={<AchievementsPage />} />
+            <Route path="/badges" element={<BadgesPage />} />
+            <Route path="/achievements" element={<Navigate to="/badges" replace />} />
+            <Route path="/ranks" element={<RanksPage />} />
+            <Route path="/players/:username" element={<PlayerPage />} />
+            <Route path="/signup" element={<AccountPage key="signup" start="signup" />} />
+            <Route path="/login" element={<AccountPage key="login" start="login" />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/help" element={<HelpCenterPage />} />
             <Route path="/faq" element={<FaqPage />} />

@@ -4,7 +4,7 @@ import { audioManager } from '@vinodam/audio';
 import { battle2048Module, choose2048Move, type Battle2048Action, type Battle2048Config, type Battle2048State, type Dir2048 } from '@vinodam/game-battle-2048';
 import { Button } from '@vinodam/ui';
 import { GameScreen } from '../../stage/GameScreen';
-import { loadGameRecords } from '../../stage/records';
+import { loadGameRecords } from '../../state/useProgress';
 import { StageMore, StageOption } from '../../stage/StageOption';
 import { Battle2048GameView } from '../Battle2048GameView';
 import { BotLevelOption, botLevelLabel, browserRng, versusResult } from './shared';

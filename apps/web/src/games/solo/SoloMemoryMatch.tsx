@@ -64,7 +64,7 @@ export const SoloMemoryMatch: React.FC = () => {
     if (next === from) return;
     knownRef.current = noticeCard(knownRef.current, id, level, browserRng);
     const paired = next.cards[id]!.matched;
-    audioManager.playSfx(paired ? 'correct' : 'flip', paired ? 1 + Math.min(next.run - 1, 6) * 0.08 : 1);
+    audioManager.playSfx(paired ? 'card-pair' : 'card-flip', paired ? 1 + Math.min(next.run - 1, 6) * 0.08 : 1);
     setState(next);
   };
   const flipRef = useRef(flip);
@@ -73,7 +73,7 @@ export const SoloMemoryMatch: React.FC = () => {
   useEffect(() => {
     if (!stage.active || !peeking) return undefined;
     const t = setTimeout(() => {
-      audioManager.playSfx('whoosh');
+      audioManager.playSfx('card-deal');
       setPeeking(false);
     }, PEEK_MS);
     return () => clearTimeout(t);

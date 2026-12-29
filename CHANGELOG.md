@@ -32,3 +32,13 @@
 - The aim line follows the rebound off a cushion and turns red when the striker is heading for a pocket.
 - Free style shows what each coin is worth and is played to 160 points instead of 120. Bots also play coins behind their line.
 - The chosen coin set now shows on dark boards too.
+
+### Accounts, ranks and a new look
+
+- New logo, icons and page design. The front page, header, footer, game pages and help pages were redrawn; the game screens stay as they were.
+- 15 game themes replace the old list, each with its own lettering, buttons and page pattern, in light and dark. Comic Pop, in sky blue, cream, coral and lemon, is the default. High contrast is now a switch that works with every theme.
+- Every game has its own sounds, built from what its pieces are made of: wood, card, glass marbles, chalk, pencil, earth. Nothing is downloaded.
+- Optional accounts with a username and a password. Games already played on the device can come along.
+- XP, levels with a rank name, 35 badges, play streaks and personal bests, for guests too.
+- Profiles with a character, banner, title and favourite game. Ranks by level, wins, games, time, longest run and online wins, for all time or this week, and per game.
+- Rules for each game on its own page.

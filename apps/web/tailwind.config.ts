@@ -6,7 +6,7 @@ const config: Config = {
     './src/**/*.{ts,tsx}',
     '../../packages/ui/src/**/*.{ts,tsx}',
   ],
-  darkMode: ['selector', '[data-theme="dark"]'],
+  darkMode: ['selector', '[data-appearance="dark"]'],
   theme: {
     extend: {
       fontFamily: {

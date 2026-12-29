@@ -12,8 +12,23 @@ Base prefix: `/api/v1` (JSON responses with structured `{ ok, data }` or `{ ok: 
 - `GET /api/v1/auth/session` — Returns active guest/user session or `401`.
 - `PATCH /api/v1/auth/profile` — Updates nickname/avatar/preferences for authenticated session.
 - `POST /api/v1/auth/logout` — Revokes active session and clears cookie.
-- `POST /api/v1/auth/google` — Returns `503 NOT_CONFIGURED` until `GOOGLE_CLIENT_ID` is configured; validates ID token and links guest profile when configured.
-- `POST /api/v1/auth/email/request` — Returns `503 NOT_CONFIGURED` until SMTP/email provider is configured.
+
+## Accounts
+
+An account is optional. It needs a username and a password, and no email. Signing in links the guest session in use, so a player keeps their seat in a room, and always issues a new token.
+
+- `POST /api/v1/auth/register`: `username`, `password`, `displayName`, `avatarId`, `showOnRanks`. Returns the session, the profile and a recovery code that is shown once.
+- `POST /api/v1/auth/login`: `username`, `password`. Eight tries per username in 15 minutes.
+- `POST /api/v1/auth/recover`: `username`, `recoveryCode`, `newPassword`. Uses up the code, returns a new one and signs out every other device.
+- `GET /api/v1/me`: your account and stats. `PATCH /api/v1/me`: name, avatar, banner, title, favourite game, `showOnRanks`.
+- `GET /api/v1/me/plays?before=`: finished games, newest first, 30 at a time.
+- `POST /api/v1/me/plays`: up to 50 games played on the device (`solo` or `same_device`). Returns the new profile and the ids that counted. Online games are recorded by the server and refused here.
+- `POST /api/v1/me/password`, `/me/recovery-code`, `/me/delete`: all ask for the current password. `POST /api/v1/me/sign-out-others`.
+
+## Ranks
+
+- `GET /api/v1/leaderboards?metric=&period=&game=`: `metric` is `xp`, `wins`, `plays`, `time`, `streak` or `online`; `period` is `all` or `week`. `game` works with `wins`, `plays`, `time` and `streak`. Includes your own row when you are signed in.
+- `GET /api/v1/players/:username`: public profile and stats, or `404` when the player is hidden.
 
 ## Rooms
 - `POST /api/v1/rooms` — Creates a private/party/single-game room (auth required).

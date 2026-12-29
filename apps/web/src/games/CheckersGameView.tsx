@@ -61,8 +61,8 @@ export const CheckersGameView: React.FC<CheckersGameViewProps> = ({ state, playe
     heardRef.current = state;
     if (state.movesCount !== was.movesCount + 1) return;
     const men = (s: CheckersState) => s.board.filter(Boolean).length - s.jumped.length;
-    audioManager.playSfx(men(state) < men(was) ? 'capture' : 'hop', state.jumped.length ? 1 + state.jumped.length * 0.12 : 1);
-    if (state.crowned) audioManager.playSfx('claim');
+    audioManager.playSfx(men(state) < men(was) ? 'disc-jump' : 'disc-move', state.jumped.length ? 1 + state.jumped.length * 0.12 : 1);
+    if (state.crowned) audioManager.playSfx('crown');
     setSelected(null);
   }, [state]);
 

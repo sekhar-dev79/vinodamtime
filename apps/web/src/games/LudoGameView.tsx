@@ -84,9 +84,9 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
         setDice((d) => ({ ...d, [event.playerId]: { value: event.dice, tick: (d[event.playerId]?.tick ?? 0) + 1 } }));
         await wait(ROLL_MS);
         if (!live()) break;
-        if (event.dice === 6 && event.outcome !== 'three-sixes') audioManager.playSfx('correct');
+        if (event.dice === 6 && event.outcome !== 'three-sixes') audioManager.playSfx('ludo-six');
         if (event.outcome !== 'move') {
-          if (event.outcome === 'three-sixes') audioManager.playSfx('wrong');
+          if (event.outcome === 'three-sixes') audioManager.playSfx('error');
           // Leave the die in view long enough to read before the turn passes
           setShown((prev) => ({ ...prev, event, lastEvent: next.lastEvent, movesCount: next.movesCount, phase: 'roll', movableTokenIndices: [] }));
           await wait(event.outcome === 'three-sixes' ? 1000 : 520);
@@ -100,13 +100,13 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
         for (const [i, pos] of event.path.entries()) {
           setHop({ key, tick: next.movesCount * 10 + i, ms: STEP_MS });
           place(event.ownerId, event.tokenIndex, pos);
-          audioManager.playSfx('hop', 1 + i * 0.06);
+          audioManager.playSfx(event.path.length === 1 && pos === 0 ? 'ludo-out' : 'ludo-hop', 1 + i * 0.06);
           await wait(STEP_MS);
           if (!live()) break;
         }
         if (!live()) break;
         if (event.captured.length > 0) {
-          audioManager.playSfx('capture');
+          audioManager.playSfx('ludo-hit');
           const last = event.path.at(-1)!;
           setLanding({ ...tokenPoint(next, event.ownerId, last, event.tokenIndex, turnDeg), tick: next.movesCount });
           await wait(140);
@@ -122,7 +122,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
             await wait(180);
           }
         } else if (event.home) {
-          audioManager.playSfx('fanfare');
+          audioManager.playSfx('ludo-home');
           setLanding({ ...tokenPoint(next, event.ownerId, finishedPos, event.tokenIndex, turnDeg), tick: next.movesCount });
           await wait(480);
         }

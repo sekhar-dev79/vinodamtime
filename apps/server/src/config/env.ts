@@ -24,8 +24,6 @@ const envSchema = z.object({
   ADMIN_EMAIL: z.string().default('admin@vinodamtime.local'),
   ADMIN_PASSWORD_HASH: z.string().optional().default(''),
   ADMIN_DEV_PASSWORD: z.string().optional().default(''),
-  GOOGLE_CLIENT_ID: z.string().optional().default(''),
-  SMTP_URL: z.string().optional().default(''),
 });
 
 export type AppEnv = z.infer<typeof envSchema> & { corsOriginList: string[] };

@@ -29,9 +29,9 @@ flowchart LR
 | `@vinodam/game-engine` | `GameModule` interface, `GameRegistry`, Room & Game finite state machines | Universal |
 | `@vinodam/authentication` | Role/RBAC helpers, session DTO helpers, cookie names | Universal |
 | `@vinodam/localization` | `en`, `te`, `hi` dictionaries + interpolation & English fallback | Universal |
-| `@vinodam/audio` | Serialized TTS queue (`en`/`te`/`hi`), Web Audio SFX synthesizer, autoplay unlock | Browser |
+| `@vinodam/audio` | Serialized TTS queue (`en`/`te`/`hi`), sound effects made with Web Audio, autoplay unlock | Browser |
 | `@vinodam/storage` | IndexedDB wrapper for offline history, preferences, guest hint | Browser |
-| `@vinodam/ui` | Accessible components, design tokens, 8 global themes, 6 Jaldi Five ticket themes | React |
+| `@vinodam/ui` | Accessible components, design tokens, themeable through CSS variables, 6 Jaldi Five ticket themes | React |
 | `@vinodam/api-client` | Typed fetch wrapper for REST API | Browser / RN |
 | `@vinodam/multiplayer` | Typed Socket.IO client with ack timeouts, sequence tracking, reconnection | Browser / RN |
 | `@vinodam/game-jaldi-five` | Complete 90-ball Tambola/Housie rules, ticket generator, 15+ patterns, claim evaluator, reducer | Universal |

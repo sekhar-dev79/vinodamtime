@@ -185,7 +185,7 @@ export const MinesweeperGameView: React.FC<{ rng: RandomSource }> = ({ rng }) =>
 
   const flag = (idx: number) => {
     if (!canPlay || state.revealed[idx]) return;
-    audioManager.playSfx('mark', state.flagged[idx] ? 0.8 : 1.1);
+    audioManager.playSfx(state.flagged[idx] ? 'flag-out' : 'flag-in');
     setHint(null);
     setState(toggleMinesweeperFlag(state, idx));
   };
@@ -193,7 +193,7 @@ export const MinesweeperGameView: React.FC<{ rng: RandomSource }> = ({ rng }) =>
     if (next === state) return;
     if (next.status !== 'playing') setFinalMs(stage.clockMs());
     const opened = next.revealed.filter(Boolean).length - state.revealed.filter(Boolean).length;
-    audioManager.playSfx(next.status === 'lost' ? 'boom' : next.status === 'won' ? 'winner' : opened > 3 ? 'whoosh' : 'step');
+    audioManager.playSfx(next.status === 'lost' ? 'boom' : next.status === 'won' ? 'winner' : opened > 3 ? 'dig-wide' : 'dig');
     setFrom(idx);
     setDigs(digs + 1);
     setHint(null);

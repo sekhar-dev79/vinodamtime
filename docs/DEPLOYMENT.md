@@ -34,7 +34,7 @@ Total cost: **\$0.00/month** (no credit card required). Uses HTTPS + WSS WebSock
 - `CORS_ORIGINS=https://vinodamtime.com,https://admin.vinodamtime.com`
 - `SESSION_COOKIE_SECURE=true`
 - `ADMIN_EMAIL` & `ADMIN_PASSWORD_HASH` (or scrypt-hashed bootstrap credentials)
-- Optional: `REDIS_URL`, `GOOGLE_CLIENT_ID`, `SMTP_URL`
+- Optional: `REDIS_URL`
 
 ## Docker Compose (Local Replica Set)
 

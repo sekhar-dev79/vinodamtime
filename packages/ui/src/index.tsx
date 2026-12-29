@@ -7,7 +7,7 @@ export function cn(...classes: Array<string | false | null | undefined>): string
 }
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'accent';
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger' | 'accent' | 'paper';
   size?: 'sm' | 'md' | 'lg';
   loading?: boolean;
 }
@@ -15,8 +15,9 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'primary', size = 'md', loading, disabled, children, ...props }, ref) => {
     const variants: Record<NonNullable<ButtonProps['variant']>, string> = {
-      primary:
-        'vt-btn text-[var(--vt-primary-fg)]',
+      primary: 'vt-btn',
+      // The same button cut from the card's paper, for actions that stand beside the main one
+      paper: 'vt-btn vt-btn-paper',
       accent:
         'bg-[var(--vt-accent)] text-[var(--vt-accent-fg)] hover:brightness-105 shadow-sm border border-transparent rounded-[var(--vt-radius-btn)]',
       secondary:
@@ -54,7 +55,7 @@ Button.displayName = 'Button';
 export const Card: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({ className, ...props }) => (
   <div
     className={cn(
-      'vt-card vt-surface-pattern text-[var(--vt-fg)]',
+      'vt-card text-[var(--vt-fg)]',
       className,
     )}
     {...props}
@@ -68,8 +69,8 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 export const Badge: React.FC<BadgeProps> = ({ tone = 'neutral', className, ...props }) => {
   const tones: Record<NonNullable<BadgeProps['tone']>, string> = {
     neutral: 'bg-[var(--vt-surface-muted)] text-[var(--vt-fg-muted)] border-[var(--vt-border)]',
-    primary: 'bg-[var(--vt-primary)]/15 text-[var(--vt-primary)] border-[var(--vt-primary)]/30',
-    accent: 'bg-[var(--vt-accent)]/15 text-[var(--vt-accent)] border-[var(--vt-accent)]/30',
+    primary: 'bg-[color-mix(in_srgb,var(--vt-primary)_15%,transparent)] text-[var(--vt-primary)] border-[color-mix(in_srgb,var(--vt-primary)_30%,transparent)]',
+    accent: 'bg-[color-mix(in_srgb,var(--vt-accent)_15%,transparent)] text-[var(--vt-accent)] border-[color-mix(in_srgb,var(--vt-accent)_30%,transparent)]',
     success: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
     warning: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30',
     danger: 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30',
@@ -187,14 +188,14 @@ export const Switch: React.FC<SwitchProps> = ({ checked, onChange, label, descri
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]',
-        checked ? 'bg-[var(--vt-primary)]' : 'bg-[var(--vt-border-strong)]',
+        'relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]',
+        checked ? 'border-transparent bg-[var(--vt-primary)]' : 'border-[var(--vt-fg-muted)] bg-transparent',
       )}
     >
       <span
         className={cn(
-          'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-5' : 'translate-x-0.5',
+          'inline-block h-5 w-5 transform rounded-full transition-transform',
+          checked ? 'translate-x-[1.35rem] bg-[var(--vt-primary-fg)]' : 'translate-x-0.5 bg-[var(--vt-fg-muted)]',
         )}
       />
     </button>
@@ -269,7 +270,7 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({ value, onChange }) =
             className={cn(
               'relative flex flex-col items-center justify-center gap-1 rounded-2xl border-2 p-1.5 sm:p-2 transition-all hover:scale-[1.03] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]',
               selected
-                ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/12 shadow-sm'
+                ? 'border-[var(--vt-primary)] bg-[color-mix(in_srgb,var(--vt-primary)_12%,transparent)] shadow-sm'
                 : 'border-[var(--vt-border)] bg-[var(--vt-surface)] hover:border-[var(--vt-border-strong)]',
             )}
           >
@@ -311,18 +312,18 @@ export const Dialog: React.FC<DialogProps> = ({ open, onClose, title, children }
   if (!open) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
+      className="!m-0 fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label={title}
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-[calc(100vw-1.5rem)] sm:max-w-lg overflow-y-auto overflow-x-hidden rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-surface)] p-4 sm:p-5 text-[var(--vt-fg)] shadow-xl"
+        className="max-h-[90vh] w-full max-w-[calc(100vw-1.5rem)] sm:max-w-lg overflow-y-auto overflow-x-hidden vt-card p-4 sm:p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-bold">{title}</h2>
+          <h2 className="vt-heading text-xl font-extrabold">{title}</h2>
           <button
             type="button"
             onClick={onClose}

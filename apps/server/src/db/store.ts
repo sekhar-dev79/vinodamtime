@@ -8,6 +8,8 @@ import type {
   JaldiPendingClaimDto,
   JaldiTicketDto,
   Locale,
+  PlayDto,
+  PlayerStatsDto,
   RoomCoinConfig,
   RoomMode,
   RoomStatus,
@@ -15,6 +17,7 @@ import type {
   UserPreferences,
   UserRole,
 } from '@vinodam/shared-types';
+import { emptyStats } from '@vinodam/config';
 import mongoose from 'mongoose';
 import { Models } from './models.js';
 
@@ -28,6 +31,36 @@ export interface SessionRecord {
   preferences?: UserPreferences;
   expiresAt: string;
   revokedAt: string | null;
+}
+
+export interface UserRecord {
+  userId: string;
+  /** Lower case, and never changes: it is what people sign in with */
+  username: string;
+  displayName: string;
+  avatarId: string;
+  banner: string;
+  title: string | null;
+  favoriteGameId: GameId | null;
+  showOnRanks: boolean;
+  passwordHash: string;
+  recoveryHash: string;
+  preferences?: UserPreferences;
+  /** Minutes behind UTC, from the player's own clock. Decides when their day starts. */
+  tzOffset: number;
+  stats: PlayerStatsDto;
+  createdAt: string;
+}
+
+export interface PlayRecord extends PlayDto {
+  userId: string;
+}
+
+/** Which number inside `stats` to rank by, e.g. "wins" or "games.chess.wins" */
+export interface RankQuery {
+  path: string;
+  /** Only players who have played in this week */
+  week?: string;
 }
 
 export interface RoomRecord {
@@ -136,6 +169,25 @@ export interface DataStore {
   updateSession(playerId: string, patch: Partial<SessionRecord>): Promise<SessionRecord | null>;
   revokeSession(tokenHash: string): Promise<void>;
   countActiveSessions(): Promise<number>;
+  getSessionByPlayer(playerId: string): Promise<SessionRecord | null>;
+  /** Everywhere this person is signed in */
+  updateUserSessions(userId: string, patch: Pick<Partial<SessionRecord>, 'nickname' | 'avatarId'>): Promise<void>;
+  revokeUserSessions(userId: string, exceptPlayerId?: string): Promise<void>;
+
+  // Accounts
+  /** False when the username is already taken */
+  createUser(rec: UserRecord): Promise<boolean>;
+  getUser(userId: string): Promise<UserRecord | null>;
+  getUserByUsername(username: string): Promise<UserRecord | null>;
+  updateUser(userId: string, patch: Partial<Omit<UserRecord, 'userId' | 'username'>>): Promise<UserRecord | null>;
+  /** Removes the account and every game kept under it */
+  deleteUser(userId: string): Promise<void>;
+  /** False when this game was already recorded */
+  addPlay(rec: PlayRecord): Promise<boolean>;
+  listPlays(userId: string, opts: { limit: number; before?: string; since?: string }): Promise<PlayRecord[]>;
+  topUsers(q: RankQuery, limit: number): Promise<UserRecord[]>;
+  /** How many ranked players have a higher number than this */
+  countUsersAbove(q: RankQuery, value: number): Promise<number>;
 
   // Rooms
   createRoom(room: RoomRecord): Promise<void>;
@@ -217,6 +269,8 @@ export class MemoryDataStore implements DataStore {
   private availability = new Map<string, boolean>();
   private feedback = new Map<string, FeedbackRecord>();
   private audits: AuditLogRecord[] = [];
+  private users = new Map<string, UserRecord>();
+  private plays = new Map<string, PlayRecord>();
 
   async close(): Promise<void> {}
 
@@ -237,7 +291,8 @@ export class MemoryDataStore implements DataStore {
     if (!cur) return null;
     const next = { ...cur, ...patch };
     this.sessionsByPlayer.set(playerId, this.clone(next));
-    this.sessionsByHash.set(cur.tokenHash, this.clone(next));
+    if (next.tokenHash !== cur.tokenHash) this.sessionsByHash.delete(cur.tokenHash);
+    this.sessionsByHash.set(next.tokenHash, this.clone(next));
     return this.clone(next);
   }
   async revokeSession(tokenHash: string): Promise<void> {
@@ -254,6 +309,69 @@ export class MemoryDataStore implements DataStore {
       if (!s.revokedAt && Date.parse(s.expiresAt) > now) count++;
     }
     return count;
+  }
+  async getSessionByPlayer(playerId: string): Promise<SessionRecord | null> {
+    const s = this.sessionsByPlayer.get(playerId);
+    return s ? this.clone(s) : null;
+  }
+  async updateUserSessions(userId: string, patch: Pick<Partial<SessionRecord>, 'nickname' | 'avatarId'>): Promise<void> {
+    for (const s of [...this.sessionsByPlayer.values()]) if (s.linkedUserId === userId) await this.updateSession(s.playerId, patch);
+  }
+  async revokeUserSessions(userId: string, exceptPlayerId?: string): Promise<void> {
+    for (const s of [...this.sessionsByPlayer.values()]) {
+      if (s.linkedUserId === userId && s.playerId !== exceptPlayerId) await this.revokeSession(s.tokenHash);
+    }
+  }
+
+  async createUser(rec: UserRecord): Promise<boolean> {
+    if (await this.getUserByUsername(rec.username)) return false;
+    this.users.set(rec.userId, this.clone(rec));
+    return true;
+  }
+  async getUser(userId: string): Promise<UserRecord | null> {
+    const u = this.users.get(userId);
+    return u ? this.clone(u) : null;
+  }
+  async getUserByUsername(username: string): Promise<UserRecord | null> {
+    for (const u of this.users.values()) if (u.username === username) return this.clone(u);
+    return null;
+  }
+  async updateUser(userId: string, patch: Partial<UserRecord>): Promise<UserRecord | null> {
+    const cur = this.users.get(userId);
+    if (!cur) return null;
+    this.users.set(userId, this.clone({ ...cur, ...patch }));
+    return this.getUser(userId);
+  }
+  async deleteUser(userId: string): Promise<void> {
+    this.users.delete(userId);
+    for (const [k, p] of [...this.plays]) if (p.userId === userId) this.plays.delete(k);
+  }
+  async addPlay(rec: PlayRecord): Promise<boolean> {
+    const k = `${rec.userId}:${rec.id}`;
+    if (this.plays.has(k)) return false;
+    this.plays.set(k, this.clone(rec));
+    return true;
+  }
+  async listPlays(userId: string, opts: { limit: number; before?: string; since?: string }): Promise<PlayRecord[]> {
+    return [...this.plays.values()]
+      .filter((p) => p.userId === userId && (!opts.before || p.playedAt < opts.before) && (!opts.since || p.playedAt >= opts.since))
+      .sort((a, b) => b.playedAt.localeCompare(a.playedAt))
+      .slice(0, opts.limit)
+      .map((p) => this.clone(p));
+  }
+  private ranked({ path, week }: RankQuery): Array<{ user: UserRecord; value: number }> {
+    const read = (u: UserRecord) => Number(path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], u.stats) ?? 0);
+    return [...this.users.values()]
+      .filter((u) => u.showOnRanks && (!week || u.stats.week.key === week))
+      .map((user) => ({ user, value: read(user) }))
+      .filter((r) => r.value > 0)
+      .sort((a, b) => b.value - a.value || b.user.stats.xp - a.user.stats.xp || a.user.createdAt.localeCompare(b.user.createdAt));
+  }
+  async topUsers(q: RankQuery, limit: number): Promise<UserRecord[]> {
+    return this.ranked(q).slice(0, limit).map((r) => this.clone(r.user));
+  }
+  async countUsersAbove(q: RankQuery, value: number): Promise<number> {
+    return this.ranked(q).filter((r) => r.value > value).length;
   }
 
   async createRoom(room: RoomRecord): Promise<void> {
@@ -471,16 +589,7 @@ export class MongoDataStore implements DataStore {
     await mongoose.disconnect();
   }
 
-  async createSession(rec: SessionRecord): Promise<void> {
-    await Models.GuestSession.create({
-      ...rec,
-      expiresAt: new Date(rec.expiresAt),
-      revokedAt: rec.revokedAt ? new Date(rec.revokedAt) : null,
-    });
-  }
-  async getSessionByTokenHash(hash: string): Promise<SessionRecord | null> {
-    const doc = await Models.GuestSession.findOne({ tokenHash: hash }).lean<Record<string, unknown>>();
-    if (!doc) return null;
+  private mapSession(doc: Record<string, unknown>): SessionRecord {
     return {
       playerId: String(doc.playerId),
       tokenHash: String(doc.tokenHash),
@@ -493,29 +602,107 @@ export class MongoDataStore implements DataStore {
       revokedAt: doc.revokedAt ? (doc.revokedAt as Date).toISOString() : null,
     };
   }
+
+  async createSession(rec: SessionRecord): Promise<void> {
+    await Models.GuestSession.create({
+      ...rec,
+      expiresAt: new Date(rec.expiresAt),
+      revokedAt: rec.revokedAt ? new Date(rec.revokedAt) : null,
+    });
+  }
+  async getSessionByTokenHash(hash: string): Promise<SessionRecord | null> {
+    const doc = await Models.GuestSession.findOne({ tokenHash: hash }).lean<Record<string, unknown>>();
+    if (!doc) return null;
+    return this.mapSession(doc);
+  }
   async updateSession(playerId: string, patch: Partial<SessionRecord>): Promise<SessionRecord | null> {
     const doc = await Models.GuestSession.findOneAndUpdate(
       { playerId },
-      { $set: patch },
+      { $set: { ...patch, ...(patch.expiresAt ? { expiresAt: new Date(patch.expiresAt) } : {}) } },
       { new: true },
     ).lean<Record<string, unknown>>();
     if (!doc) return null;
-    return {
-      playerId: String(doc.playerId),
-      tokenHash: String(doc.tokenHash),
-      nickname: String(doc.nickname),
-      avatarId: String(doc.avatarId),
-      role: (doc.role as UserRole) ?? 'guest',
-      preferences: doc.preferences as UserPreferences | undefined,
-      expiresAt: (doc.expiresAt as Date).toISOString(),
-      revokedAt: doc.revokedAt ? (doc.revokedAt as Date).toISOString() : null,
-    };
+    return this.mapSession(doc);
   }
   async revokeSession(tokenHash: string): Promise<void> {
     await Models.GuestSession.updateOne({ tokenHash }, { $set: { revokedAt: new Date() } });
   }
   async countActiveSessions(): Promise<number> {
     return Models.GuestSession.countDocuments({ revokedAt: null, expiresAt: { $gt: new Date() } });
+  }
+  async getSessionByPlayer(playerId: string): Promise<SessionRecord | null> {
+    const doc = await Models.GuestSession.findOne({ playerId }).lean<Record<string, unknown>>();
+    return doc ? this.mapSession(doc) : null;
+  }
+  async updateUserSessions(userId: string, patch: Pick<Partial<SessionRecord>, 'nickname' | 'avatarId'>): Promise<void> {
+    await Models.GuestSession.updateMany({ linkedUserId: userId }, { $set: patch });
+  }
+  async revokeUserSessions(userId: string, exceptPlayerId?: string): Promise<void> {
+    await Models.GuestSession.updateMany(
+      { linkedUserId: userId, revokedAt: null, ...(exceptPlayerId ? { playerId: { $ne: exceptPlayerId } } : {}) },
+      { $set: { revokedAt: new Date() } },
+    );
+  }
+
+  private mapUser(doc: Record<string, unknown>): UserRecord {
+    const { _id, __v, ...rest } = doc;
+    const user = rest as unknown as UserRecord;
+    return { ...user, stats: { ...emptyStats(), ...user.stats } };
+  }
+  async createUser(rec: UserRecord): Promise<boolean> {
+    try {
+      await Models.User.create(rec);
+      return true;
+    } catch (err: unknown) {
+      if (typeof err === 'object' && err !== null && 'code' in err && (err as { code?: number }).code === 11000) return false;
+      throw err;
+    }
+  }
+  async getUser(userId: string): Promise<UserRecord | null> {
+    const doc = await Models.User.findOne({ userId }).lean<Record<string, unknown>>();
+    return doc ? this.mapUser(doc) : null;
+  }
+  async getUserByUsername(username: string): Promise<UserRecord | null> {
+    const doc = await Models.User.findOne({ username }).lean<Record<string, unknown>>();
+    return doc ? this.mapUser(doc) : null;
+  }
+  async updateUser(userId: string, patch: Partial<UserRecord>): Promise<UserRecord | null> {
+    const doc = await Models.User.findOneAndUpdate({ userId }, { $set: patch }, { new: true }).lean<Record<string, unknown>>();
+    return doc ? this.mapUser(doc) : null;
+  }
+  async deleteUser(userId: string): Promise<void> {
+    await Models.Play.deleteMany({ userId });
+    await Models.User.deleteOne({ userId });
+  }
+  async addPlay(rec: PlayRecord): Promise<boolean> {
+    try {
+      await Models.Play.create({ ...rec, playedAt: new Date(rec.playedAt) });
+      return true;
+    } catch (err: unknown) {
+      if (typeof err === 'object' && err !== null && 'code' in err && (err as { code?: number }).code === 11000) return false;
+      throw err;
+    }
+  }
+  async listPlays(userId: string, opts: { limit: number; before?: string; since?: string }): Promise<PlayRecord[]> {
+    const at = { ...(opts.before ? { $lt: new Date(opts.before) } : {}), ...(opts.since ? { $gte: new Date(opts.since) } : {}) };
+    const docs = await Models.Play.find({ userId, ...(Object.keys(at).length ? { playedAt: at } : {}) })
+      .sort({ playedAt: -1 })
+      .limit(opts.limit)
+      .lean<Array<Record<string, unknown>>>();
+    return docs.map(({ _id, __v, ...d }) => ({ ...(d as unknown as PlayRecord), playedAt: (d.playedAt as Date).toISOString() }));
+  }
+  private rankFilter({ path, week }: RankQuery, above: number): Record<string, unknown> {
+    return { showOnRanks: true, [`stats.${path}`]: { $gt: above }, ...(week ? { 'stats.week.key': week } : {}) };
+  }
+  async topUsers(q: RankQuery, limit: number): Promise<UserRecord[]> {
+    const docs = await Models.User.find(this.rankFilter(q, 0))
+      .sort({ [`stats.${q.path}`]: -1, 'stats.xp': -1, createdAt: 1 })
+      .limit(limit)
+      .lean<Array<Record<string, unknown>>>();
+    return docs.map((d) => this.mapUser(d));
+  }
+  async countUsersAbove(q: RankQuery, value: number): Promise<number> {
+    return Models.User.countDocuments(this.rankFilter(q, value));
   }
 
   async createRoom(room: RoomRecord): Promise<void> {

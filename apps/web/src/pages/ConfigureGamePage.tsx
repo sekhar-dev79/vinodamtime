@@ -294,7 +294,7 @@ export const ConfigureGamePage: React.FC = () => {
                 className={cn(
                   'flex flex-col items-center gap-1 rounded-2xl border-2 p-2.5 sm:p-3 text-center transition-all',
                   active
-                    ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/12 text-[var(--vt-fg)] shadow-sm'
+                    ? 'border-[var(--vt-primary)] bg-[color-mix(in_srgb,var(--vt-primary)_12%,transparent)] text-[var(--vt-fg)] shadow-sm'
                     : 'border-[var(--vt-border)] bg-[var(--vt-bg)] text-[var(--vt-fg-muted)] hover:border-[var(--vt-border-strong)]',
                 )}
               >
@@ -306,7 +306,7 @@ export const ConfigureGamePage: React.FC = () => {
           })}
         </div>
         {config.hostMode === 'only_play' && (
-          <div className="flex items-center justify-between gap-2 rounded-xl bg-[var(--vt-accent)]/12 px-3 py-2 text-xs font-semibold">
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-[color-mix(in_srgb,var(--vt-accent)_12%,transparent)] px-3 py-2 text-xs font-semibold">
             <span>Auto-call enabled! Interval:</span>
             <select
               aria-label="Auto-call speed"
@@ -380,7 +380,7 @@ export const ConfigureGamePage: React.FC = () => {
                   className={cn(
                     'rounded-2xl border-2 p-3 text-left transition-all',
                     config.paymentMode !== 'prepaid'
-                      ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/12 shadow-sm'
+                      ? 'border-[var(--vt-primary)] bg-[color-mix(in_srgb,var(--vt-primary)_12%,transparent)] shadow-sm'
                       : 'border-[var(--vt-border)] bg-[var(--vt-bg)] hover:border-[var(--vt-border-strong)]',
                   )}
                 >
@@ -399,7 +399,7 @@ export const ConfigureGamePage: React.FC = () => {
                   className={cn(
                     'rounded-2xl border-2 p-3 text-left transition-all',
                     config.paymentMode === 'prepaid'
-                      ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/12 shadow-sm'
+                      ? 'border-[var(--vt-primary)] bg-[color-mix(in_srgb,var(--vt-primary)_12%,transparent)] shadow-sm'
                       : 'border-[var(--vt-border)] bg-[var(--vt-bg)] hover:border-[var(--vt-border-strong)]',
                   )}
                 >
@@ -507,7 +507,7 @@ export const ConfigureGamePage: React.FC = () => {
               className={cn(
                 'flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5',
                 p.type === 'full_house'
-                  ? 'border-[var(--vt-accent)] bg-[var(--vt-accent)]/10'
+                  ? 'border-[var(--vt-accent)] bg-[color-mix(in_srgb,var(--vt-accent)_10%,transparent)]'
                   : 'border-[var(--vt-border)] bg-[var(--vt-bg)]',
               )}
             >
@@ -694,7 +694,7 @@ export const ConfigureGamePage: React.FC = () => {
                 {coinEnabled ? ` · ${config.paymentMode === 'prepaid' ? 'Pre-Paid' : 'Post-Paid'}` : ''}
                 {` · ${config.hostMode.replace(/_/g, ' ')}`}
               </p>
-              <p className="font-display text-lg font-extrabold text-[var(--vt-primary)] tabular-nums truncate">
+              <p className="vt-heading text-lg font-extrabold text-[var(--vt-primary)] tabular-nums truncate">
                 {coinEnabled ? `Pool: ${totalPool}` : 'Free Fun Mode'}
               </p>
             </div>

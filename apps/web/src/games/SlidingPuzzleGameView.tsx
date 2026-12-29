@@ -130,7 +130,7 @@ export const SlidingPuzzleGameView: React.FC<{ rng: RandomSource }> = ({ rng }) 
     const next = slideTile(state, idx);
     if (next === state) return;
     if (next.solved) setFinalMs(stage.clockMs());
-    audioManager.playSfx(next.solved ? 'winner' : 'step', 0.92 + Math.random() * 0.16);
+    audioManager.playSfx(next.solved ? 'winner' : 'block-slide', 0.92 + Math.random() * 0.16);
     setPast([...past, state]);
     setHint(null);
     setState(next);

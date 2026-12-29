@@ -59,7 +59,7 @@ export const SoloNumberRush: React.FC = () => {
       audioManager.playSfx('winner');
     } else {
       // The taps climb the scale as the board empties
-      audioManager.playSfx('mark', 0.8 + (0.7 * found) / board.sequence.length);
+      audioManager.playSfx('bubble', 0.8 + (0.7 * found) / board.sequence.length);
       if (moving === 'yes') setBoard(reshuffleRest(board, found + 1, browserRng));
     }
     setFound(found + 1);

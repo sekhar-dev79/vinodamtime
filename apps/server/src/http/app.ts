@@ -23,12 +23,14 @@ import {
 import type { GameId } from '@vinodam/shared-types';
 import type { AppEnv } from '../config/env.js';
 import type { DataStore, SessionRecord } from '../db/store.js';
+import type { AccountService } from '../services/accountService.js';
 import type { JaldiService } from '../services/jaldiService.js';
 import type { RoomService } from '../services/roomService.js';
 import { AppError, toErrorResponse } from '../utils/errors.js';
 import type { AppLogger } from '../utils/logger.js';
+import { createAccountRoutes } from './accountRoutes.js';
 
-interface AuthedRequest extends Request {
+export interface AuthedRequest extends Request {
   session?: SessionRecord;
   sessionToken?: string;
 }
@@ -49,11 +51,25 @@ export function createExpressApp(deps: {
   store: DataStore;
   roomService: RoomService;
   jaldiService: JaldiService;
+  accountService: AccountService;
   onRoomUpdated?: (roomCode: string) => void;
 }) {
-  const { env, logger, store, roomService, jaldiService } = deps;
+  const { env, logger, store, roomService, jaldiService, accountService } = deps;
   const app = express();
   const startedAt = Date.now();
+  const sessionCookie = (days?: number) => ({
+    httpOnly: true,
+    sameSite: env.SESSION_COOKIE_SECURE ? ('none' as const) : ('lax' as const),
+    secure: env.SESSION_COOKIE_SECURE,
+    path: '/',
+    ...(days ? { maxAge: days * 24 * 3600_000 } : {}),
+  });
+  // In production every request comes through the host's Cloudflare, which writes this header itself.
+  // Without it all players would share one limit: the address of the proxy.
+  const clientIp = (req: Request): string => {
+    const cf = env.NODE_ENV === 'production' ? req.headers['cf-connecting-ip'] : undefined;
+    return typeof cf === 'string' && cf ? cf : (req.ip ?? 'unknown');
+  };
   const adminTokenHashes = new Map<string, { email: string; expiresAt: number }>();
 
   app.disable('x-powered-by');
@@ -94,6 +110,7 @@ export function createExpressApp(deps: {
     rateLimit({
       windowMs: env.RATE_LIMIT_WINDOW_MS,
       max: env.RATE_LIMIT_MAX_REQUESTS,
+      keyGenerator: clientIp,
       standardHeaders: true,
       legacyHeaders: false,
       message: { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many requests. Please slow down.' } },
@@ -103,6 +120,7 @@ export function createExpressApp(deps: {
   const joinLimiter = rateLimit({
     windowMs: 60_000,
     max: env.ROOM_JOIN_LIMIT_MAX,
+    keyGenerator: clientIp,
     standardHeaders: true,
     legacyHeaders: false,
     message: { ok: false, error: { code: 'RATE_LIMITED', message: 'Too many room join attempts.' } },
@@ -113,7 +131,7 @@ export function createExpressApp(deps: {
       const token = extractBearerOrCookie(req, env.SESSION_COOKIE_NAME);
       const session = await roomService.resolveSessionToken(token);
       if (!session) throw new AppError('UNAUTHORIZED', 'Please pick a nickname to continue.', 401);
-      req.session = session;
+      req.session = await accountService.keepAlive(session);
       req.sessionToken = token ?? undefined;
       next();
     } catch (err) {
@@ -172,7 +190,7 @@ export function createExpressApp(deps: {
     }
   });
 
-  // Guest session & optional account placeholders
+  // Guest session
   api.post('/auth/guest', async (req, res, next) => {
     try {
       const parsed = guestSessionCreateSchema.safeParse(req.body);
@@ -180,13 +198,7 @@ export function createExpressApp(deps: {
         throw new AppError('VALIDATION_ERROR', parsed.error.issues[0]?.message ?? 'Invalid profile.', 400, parsed.error.flatten());
       }
       const { session, token } = await roomService.createGuestSession(parsed.data);
-      res.cookie(env.SESSION_COOKIE_NAME, token, {
-        httpOnly: true,
-        sameSite: env.SESSION_COOKIE_SECURE ? 'none' : 'lax',
-        secure: env.SESSION_COOKIE_SECURE,
-        maxAge: env.SESSION_TTL_HOURS * 3600_000,
-        path: '/',
-      });
+      res.cookie(env.SESSION_COOKIE_NAME, token, sessionCookie(env.SESSION_TTL_HOURS / 24));
       res.status(201).json({ ok: true, data: { session, token } });
     } catch (err) {
       next(err);
@@ -203,7 +215,13 @@ export function createExpressApp(deps: {
       if (!parsed.success) {
         throw new AppError('VALIDATION_ERROR', 'Invalid profile update.', 400, parsed.error.flatten());
       }
+      const { preferences, nickname, avatarId } = parsed.data;
+      // An account keeps its own name and character, and the same settings on every device
+      if (req.session!.linkedUserId && (nickname || avatarId)) {
+        await accountService.updateAccount(req.session!, { ...(nickname ? { displayName: nickname } : {}), ...(avatarId ? { avatarId } : {}) });
+      }
       const updated = await roomService.updateProfile(req.session!, parsed.data);
+      if (preferences) await accountService.savePreferences(req.session!, updated.preferences);
       res.json({ ok: true, data: updated });
     } catch (err) {
       next(err);
@@ -214,46 +232,14 @@ export function createExpressApp(deps: {
     try {
       const token = extractBearerOrCookie(req, env.SESSION_COOKIE_NAME);
       if (token) await store.revokeSession(hashOpaqueToken(token));
-      res.clearCookie(env.SESSION_COOKIE_NAME, { path: '/' });
+      res.clearCookie(env.SESSION_COOKIE_NAME, sessionCookie());
       res.json({ ok: true, data: { loggedOut: true } });
     } catch (err) {
       next(err);
     }
   });
 
-  api.post('/auth/google', (_req, res) => {
-    if (!env.GOOGLE_CLIENT_ID) {
-      res.status(503).json({
-        ok: false,
-        error: {
-          code: 'NOT_CONFIGURED',
-          message: 'Google Sign-In requires GOOGLE_CLIENT_ID configuration. Guest gameplay remains fully available.',
-        },
-      });
-      return;
-    }
-    res.status(501).json({
-      ok: false,
-      error: { code: 'NOT_IMPLEMENTED', message: 'Google token verification adapter pending OAuth credentials.' },
-    });
-  });
-
-  api.post('/auth/email/request', (_req, res) => {
-    if (!env.SMTP_URL) {
-      res.status(503).json({
-        ok: false,
-        error: {
-          code: 'NOT_CONFIGURED',
-          message: 'Passwordless email sign-in requires SMTP_URL configuration. Guest gameplay remains fully available.',
-        },
-      });
-      return;
-    }
-    res.status(501).json({
-      ok: false,
-      error: { code: 'NOT_IMPLEMENTED', message: 'Email dispatch adapter pending SMTP configuration.' },
-    });
-  });
+  api.use(createAccountRoutes({ env, store, roomService, accountService, requireAuth, clientIp, sessionCookie }));
 
   // Rooms
   api.post('/rooms', requireAuth, async (req: AuthedRequest, res, next) => {

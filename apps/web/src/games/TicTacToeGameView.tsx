@@ -84,10 +84,10 @@ export const TicTacToeGameView: React.FC<TicTacToeGameViewProps> = ({ state, pla
     const was = heard.current;
     heard.current = state;
     if (state.moves !== was.moves + 1) return;
-    audioManager.playSfx('mark', isX(state.board[state.lastCell!] ?? state.playerOrder[0]) ? 1 : 0.84);
+    audioManager.playSfx(isX(state.board[state.lastCell!] ?? state.playerOrder[0]) ? 'chalk-x' : 'chalk-o');
     const taken = state.localWinners?.filter(Boolean).length ?? 0;
-    if (state.winningLine) audioManager.playSfx('claim');
-    else if (taken > (was.localWinners?.filter(Boolean).length ?? 0)) audioManager.playSfx('capture');
+    if (state.winningLine) audioManager.playSfx('chalk-line');
+    else if (taken > (was.localWinners?.filter(Boolean).length ?? 0)) audioManager.playSfx('chalk-line', 0.8);
   }, [state]);
 
   const cell = (i: number, where: string, taken: boolean) => {

@@ -257,21 +257,21 @@ export const RoomLobbyPage: React.FC = () => {
 
       {/* Jaldi Five Live Group Pool Banner */}
       {isJaldi && (
-        <Card className="p-3.5 sm:p-4 border-2 border-[var(--vt-accent)]/40 bg-[var(--vt-surface-muted)]/60">
+        <Card className="p-3.5 sm:p-4 border-2 border-[color-mix(in_srgb,var(--vt-accent)_40%,transparent)] bg-[color-mix(in_srgb,var(--vt-surface-muted)_60%,transparent)]">
           <div className="grid grid-cols-3 gap-2 text-center">
             <div>
               <span className="block text-[10px] sm:text-xs font-bold uppercase text-[var(--vt-fg-muted)]">Members</span>
-              <span className="font-display text-xl sm:text-2xl font-extrabold tabular-nums">{room.players.length}</span>
+              <span className="vt-heading text-xl sm:text-2xl font-extrabold tabular-nums">{room.players.length}</span>
             </div>
             <div>
               <span className="block text-[10px] sm:text-xs font-bold uppercase text-[var(--vt-fg-muted)]">Total Tickets</span>
-              <span className="font-display text-xl sm:text-2xl font-extrabold tabular-nums text-[var(--vt-primary)]">{totalTickets}</span>
+              <span className="vt-heading text-xl sm:text-2xl font-extrabold tabular-nums text-[var(--vt-primary)]">{totalTickets}</span>
             </div>
             <div>
               <span className="block text-[10px] sm:text-xs font-bold uppercase text-[var(--vt-fg-muted)]">
                 Pool ({ticketCost > 0 ? `${ticketCost}/tkt` : 'Free'})
               </span>
-              <span className="font-display text-xl sm:text-2xl font-extrabold tabular-nums text-[var(--vt-accent)]">
+              <span className="vt-heading text-xl sm:text-2xl font-extrabold tabular-nums text-[var(--vt-accent)]">
                 {ticketCost > 0 ? totalPool : 'Free'}
               </span>
             </div>
@@ -491,7 +491,7 @@ export const RoomLobbyPage: React.FC = () => {
             <p className="text-[11px] font-bold uppercase text-[var(--vt-fg-muted)]">
               {isJaldi ? `${totalTickets} ticket${totalTickets === 1 ? '' : 's'}` : `${room.players.length} player${room.players.length === 1 ? '' : 's'}`}
             </p>
-            <p className="font-display text-lg font-extrabold text-[var(--vt-primary)] leading-tight tabular-nums truncate">
+            <p className="vt-heading text-lg font-extrabold text-[var(--vt-primary)] leading-tight tabular-nums truncate">
               {isJaldi ? (ticketCost > 0 ? `Pool: ${totalPool}` : 'Free Fun Game') : selectedGame?.name}
             </p>
           </div>

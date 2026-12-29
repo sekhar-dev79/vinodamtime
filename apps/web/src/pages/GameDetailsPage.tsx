@@ -1,82 +1,94 @@
 import React from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Users, WifiOff } from 'lucide-react';
+import { ArrowLeft, Clock, Play, Trophy, Users, WifiOff } from 'lucide-react';
 import { GAME_CATALOG } from '@vinodam/config';
-import { Badge, Button, Card } from '@vinodam/ui';
+import { Button, Card } from '@vinodam/ui';
 import { GameArtwork } from '../components/GameArtwork';
+import { SectionTitle } from '../components/PlayerBits';
+import { formatPlayTime, formatWinRate } from '../components/progress';
+import { HOW_TO_PLAY } from '../lib/howToPlay';
+import { moodCssVars, GAME_MOODS } from '../stage/moods';
+import { useStats } from '../state/useProgress';
 
 export const GameDetailsPage: React.FC = () => {
   const { gameId } = useParams();
   const game = GAME_CATALOG.find((g) => g.id === gameId);
+  const tally = useStats().games[game?.id ?? 'ludo'];
 
   if (!game) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-12 text-center">
-        <h1 className="font-display text-2xl font-bold">Game not found</h1>
-        <Link to="/games" className="mt-4 inline-block"><Button>Back to Games</Button></Link>
+      <div className="mx-auto max-w-lg px-4 py-12">
+        <Card className="space-y-4 p-8 text-center">
+          <h1 className="vt-heading text-3xl font-extrabold">No such game</h1>
+          <Link to="/games" className="inline-block"><Button>See all games</Button></Link>
+        </Card>
       </div>
     );
   }
+  const rules = HOW_TO_PLAY[game.id];
+  const online = game.supportedModes.includes('online_private');
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 sm:py-8 space-y-6">
-      <Link to="/games" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]">
-        <ArrowLeft className="h-4 w-4" /> Back to Games
+    <div className="mx-auto max-w-4xl space-y-8 px-4 py-6 sm:py-8">
+      <Link to="/games" className="inline-flex min-h-[44px] items-center gap-1.5 text-sm font-bold underline-offset-4 hover:underline">
+        <ArrowLeft className="h-4 w-4" /> All games
       </Link>
 
-      <Card className="p-6">
-        <div className="grid gap-6 md:grid-cols-12 md:items-center">
-          <div className="md:col-span-5">
-            <GameArtwork gameId={game.id} className="h-44" />
-          </div>
-          <div className="md:col-span-7 space-y-3">
-            <div className="flex flex-wrap gap-2">
-              {game.status === 'available' ? <Badge tone="success">Playable Now</Badge> : <Badge tone="warning">Coming Soon</Badge>}
-              {game.offlineCapable && <Badge tone="primary"><WifiOff className="h-3 w-3" /> Offline Capable</Badge>}
-              <Badge tone="neutral">v{game.version}</Badge>
-            </div>
-            <h1 className="font-display text-3xl font-extrabold">{game.name}</h1>
-            {game.teluguName && <p className="text-sm font-semibold text-[var(--vt-primary)]">{game.teluguName}</p>}
-            <p className="text-sm sm:text-base text-[var(--vt-fg-muted)]">{game.shortDescription}</p>
-            <div className="flex flex-wrap gap-3 text-sm">
-              <span className="inline-flex items-center gap-1 font-medium"><Users className="h-4 w-4" /> {game.minPlayers}–{game.maxPlayers} players</span>
-              <span>Duration: {game.approxDurationMinutes}</span>
-            </div>
-            <div className="flex flex-wrap gap-2 pt-2">
-              {game.status === 'available' ? (
-                <>
-                  {game.supportedModes.includes('online_private') && (
-                    <Link to={`/rooms/create?game=${game.id}`}><Button>Create Private Room</Button></Link>
-                  )}
-                  {game.supportedModes.includes('solo') && (
-                    <Link to={`/solo/${game.id}`}><Button variant="accent">Play Solo / Offline</Button></Link>
-                  )}
-                </>
-              ) : (
-                <Button disabled>Coming Soon</Button>
-              )}
-            </div>
+      <section className="grid items-center gap-6 md:grid-cols-5">
+        <div className="vt-poster p-6 md:col-span-2" style={moodCssVars(GAME_MOODS[game.id])}>
+          <GameArtwork gameId={game.id} className="vt-poster-art h-40 w-full sm:h-48" />
+        </div>
+        <div className="md:col-span-3">
+          <h1 className="vt-heading text-5xl font-extrabold leading-none sm:text-6xl">{game.name}</h1>
+          <p className="mt-3 max-w-prose text-lg font-semibold leading-snug">{game.shortDescription}</p>
+          <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm font-bold">
+            <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" /> {game.maxPlayers === 1 ? '1 player' : `${game.minPlayers} to ${game.maxPlayers} players`}</span>
+            <span className="inline-flex items-center gap-1.5"><Clock className="h-4 w-4" /> {game.approxDurationMinutes.replace('–', ' to ')}</span>
+            {game.offlineCapable && <span className="inline-flex items-center gap-1.5"><WifiOff className="h-4 w-4" /> Works without internet</span>}
+          </p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            {game.supportedModes.includes('solo') && (
+              <Link to={`/solo/${game.id}`}><Button size="lg"><Play className="h-5 w-5" /> Play now</Button></Link>
+            )}
+            {online && (
+              <Link to={`/rooms/create?game=${game.id}`}><Button size="lg" variant="paper"><Users className="h-5 w-5" /> Play with friends</Button></Link>
+            )}
           </div>
         </div>
-      </Card>
+      </section>
 
-      <Card className="p-6 space-y-3">
-        <h2 className="font-display text-xl font-bold">Supported Modes & Highlights</h2>
-        <div className="flex flex-wrap gap-2">
-          {game.supportedModes.map((m) => (
-            <Badge key={m} tone="neutral">
-              <CheckCircle2 className="h-3 w-3 text-emerald-600" /> {m.replace(/_/g, ' ')}
-            </Badge>
-          ))}
-        </div>
-        {game.id === 'jaldi-five' && (
-          <div className="mt-4 space-y-2 text-sm text-[var(--vt-fg-muted)]">
-            <p><strong>Ticket structure:</strong> Traditional 3×9 grid, 15 unique numbers, 5 per row, 1–3 per column, strictly ascending columns (1–9, 10–19, ..., 80–90).</p>
-            <p><strong>Patterns:</strong> Early Five, Early Seven, Early Ten, Top/Middle/Bottom Lines, Four Corners, Top/Bottom Corners, Breakfast, Lunch, Dinner, Center Number, First/Last Column, Two-Line combos, Odd/Even, Full House (1st/2nd/3rd), and safe declarative custom builder.</p>
-            <p><strong>Fairness:</strong> Independent CSPRNG domains for tickets and number permutation, SHA-256 commitment published before draw #1, full browser Web Crypto verification after settlement.</p>
-          </div>
-        )}
-      </Card>
+      <section>
+        <SectionTitle>How to play</SectionTitle>
+        <Card className="p-5 sm:p-6">
+          <p className="text-lg font-extrabold leading-snug">{rules.goal}</p>
+          <ul className="mt-4 space-y-2.5">
+            {rules.steps.map((step) => (
+              <li key={step} className="flex gap-3 font-semibold leading-snug">
+                <span className="mt-[0.4em] h-2.5 w-2.5 shrink-0 rounded-full bg-[var(--vt-primary)]" aria-hidden="true" />
+                <span className="max-w-prose">{step}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </section>
+
+      <section>
+        <SectionTitle more={{ to: `/ranks?by=wins&game=${game.id}`, label: 'Who is best' }}>You and {game.name}</SectionTitle>
+        <Card className="p-5 font-semibold sm:p-6">
+          {tally?.plays ? (
+            <p>
+              {tally.plays.toLocaleString()} {tally.plays === 1 ? 'game' : 'games'} finished in {formatPlayTime(tally.timeMs)}, {tally.wins.toLocaleString()} won ({formatWinRate(tally)}).
+              {Object.entries(tally.best).map(([variant, best]) => (
+                <span key={variant} className="mt-2 flex items-center gap-1.5 font-extrabold">
+                  <Trophy className="h-4 w-4 shrink-0 text-[var(--vt-accent)]" /> Best{variant && `, ${variant}`}: {best.label}
+                </span>
+              ))}
+            </p>
+          ) : (
+            <p>You have not finished a game yet.</p>
+          )}
+        </Card>
+      </section>
     </div>
   );
 };

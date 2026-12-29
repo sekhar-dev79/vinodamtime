@@ -41,7 +41,7 @@ export const GuestOnboardingCard: React.FC<{
 
   return (
     <Card className="p-4 sm:p-6 max-w-xl mx-auto">
-      <h2 className="font-display text-xl font-bold">{title}</h2>
+      <h2 className="vt-heading text-xl font-bold">{title}</h2>
       <p className="mt-1 text-sm text-[var(--vt-fg-muted)]">
         No email, phone, or password required. Pick a nickname and anime character to play right away.
       </p>

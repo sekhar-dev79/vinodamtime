@@ -1,35 +1,11 @@
+import { EFFECTS, SoundKit, type SfxType } from './effects.js';
 import { getNumberAnnouncementText, getSpeechLangTag } from '@vinodam/localization';
 import type { Locale } from '@vinodam/shared-types';
 import { AmbienceEngine, type AmbienceMood } from './ambience.js';
 
 export type { AmbienceMood } from './ambience.js';
 
-export type SfxType =
-  | 'draw'
-  | 'mark'
-  | 'claim'
-  | 'winner'
-  | 'start'
-  | 'complete'
-  | 'error'
-  | 'pause'
-  | 'dice'
-  | 'hop'
-  | 'capture'
-  | 'ladder'
-  | 'snake'
-  | 'correct'
-  | 'wrong'
-  | 'merge'
-  | 'word'
-  | 'step'
-  | 'flip'
-  | 'tick'
-  | 'go'
-  | 'whoosh'
-  | 'boom'
-  | 'fanfare'
-  | 'defeat';
+export type { SfxType } from './effects.js';
 
 /** Gameplay moments broadcast to visual effects & haptics (fires even when sound is muted) */
 export type GameFeelEvent = SfxType | 'carrom-hit' | 'carrom-pocket' | 'carrom-queen' | 'carrom-foul';
@@ -37,16 +13,28 @@ export type GameFeelEvent = SfxType | 'carrom-hit' | 'carrom-pocket' | 'carrom-q
 /** Vibration patterns (ms) — only for moments that should be *felt*, never for routine taps */
 const HAPTICS: Partial<Record<GameFeelEvent, number | number[]>> = {
   dice: 18,
-  capture: [24, 30, 36],
+  'ludo-hit': [24, 30, 36],
+  'ludo-home': [14, 26, 14],
+  'chess-take': 20,
+  'chess-check': [16, 30, 16],
+  'disc-jump': 22,
+  'disc-drop': 14,
   snake: [40, 30, 60],
   ladder: [12, 24, 12, 24, 12],
-  correct: 14,
+  'quiz-right': 14,
+  'card-pair': [10, 24, 14],
   word: [12, 28, 18],
-  wrong: 46,
+  'quiz-wrong': 46,
+  smudge: 40,
+  'too-soon': 46,
+  'pen-wrong': 34,
+  bump: 26,
   error: 28,
   winner: [30, 40, 30, 40, 80],
   boom: [90, 40, 130],
   go: 22,
+  signal: 24,
+  badge: [20, 40, 30],
   'carrom-hit': 10,
   'carrom-pocket': [16, 24, 30],
   'carrom-queen': [20, 24, 20, 24, 44],
@@ -68,6 +56,7 @@ class VinodamAudioManager {
   private queue: Array<{ text: string; locale: Locale }> = [];
   private speaking = false;
   private noiseBuf: AudioBuffer | null = null;
+  private bus: { input: GainNode; noise: AudioBuffer } | null = null;
   private hapticsEnabled = true;
   private listeners = new Set<(event: GameFeelEvent) => void>();
   private ambience: AmbienceEngine | null = null;
@@ -167,23 +156,36 @@ class VinodamAudioManager {
     }
   }
 
-  /** One short woody knock: filtered noise with a pitched body */
-  private playKnock(offset: number, freq: number, level: number): void {
-    const noise = this.getNoiseBuffer();
-    if (!this.ctx || !noise) return;
-    const at = this.ctx.currentTime + offset;
-    const src = this.ctx.createBufferSource();
-    const filter = this.ctx.createBiquadFilter();
-    const gain = this.ctx.createGain();
-    src.buffer = noise;
-    filter.type = 'bandpass';
-    filter.frequency.value = freq;
-    filter.Q.value = 5;
-    gain.gain.setValueAtTime(this.volume * level * 2.2, at);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.06);
-    src.connect(filter).connect(gain).connect(this.ctx.destination);
-    src.start(at);
-    src.stop(at + 0.07);
+  /** Everything goes through one limiter, with a little of the room added, so loud moments never crackle */
+  private getBus(): { input: GainNode; noise: AudioBuffer } | null {
+    if (!this.ctx) return null;
+    if (this.bus) return this.bus;
+    const { ctx } = this;
+    const input = ctx.createGain();
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.ratio.value = 6;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
+    input.connect(limiter).connect(ctx.destination);
+
+    const seconds = 0.5;
+    const room = ctx.createBuffer(2, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = room.getChannelData(c);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2);
+    }
+    const reverb = ctx.createConvolver();
+    reverb.buffer = room;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.16;
+    input.connect(reverb).connect(wet).connect(limiter);
+
+    const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const n = noise.getChannelData(0);
+    for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+    this.bus = { input, noise };
+    return this.bus;
   }
 
   /** `pitch` shifts the whole effect, e.g. each hop of a token a little higher than the last */
@@ -192,137 +194,10 @@ class VinodamAudioManager {
     if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
     try {
       if (!this.unlocked) this.unlock();
-      if (!this.ctx) return;
-
-      const now = this.ctx.currentTime;
-      const playTone = (freq: number, startOffset: number, duration: number, wave: OscillatorType = 'sine', gainScale = 0.16) => {
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = wave;
-        osc.frequency.setValueAtTime(freq * pitch, now + startOffset);
-        gain.gain.setValueAtTime(0.0001, now + startOffset);
-        gain.gain.exponentialRampToValueAtTime(Math.max(0.001, this.volume * gainScale), now + startOffset + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now + startOffset);
-        osc.stop(now + startOffset + duration + 0.02);
-      };
-
-      switch (type) {
-        case 'draw':
-          playTone(587.33, 0, 0.12, 'triangle', 0.18);
-          playTone(880, 0.06, 0.16, 'sine', 0.12);
-          break;
-        case 'mark':
-          playTone(660, 0, 0.08, 'sine', 0.12);
-          break;
-        case 'claim':
-          playTone(523.25, 0, 0.1, 'triangle', 0.15);
-          playTone(659.25, 0.09, 0.12, 'triangle', 0.15);
-          break;
-        case 'winner':
-          playTone(523.25, 0, 0.18, 'triangle', 0.2);
-          playTone(659.25, 0.12, 0.18, 'triangle', 0.2);
-          playTone(783.99, 0.24, 0.22, 'triangle', 0.22);
-          playTone(1046.5, 0.36, 0.4, 'sine', 0.22);
-          break;
-        case 'start':
-          playTone(440, 0, 0.14, 'triangle', 0.16);
-          playTone(554.37, 0.12, 0.14, 'triangle', 0.16);
-          playTone(659.25, 0.24, 0.24, 'triangle', 0.18);
-          break;
-        case 'complete':
-          playTone(523.25, 0, 0.2, 'sine', 0.18);
-          playTone(659.25, 0.15, 0.2, 'sine', 0.18);
-          playTone(783.99, 0.3, 0.2, 'sine', 0.18);
-          playTone(1046.5, 0.45, 0.45, 'triangle', 0.22);
-          break;
-        case 'pause':
-          playTone(440, 0, 0.16, 'sine', 0.12);
-          playTone(349.23, 0.12, 0.2, 'sine', 0.12);
-          break;
-        case 'error':
-          playTone(220, 0, 0.14, 'sawtooth', 0.08);
-          playTone(185, 0.12, 0.18, 'sawtooth', 0.08);
-          break;
-        case 'dice':
-          // A hollow cup rattle, then the cube knocking on wood as it settles
-          for (let i = 0; i < 7; i++) this.playKnock(i * 0.055, 1500 + Math.random() * 1300, 0.16 + Math.random() * 0.1);
-          [0.42, 0.5, 0.55].forEach((t, i) => this.playKnock(t, 620 - i * 90, 0.5 - i * 0.13));
-          break;
-        case 'hop':
-          playTone(480, 0, 0.055, 'sine', 0.1);
-          playTone(620, 0.025, 0.045, 'triangle', 0.08);
-          break;
-        case 'capture':
-          playTone(340, 0, 0.07, 'sawtooth', 0.11);
-          playTone(180, 0.05, 0.12, 'triangle', 0.14);
-          playTone(740, 0.11, 0.16, 'sine', 0.12);
-          break;
-        case 'ladder':
-          playTone(392, 0, 0.09, 'triangle', 0.14);
-          playTone(493.88, 0.08, 0.09, 'triangle', 0.14);
-          playTone(587.33, 0.16, 0.09, 'triangle', 0.15);
-          playTone(783.99, 0.24, 0.22, 'sine', 0.18);
-          break;
-        case 'snake':
-          playTone(560, 0, 0.12, 'sawtooth', 0.08);
-          playTone(420, 0.09, 0.12, 'sawtooth', 0.08);
-          playTone(280, 0.18, 0.14, 'sawtooth', 0.08);
-          playTone(190, 0.28, 0.22, 'sine', 0.11);
-          break;
-        case 'correct':
-          playTone(587.33, 0, 0.09, 'triangle', 0.15);
-          playTone(880, 0.08, 0.2, 'sine', 0.18);
-          break;
-        case 'wrong':
-          playTone(240, 0, 0.12, 'sawtooth', 0.09);
-          playTone(170, 0.1, 0.2, 'sawtooth', 0.09);
-          break;
-        case 'merge':
-          playTone(520, 0, 0.07, 'sine', 0.13);
-          playTone(780, 0.04, 0.11, 'triangle', 0.14);
-          break;
-        case 'word':
-          playTone(523.25, 0, 0.08, 'sine', 0.13);
-          playTone(659.25, 0.06, 0.09, 'sine', 0.14);
-          playTone(1046.5, 0.12, 0.22, 'triangle', 0.16);
-          break;
-        case 'step':
-          playTone(420, 0, 0.032, 'sine', 0.065);
-          break;
-        case 'flip':
-          playTone(720, 0, 0.04, 'sine', 0.07);
-          playTone(960, 0.03, 0.05, 'triangle', 0.06);
-          break;
-        case 'tick':
-          playTone(560, 0, 0.09, 'triangle', 0.14);
-          break;
-        case 'go':
-          playTone(880, 0, 0.26, 'triangle', 0.18);
-          playTone(1318.5, 0.03, 0.32, 'sine', 0.12);
-          break;
-        case 'whoosh':
-          playTone(240, 0, 0.12, 'sine', 0.1);
-          playTone(420, 0.07, 0.14, 'sine', 0.09);
-          playTone(700, 0.15, 0.2, 'triangle', 0.09);
-          break;
-        case 'boom':
-          playTone(110, 0, 0.5, 'sawtooth', 0.2);
-          playTone(62, 0.02, 0.8, 'sine', 0.34);
-          playTone(180, 0.01, 0.16, 'square', 0.09);
-          break;
-        case 'fanfare':
-          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, i * 0.11, 0.2, 'triangle', 0.18));
-          [783.99, 1046.5, 1318.5].forEach((f) => playTone(f, 0.52, 0.9, 'triangle', 0.13));
-          playTone(261.63, 0.52, 0.9, 'sine', 0.18);
-          break;
-        case 'defeat':
-          [440, 392, 349.23, 293.66].forEach((f, i) => playTone(f, i * 0.17, 0.3, 'sine', 0.14));
-          break;
-      }
+      const bus = this.getBus();
+      if (!this.ctx || !bus) return;
+      bus.input.gain.value = this.volume;
+      EFFECTS[type](new SoundKit(this.ctx, bus.input, bus.noise, pitch));
     } catch {
       // Never break gameplay due to audio hardware errors
     }

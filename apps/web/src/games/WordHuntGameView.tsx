@@ -194,7 +194,7 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({ state, playe
     if (picked?.from === idx) setPicked(null);
     else if (picked && resolveStraightLineCells(n, picked.from, idx)) claim(picked.from, idx);
     else {
-      audioManager.playSfx('step');
+      audioManager.playSfx('letter');
       setPicked({ from: idx, to: idx });
     }
   };
@@ -230,7 +230,7 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({ state, playe
               if (!d || d.id !== e.pointerId) return;
               const to = snap(d.from, cellAt(e));
               if (to === (picked?.from === d.from ? picked.to : d.from)) return;
-              audioManager.playSfx('step', 1 + Math.abs(to - d.from) / (n * n));
+              audioManager.playSfx('letter', 1 + Math.abs(to - d.from) / (n * n));
               setPicked({ from: d.from, to });
             }}
             onPointerUp={(e) => {

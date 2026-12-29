@@ -1,8 +1,10 @@
 import { create } from 'zustand';
+import { ApiClientError } from '@vinodam/api-client';
 import { audioManager } from '@vinodam/audio';
 import {
   buildThemeCssVars,
   DEFAULT_USER_PREFERENCES,
+  normalizeThemeId,
   resolveEffectiveAppearance,
   resolveThemeDefinition,
 } from '@vinodam/config';
@@ -22,12 +24,17 @@ import { apiClient, SOCKET_URL } from '../lib/env';
 const TOKEN_KEY = 'vt_session_token';
 const PREFS_KEY = 'vt_prefs_v1';
 
+/** Saved settings may be from an older version: fill the gaps and swap a retired theme for a current one */
+function completePreferences(saved: Partial<UserPreferences>): UserPreferences {
+  return { ...DEFAULT_USER_PREFERENCES, ...saved, theme: normalizeThemeId(saved.theme) };
+}
+
 function readSyncPreferences(): UserPreferences {
   if (typeof localStorage === 'undefined') return DEFAULT_USER_PREFERENCES;
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return DEFAULT_USER_PREFERENCES;
-    return { ...DEFAULT_USER_PREFERENCES, ...(JSON.parse(raw) as Partial<UserPreferences>) };
+    return completePreferences(JSON.parse(raw) as Partial<UserPreferences>);
   } catch {
     return DEFAULT_USER_PREFERENCES;
   }
@@ -66,6 +73,9 @@ interface AppState {
   setPreferences: (patch: Partial<UserPreferences>) => void;
   triggerCelebration: () => void;
   ensureGuestSession: (nickname: string, avatarId: string) => Promise<PlayerSessionDto>;
+  /** Use the session the server just opened, with the settings that belong to it */
+  adoptSession: (opened: { session: PlayerSessionDto; token: string }) => void;
+  dropSession: () => void;
   logout: () => Promise<void>;
   connectSocket: () => VinodamSocket;
   setRoom: (room: RoomDto | null) => void;
@@ -130,6 +140,7 @@ function applyPrefsToDom(rawPrefs: UserPreferences) {
   for (const [k, v] of Object.entries(vars)) {
     root.style.setProperty(k, v);
   }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', vars['--vt-surface']!);
 
   // Persist lightweight synchronous boot snapshot so initial load never flashes wrong theme
   try {
@@ -161,6 +172,18 @@ function applyPrefsToDom(rawPrefs: UserPreferences) {
   });
 }
 
+let preferenceTimer: ReturnType<typeof setTimeout> | undefined;
+
+function keepPreferences(prefs: UserPreferences) {
+  try {
+    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore
+  }
+  applyPrefsToDom(prefs);
+  void saveLocalPreferences(prefs);
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   session: null,
   token: typeof localStorage !== 'undefined' ? localStorage.getItem(TOKEN_KEY) : null,
@@ -185,7 +208,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     applyPrefsToDom(syncPrefs);
     const saved = await loadLocalPreferences();
     if (saved && typeof localStorage !== 'undefined' && !localStorage.getItem(PREFS_KEY)) {
-      const merged = { ...DEFAULT_USER_PREFERENCES, ...saved };
+      const merged = completePreferences(saved);
       set({ preferences: merged });
       applyPrefsToDom(merged);
     }
@@ -204,25 +227,42 @@ export const useAppStore = create<AppState>((set, get) => ({
       const session = await apiClient.getSession();
       set({ session, token, sessionChecked: true });
       get().connectSocket();
-    } catch {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(TOKEN_KEY);
-      apiClient.setToken(null);
-      set({ session: null, token: null, sessionChecked: true });
+    } catch (err) {
+      // Only the server can end a session. Without a connection it is still good.
+      if (err instanceof ApiClientError && err.status === 401) get().dropSession();
+      set({ sessionChecked: true });
     }
+  },
+
+  adoptSession({ session, token }) {
+    localStorage.setItem(TOKEN_KEY, token);
+    apiClient.setToken(token);
+    // The old connection still speaks for whoever was here before
+    get().socket?.disconnect();
+    set({ session, token, sessionChecked: true, socket: null });
+    if (session.preferences) {
+      const own = completePreferences(session.preferences);
+      set({ preferences: own });
+      keepPreferences(own);
+    }
+    get().connectSocket();
+  },
+
+  dropSession() {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(TOKEN_KEY);
+    apiClient.setToken(null);
+    get().socket?.disconnect();
+    set({ session: null, token: null, socket: null, room: null, jaldiState: null, genericGameState: null, connectionStatus: 'disconnected' });
   },
 
   setPreferences(patch) {
     const next = { ...get().preferences, ...patch };
     set({ preferences: next });
-    try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(next));
-    } catch {
-      // ignore
-    }
-    applyPrefsToDom(next);
-    void saveLocalPreferences(next);
+    keepPreferences(next);
     if (get().session) {
-      void apiClient.updateProfile({ preferences: next }).catch(() => {});
+      // A slider sends many changes: only where it comes to rest matters
+      clearTimeout(preferenceTimer);
+      preferenceTimer = setTimeout(() => void apiClient.updateProfile({ preferences: next }).catch(() => {}), 600);
     }
   },
 
@@ -233,32 +273,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       avatarId,
       preferences: prefs,
     });
-    if (typeof localStorage !== 'undefined') localStorage.setItem(TOKEN_KEY, token);
-    apiClient.setToken(token);
-    set({ session, token, sessionChecked: true });
-    const oldSock = get().socket;
-    if (oldSock) {
-      oldSock.disconnect();
-      set({ socket: null });
-    }
-    get().connectSocket();
+    get().adoptSession({ session, token });
     return session;
   },
 
   async logout() {
+    clearTimeout(preferenceTimer);
     await apiClient.logout().catch(() => {});
-    if (typeof localStorage !== 'undefined') localStorage.removeItem(TOKEN_KEY);
-    apiClient.setToken(null);
-    get().socket?.disconnect();
-    set({
-      session: null,
-      token: null,
-      socket: null,
-      room: null,
-      jaldiState: null,
-      genericGameState: null,
-      connectionStatus: 'disconnected',
-    });
+    get().dropSession();
   },
 
   connectSocket() {

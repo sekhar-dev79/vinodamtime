@@ -90,7 +90,7 @@ export function useSquareBoard({
       else if (movable(sq)) {
         if (e.detail === 0) onSelect(from === sq ? null : sq);
       } else {
-        if (refuses(sq)) audioManager.playSfx('flip', 0.7);
+        if (refuses(sq)) audioManager.playSfx('error');
         onSelect(null);
       }
     },

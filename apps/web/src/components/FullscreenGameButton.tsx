@@ -67,7 +67,7 @@ export const FullscreenGameButton: React.FC<FullscreenGameButtonProps> = ({
         aria-label="Exit Full Screen"
         title="Exit Full Screen (Esc)"
         className={cn(
-          'fixed top-2 right-2 z-50 inline-flex items-center gap-1.5 rounded-full border border-[var(--vt-border-strong)] bg-[var(--vt-surface)]/95 px-3 py-1.5 text-xs font-extrabold text-[var(--vt-fg)] shadow-lg hover:bg-[var(--vt-surface-muted)] active:scale-95 transition-transform',
+          'fixed top-2 right-2 z-50 inline-flex items-center gap-1.5 rounded-full border border-[var(--vt-border-strong)] bg-[color-mix(in_srgb,var(--vt-surface)_95%,transparent)] px-3 py-1.5 text-xs font-extrabold text-[var(--vt-fg)] shadow-lg hover:bg-[var(--vt-surface-muted)] active:scale-95 transition-transform',
           className,
         )}
       >

@@ -38,6 +38,7 @@ import type {
 import { jaldiFiveConfigSchema } from '@vinodam/validation';
 import type { ClaimRecord, DataStore, GameRecord, TicketRecord } from '../db/store.js';
 import { AppError } from '../utils/errors.js';
+import type { OnlineResult } from './accountService.js';
 import type { RoomService } from './roomService.js';
 
 export interface JaldiEventHooks {
@@ -76,6 +77,8 @@ export class JaldiService {
   private readonly timers = new Map<string, ReturnType<typeof setInterval>>();
   private readonly idempotencyCache = new Map<string, unknown>();
   private hooks: JaldiEventHooks = {};
+  /** Called once for every game played to its end */
+  onFinished: (result: OnlineResult) => void = () => {};
 
   constructor(
     private readonly store: DataStore,
@@ -1085,6 +1088,18 @@ export class JaldiService {
       nowIso,
       isPostpaid ? { refunds: resolution.refunds, bonuses: resolution.bonuses } : undefined,
     );
+    // Full House wins the game. A smaller prize is a good evening, not a win, and not a loss either.
+    const fullHouse = new Set(accepted.filter((c) => c.patternId.startsWith('full_house')).map((c) => c.playerId));
+    this.onFinished({
+      gameId: game.gameId,
+      gameType: 'jaldi-five',
+      startedAt: game.startedAt,
+      completedAt: nowIso,
+      players: result.playerSummaries.map(({ playerId }) => ({
+        playerId,
+        kind: fullHouse.has(playerId) ? 'win' : fullHouse.size === 0 || uniqueWinners.has(playerId) ? 'done' : 'loss',
+      })),
+    });
 
     const room = await this.store.getRoom(game.roomCode);
     if (room) {

@@ -185,8 +185,8 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({ state, m
     const n2 = mine.score - was.score;
     if (n2 > 0) setGain({ n: n2, at: mine.moves });
     if (mine.reachedTarget) audioManager.playSfx('winner');
-    else if (n2 > 0) audioManager.playSfx('merge', 0.8 + Math.min(1, Math.log2(n2) / 11));
-    else audioManager.playSfx('step');
+    else if (n2 > 0) audioManager.playSfx('tile-merge', 0.8 + Math.min(1, Math.log2(n2) / 11));
+    else audioManager.playSfx('tile-slide');
   }, [mine.moves, mine.score, mine.reachedTarget, mine.maxTile]);
 
   const go = (dir: Dir2048) => {

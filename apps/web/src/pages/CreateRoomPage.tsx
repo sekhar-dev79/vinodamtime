@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Check, Lock, Sparkles, Users } from 'lucide-react';
+import { Check, Lock, Sparkles } from 'lucide-react';
 import { GAME_CATALOG } from '@vinodam/config';
 import type { GameId, RoomMode } from '@vinodam/shared-types';
 import { Button, Card, cn, Input, Select } from '@vinodam/ui';
@@ -70,9 +70,9 @@ export const CreateRoomPage: React.FC = () => {
   return (
     <div className="mx-auto max-w-lg px-4 py-5 sm:py-8 space-y-5">
       <div>
-        <h1 className="vt-heading text-2xl sm:text-3xl font-extrabold">Create Room</h1>
-        <p className="mt-1 text-sm text-[var(--vt-fg-muted)]">
-          Quick setup for <strong>{session.nickname}</strong>. Once everyone joins, set ticket cost &amp; count together in the lobby.
+        <h1 className="vt-heading text-4xl font-extrabold leading-tight sm:text-5xl">Create a room</h1>
+        <p className="mt-1 font-semibold">
+          Pick a game and name the room. You set the rules together once everyone is in.
         </p>
       </div>
 
@@ -109,7 +109,7 @@ export const CreateRoomPage: React.FC = () => {
                         className={cn(
                           'relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-2 text-center transition-all',
                           active
-                            ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/10 shadow-sm'
+                            ? 'border-[var(--vt-primary)] bg-[color-mix(in_srgb,var(--vt-primary)_10%,transparent)] shadow-sm'
                             : 'border-[var(--vt-border)] bg-[var(--vt-bg)] hover:border-[var(--vt-border-strong)]',
                         )}
                       >
@@ -157,11 +157,6 @@ export const CreateRoomPage: React.FC = () => {
             maxLength={40}
             hint="No password needed if sharing the code privately."
           />
-
-          <div className="flex items-center gap-2 rounded-xl bg-[var(--vt-surface-muted)] px-3 py-2 text-xs text-[var(--vt-fg-muted)]">
-            <Users className="h-4 w-4 text-[var(--vt-primary)] shrink-0" />
-            <span>Ticket cost (e.g. 10) &amp; per-player tickets (1–5) are chosen after everyone joins!</span>
-          </div>
 
           {error && (
             <p role="alert" className="flex items-center gap-1.5 text-sm font-semibold text-[#DC2626]">

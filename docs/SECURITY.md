@@ -10,3 +10,6 @@
 - **Safe Error Responses:** Central error handler logs structured details internally via Pino and returns clean error codes/messages without stack traces or internal DB details.
 - **Admin Separation:** Admin endpoints cannot manipulate RNG sequences, active tickets, reward pools, or winners. All admin mutations append to `admin_audit_logs`.
 - **Family Safety:** Preset avatars and preset emoji reactions only in initial release; no unrestricted free-text public chat.
+- **Accounts:** Password and recovery code are stored as salted scrypt hashes. Every sign-in issues a new token and retires the old one. Wrong tries are counted per username before the password is checked, so parallel guesses do not slip through, and there is a second limit per address. Changing or recovering the password signs out other devices. An unknown username takes as long to refuse as a wrong password.
+- **Results sent by a device:** Solo games are reported by the browser and can't be proven. The server refuses games from the future, games older than its window and games that overlap in time, so nobody can report more play than there are hours in the day. Online results come from the server only and have their own rank.
+- **Privacy in the ranks:** Only players who keep `showOnRanks` on are listed or have a public page. Deleting an account removes the account and its games.

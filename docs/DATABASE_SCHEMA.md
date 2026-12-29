@@ -6,7 +6,8 @@ Production uses **MongoDB 7+ replica set** for multi-document ACID transactions 
 
 | Collection | Key Fields | Indexes / Constraints |
 |---|---|---|
-| `users` | `email`, `authProvider`, `providerId`, `displayName`, `avatarId`, `role`, `stats`, `preferences` | Unique sparse `{ email }`, unique sparse `{ authProvider, providerId }` |
+| `users` | `userId`, `username`, `passwordHash`, `recoveryHash`, `displayName`, `avatarId`, `banner`, `title`, `favoriteGameId`, `showOnRanks`, `preferences`, `tzOffset`, `stats` | Unique `userId`, unique `username`, and one index per overall rank |
+| `plays` | `userId`, `id`, `gameId`, `kind`, `mode`, `variant`, `durationMs`, `score`, `playedAt` | Unique per user and game id, `{ userId, playedAt: -1 }`, TTL of 400 days |
 | `guest_sessions` | `playerId`, `tokenHash`, `nickname`, `avatarId`, `expiresAt`, `revokedAt`, `linkedUserId` | Unique `{ tokenHash }`, unique `{ playerId }`, TTL `{ expiresAt }` |
 | `rooms` | `roomCode`, `spectatorCode`, `name`, `mode`, `hostPlayerId`, `passwordHash`, `status`, `locked`, `maxPlayers`, `coinConfig`, `selectedGameId`, `pendingConfig`, `activeGameId`, `stateVersion`, `expiresAt` | Unique `{ roomCode }`, unique `{ spectatorCode }`, `{ status, expiresAt }`, TTL `{ expiresAt }` |
 | `room_memberships` | `roomCode`, `playerId`, `nickname`, `avatarId`, `role`, `isReady`, `isConnected`, `joinedAt`, `removedAt` | Unique `{ roomCode, playerId }` |

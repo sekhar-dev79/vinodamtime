@@ -83,12 +83,12 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({ state, m
   useEffect(() => {
     if (state.phase === heard.current) return;
     heard.current = state.phase;
-    if (state.phase === 'reveal') audioManager.playSfx(mine === q.correctIndex ? 'correct' : 'wrong');
+    if (state.phase === 'reveal') audioManager.playSfx(mine === q.correctIndex ? 'quiz-right' : 'quiz-wrong');
   }, [state.phase, mine, q.correctIndex]);
 
   const answer = (i: number) => {
     if (!choosing || hidden.includes(i)) return;
-    audioManager.playSfx('mark');
+    audioManager.playSfx('quiz-pick');
     onAction({ type: 'answer', optionIndex: i });
   };
   const answerRef = useRef(answer);
@@ -171,8 +171,8 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({ state, m
           ) : (
             playing && (
               <div className="flex justify-center gap-2">
-                <Button size="sm" variant="secondary" disabled={!choosing || Boolean(half)} onClick={() => { audioManager.playSfx('whoosh'); onAction({ type: 'halve' }); }}>Fifty-fifty</Button>
-                <Button size="sm" variant="secondary" disabled={!choosing || state.doubled[myPlayerId] !== undefined} onClick={() => { audioManager.playSfx('go'); onAction({ type: 'double' }); }}>Double or drop</Button>
+                <Button size="sm" variant="secondary" disabled={!choosing || Boolean(half)} onClick={() => { audioManager.playSfx('quiz-help'); onAction({ type: 'halve' }); }}>Fifty-fifty</Button>
+                <Button size="sm" variant="secondary" disabled={!choosing || state.doubled[myPlayerId] !== undefined} onClick={() => { audioManager.playSfx('quiz-help', 1.26); onAction({ type: 'double' }); }}>Double or drop</Button>
               </div>
             )
           )

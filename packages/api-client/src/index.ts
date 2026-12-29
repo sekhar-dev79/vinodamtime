@@ -1,4 +1,5 @@
 import type {
+  AccountDto,
   ApiResponse,
   CoinAccountDto,
   CoinTransactionDto,
@@ -6,7 +7,13 @@ import type {
   GameCatalogItem,
   GameId,
   GameResultDto,
+  LeaderboardDto,
+  PlayDto,
   PlayerSessionDto,
+  ProfileDto,
+  PublicProfileDto,
+  RankMetric,
+  RankPeriod,
   RoomCoinConfig,
   RoomDto,
   RoomMode,
@@ -24,6 +31,12 @@ export class ApiClientError extends Error {
     super(message);
     this.name = 'ApiClientError';
   }
+}
+
+export interface SignedIn {
+  session: PlayerSessionDto;
+  token: string;
+  profile: ProfileDto;
 }
 
 export class VinodamApiClient {
@@ -130,6 +143,68 @@ export class VinodamApiClient {
 
   logout(): Promise<{ loggedOut: boolean }> {
     return this.request('/auth/logout', { method: 'POST' });
+  }
+
+  register(input: {
+    username: string;
+    password: string;
+    displayName: string;
+    avatarId: string;
+    showOnRanks: boolean;
+    preferences?: Partial<UserPreferences>;
+  }): Promise<SignedIn & { recoveryCode: string }> {
+    return this.request('/auth/register', { method: 'POST', body: JSON.stringify(input) });
+  }
+
+  login(username: string, password: string): Promise<SignedIn> {
+    return this.request('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+  }
+
+  recover(username: string, recoveryCode: string, newPassword: string): Promise<SignedIn & { recoveryCode: string }> {
+    return this.request('/auth/recover', { method: 'POST', body: JSON.stringify({ username, recoveryCode, newPassword }) });
+  }
+
+  getProfile(): Promise<ProfileDto> {
+    return this.request('/me');
+  }
+
+  updateAccount(patch: Partial<Pick<AccountDto, 'displayName' | 'avatarId' | 'banner' | 'title' | 'favoriteGameId' | 'showOnRanks'>>): Promise<ProfileDto> {
+    return this.request('/me', { method: 'PATCH', body: JSON.stringify(patch) });
+  }
+
+  listPlays(before?: string): Promise<PlayDto[]> {
+    return this.request(`/me/plays${before ? `?before=${encodeURIComponent(before)}` : ''}`);
+  }
+
+  sendPlays(plays: PlayDto[]): Promise<{ profile: ProfileDto; counted: string[] }> {
+    return this.request('/me/plays', {
+      method: 'POST',
+      body: JSON.stringify({ plays, tzOffset: new Date().getTimezoneOffset(), sentAt: new Date().toISOString() }),
+    });
+  }
+
+  changePassword(current: string, next: string): Promise<{ changed: boolean }> {
+    return this.request('/me/password', { method: 'POST', body: JSON.stringify({ current, next }) });
+  }
+
+  newRecoveryCode(password: string): Promise<{ recoveryCode: string }> {
+    return this.request('/me/recovery-code', { method: 'POST', body: JSON.stringify({ password }) });
+  }
+
+  signOutOthers(): Promise<{ signedOut: boolean }> {
+    return this.request('/me/sign-out-others', { method: 'POST' });
+  }
+
+  deleteAccount(password: string): Promise<{ deleted: boolean }> {
+    return this.request('/me/delete', { method: 'POST', body: JSON.stringify({ password }) });
+  }
+
+  getLeaderboard(q: { metric: RankMetric; period: RankPeriod; game?: GameId }): Promise<LeaderboardDto> {
+    return this.request(`/leaderboards?metric=${q.metric}&period=${q.period}${q.game ? `&game=${q.game}` : ''}`);
+  }
+
+  getPlayer(username: string): Promise<PublicProfileDto> {
+    return this.request(`/players/${encodeURIComponent(username)}`);
   }
 
   createRoom(input: {

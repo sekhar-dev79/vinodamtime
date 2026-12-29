@@ -15,6 +15,7 @@ import { wordHuntModule } from '@vinodam/game-word-hunt';
 import type { GameId, GenericGameStateDto } from '@vinodam/shared-types';
 import type { DataStore, GameRecord } from '../db/store.js';
 import { AppError } from '../utils/errors.js';
+import type { OnlineResult } from './accountService.js';
 import type { RoomService } from './roomService.js';
 
 export const turnGameRegistry = new GameRegistry();
@@ -46,6 +47,8 @@ export class TurnGameService {
   private readonly standIns = new Map<string, Set<string>>();
   /** Called after a move that no player asked for */
   onAutoMove: (game: GameRecord) => Promise<void> = async () => {};
+  /** Called once for every game played to its end */
+  onFinished: (result: OnlineResult) => void = () => {};
 
   constructor(
     private readonly store: DataStore,
@@ -185,6 +188,19 @@ export class TurnGameService {
     }))!;
 
     if (res.completed) {
+      const away = this.standIns.get(gameId);
+      this.onFinished({
+        gameId,
+        gameType: game.gameType,
+        startedAt: game.startedAt,
+        completedAt: nowIso,
+        players: game.playerOrder.map((playerId) => {
+          const won = res.winnerPlayerIds.includes(playerId);
+          // Nobody wins, or draws, a game the computer finished for them
+          const kind = away?.has(playerId) ? (won || res.isDraw ? 'done' : 'loss') : res.isDraw ? 'draw' : won ? 'win' : 'loss';
+          return { playerId, kind, isBot: isBot(playerId) };
+        }),
+      });
       this.standIns.delete(gameId);
       for (const pid of res.winnerPlayerIds) {
         const m = await this.store.getMembership(game.roomCode, pid);

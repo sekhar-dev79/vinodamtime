@@ -3,7 +3,7 @@ import { audioManager, type GameFeelEvent } from '@vinodam/audio';
 import type { GameId } from '@vinodam/shared-types';
 import { cn } from '@vinodam/ui';
 import { useAppStore } from '../state/useAppStore';
-import { GAME_MOODS, moodCssVars, type GameMood, type ParticleKind } from './moods';
+import { GAME_MOODS, moodCssVars, STAGE_TYPE_VARS, type GameMood, type ParticleKind } from './moods';
 
 interface Mote {
   x: number;
@@ -134,15 +134,27 @@ const ArenaParticles: React.FC<{ mood: GameMood }> = ({ mood }) => {
 
 /** Which on-screen reaction each gameplay moment triggers */
 const FX_CLASS: Partial<Record<GameFeelEvent, string>> = {
-  capture: 'vt-fx-shake',
+  'ludo-hit': 'vt-fx-shake',
+  'chess-take': 'vt-fx-shake',
+  'disc-jump': 'vt-fx-shake',
   'carrom-pocket': 'vt-fx-glow',
   'carrom-queen': 'vt-fx-glow',
   'carrom-foul': 'vt-fx-shake',
   snake: 'vt-fx-shake',
   boom: 'vt-fx-quake',
-  wrong: 'vt-fx-shake',
+  'quiz-wrong': 'vt-fx-shake',
+  smudge: 'vt-fx-shake',
+  'too-soon': 'vt-fx-shake',
+  'pen-wrong': 'vt-fx-shake',
   ladder: 'vt-fx-glow',
-  correct: 'vt-fx-glow',
+  'quiz-right': 'vt-fx-glow',
+  'ludo-six': 'vt-fx-glow',
+  'ludo-home': 'vt-fx-glow',
+  paint: 'vt-fx-glow',
+  'stop-watch': 'vt-fx-glow',
+  'card-pair': 'vt-fx-glow',
+  'unit-done': 'vt-fx-glow',
+  exit: 'vt-fx-glow',
   word: 'vt-fx-glow',
   winner: 'vt-fx-glow',
 };
@@ -176,8 +188,8 @@ export const GameArena: React.FC<GameArenaProps> = ({ gameId, className, childre
   }, [calm]);
 
   return (
-    // data-theme="dark" switches Tailwind `dark:` variants on for everything inside the arena
-    <div ref={rootRef} data-theme="dark" className={cn('vt-arena', className)} style={moodCssVars(mood)}>
+    // data-appearance="dark" switches Tailwind `dark:` variants on for everything inside the arena
+    <div ref={rootRef} data-appearance="dark" className={cn('vt-arena', className)} style={{ ...moodCssVars(mood), ...STAGE_TYPE_VARS }}>
       <div aria-hidden="true" className="vt-arena-sky">
         <div className={cn('vt-arena-pattern', `vt-arena-${mood.pattern}`)} />
         {!calm && <ArenaParticles mood={mood} />}

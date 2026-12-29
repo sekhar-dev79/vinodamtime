@@ -179,7 +179,7 @@ export const ResultsPage: React.FC = () => {
   return (
     <div className="mx-auto max-w-4xl px-3 sm:px-4 py-5 sm:py-8 pb-24 space-y-4 sm:space-y-5 overflow-x-clip">
       {/* Hero Summary Card */}
-      <Card className="p-4 sm:p-6 text-center space-y-3 border-2 border-[var(--vt-accent)]/50">
+      <Card className="p-4 sm:p-6 text-center space-y-3 border-2 border-[color-mix(in_srgb,var(--vt-accent)_50%,transparent)]">
         <Trophy className="h-10 w-10 mx-auto text-amber-500" />
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Badge tone={result.status === 'COMPLETED' ? 'success' : 'warning'}>{result.status}</Badge>
@@ -195,23 +195,23 @@ export const ResultsPage: React.FC = () => {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 text-center">
           <div className="rounded-xl bg-[var(--vt-bg)] p-2.5 sm:p-3 border border-[var(--vt-border)]">
             <span className="block text-[10px] sm:text-xs font-bold uppercase text-[var(--vt-fg-muted)]">Players / Tkts</span>
-            <p className="font-display text-lg sm:text-xl font-extrabold tabular-nums">{result.totalPlayers} / {result.totalTickets}</p>
+            <p className="vt-heading text-lg sm:text-xl font-extrabold tabular-nums">{result.totalPlayers} / {result.totalTickets}</p>
           </div>
           <div className="rounded-xl bg-[var(--vt-bg)] p-2.5 sm:p-3 border border-[var(--vt-border)]">
             <span className="block text-[10px] sm:text-xs font-bold uppercase text-[var(--vt-fg-muted)]">Per Ticket</span>
-            <p className="font-display text-lg sm:text-xl font-extrabold tabular-nums text-[var(--vt-primary)]">
+            <p className="vt-heading text-lg sm:text-xl font-extrabold tabular-nums text-[var(--vt-primary)]">
               {isFree ? 'Free' : `${result.entryCoins} pts`}
             </p>
           </div>
           <div className="rounded-xl bg-[var(--vt-bg)] p-2.5 sm:p-3 border border-[var(--vt-border)]">
             <span className="block text-[10px] sm:text-xs font-bold uppercase text-[var(--vt-fg-muted)]">Total Pool</span>
-            <p className="font-display text-lg sm:text-xl font-extrabold tabular-nums text-amber-700 dark:text-amber-400">
+            <p className="vt-heading text-lg sm:text-xl font-extrabold tabular-nums text-amber-700 dark:text-amber-400">
               {isFree ? 'Fun' : `${result.totalPool} pts`}
             </p>
           </div>
           <div className="rounded-xl bg-[var(--vt-bg)] p-2.5 sm:p-3 border border-[var(--vt-border)]">
             <span className="block text-[10px] sm:text-xs font-bold uppercase text-[var(--vt-fg-muted)]">Distributed</span>
-            <p className="font-display text-lg sm:text-xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
+            <p className="vt-heading text-lg sm:text-xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
               {isFree ? `${result.winners.length} wins` : `${result.distributedCoins} pts`}
             </p>
           </div>
@@ -250,7 +250,7 @@ export const ResultsPage: React.FC = () => {
 
       {/* Optional live poster preview */}
       {previewUrl && (
-        <Card className="p-3 sm:p-4 space-y-2 border-2 border-[var(--vt-primary)]/40">
+        <Card className="p-3 sm:p-4 space-y-2 border-2 border-[color-mix(in_srgb,var(--vt-primary)_40%,transparent)]">
           <div className="flex items-center justify-between">
             <p className="text-xs font-extrabold uppercase tracking-wide text-[var(--vt-fg-muted)]">
               High-Quality Shareable Poster Preview (1620px wide PNG)
@@ -379,7 +379,7 @@ export const ResultsPage: React.FC = () => {
                     {net > 0 ? `+${net}` : net} pts
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-1 text-center text-[11px] pt-1 border-t border-[var(--vt-border)]/70 tabular-nums">
+                <div className="grid grid-cols-3 gap-1 text-center text-[11px] pt-1 border-t border-[color-mix(in_srgb,var(--vt-border)_70%,transparent)] tabular-nums">
                   <div>
                     <span className="block text-[10px] uppercase text-[var(--vt-fg-muted)]">Put In</span>
                     <span className="font-bold text-amber-700 dark:text-amber-400">
@@ -421,7 +421,7 @@ export const ResultsPage: React.FC = () => {
               {sortedPlayers.map((p) => {
                 const net = getJaldiResultNet(p);
                 return (
-                  <tr key={p.playerId} className="border-b border-[var(--vt-border)]/60">
+                  <tr key={p.playerId} className="border-b border-[color-mix(in_srgb,var(--vt-border)_60%,transparent)]">
                     <td className="py-2.5 flex items-center gap-2 font-bold">
                       <Avatar avatarId={p.avatarId} size="sm" />
                       <span className="truncate">{p.nickname}</span>

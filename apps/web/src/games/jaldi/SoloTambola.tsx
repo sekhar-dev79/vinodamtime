@@ -82,7 +82,7 @@ export const SoloTambola: React.FC = () => {
   useEffect(() => {
     if (!check) return undefined;
     audioManager.playSfx('claim');
-    const t = setTimeout(() => audioManager.playSfx(!check.valid ? 'wrong' : check.playerId === 'you' ? 'winner' : 'complete'), 1100);
+    const t = setTimeout(() => audioManager.playSfx(!check.valid ? 'quiz-wrong' : check.playerId === 'you' ? 'winner' : 'complete'), 1100);
     return () => clearTimeout(t);
     // One sound per claim, not one per tick of its countdown
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -101,7 +101,7 @@ export const SoloTambola: React.FC = () => {
       audioManager.playSfx('error');
       return;
     }
-    audioManager.playSfx('mark');
+    audioManager.playSfx(on ? 'daub' : 'undaub');
     setMarks((m) => {
       const next = new Set(m);
       if (on) next.add(num);

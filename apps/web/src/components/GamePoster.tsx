@@ -37,7 +37,7 @@ export const GamePoster: React.FC<{
         </div>
       </div>
       <div className="flex flex-1 flex-col px-3.5 pb-3.5 pt-3">
-        <h3 className="font-display text-base font-extrabold leading-tight sm:text-lg">
+        <h3 className="vt-poster-name text-base font-extrabold leading-tight sm:text-lg">
           <Link to={to} className="after:absolute after:inset-0 focus-visible:outline-none">
             {game.name}
           </Link>
@@ -85,5 +85,5 @@ export const GamePoster: React.FC<{
 };
 
 export const PosterGrid: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">{children}</div>
+  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 md:grid-cols-4 lg:grid-cols-5">{children}</div>
 );

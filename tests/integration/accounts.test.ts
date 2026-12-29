@@ -1,0 +1,172 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createServerBundle } from '../../apps/server/src/index.js';
+import { loadEnv } from '../../apps/server/src/config/env.js';
+import { createVinodamSocket, type VinodamSocket } from '../../packages/multiplayer/src/index.js';
+import type { ApiResponse, GenericGameStateDto, LeaderboardDto, PlayDto, PlayerSessionDto, ProfileDto, RoomDto } from '../../packages/shared-types/src/index.js';
+
+/** Runs on memory, and on a real MongoDB as well when TEST_MONGODB_URI names one */
+const stores = [{ STORAGE_MODE: 'memory' }, ...(process.env.TEST_MONGODB_URI ? [{ STORAGE_MODE: 'mongo', MONGODB_URI: process.env.TEST_MONGODB_URI }] : [])];
+
+const ack = <T>(send: (cb: (res: ApiResponse<T>) => void) => void): Promise<T> =>
+  new Promise((resolve, reject) => send((res) => (res.ok ? resolve(res.data) : reject(new Error(res.error.code)))));
+
+type Opened = { token: string; session: PlayerSessionDto; profile: ProfileDto; recoveryCode: string };
+
+describe.each(stores)('accounts ($STORAGE_MODE)', (storage) => {
+  let bundle: Awaited<ReturnType<typeof createServerBundle>>;
+  let baseUrl = '';
+  const run = Date.now().toString(36);
+  const name = (who: string) => `${who}_${run}`;
+  const PASSWORD = 'carrom board 42';
+
+  beforeAll(async () => {
+    bundle = await createServerBundle({ env: loadEnv({ NODE_ENV: 'test', PORT: '0', LOG_LEVEL: 'silent', RATE_LIMIT_MAX_REQUESTS: '5000', ...storage }) });
+    await new Promise<void>((resolve) => bundle.httpServer.listen(0, '127.0.0.1', () => resolve()));
+    baseUrl = `http://127.0.0.1:${(bundle.httpServer.address() as { port: number }).port}`;
+  });
+  afterAll(async () => {
+    await bundle?.shutdown();
+  });
+
+  const call = async <T = Record<string, unknown>>(method: string, path: string, token?: string | null, body?: unknown) => {
+    const res = await fetch(`${baseUrl}/api/v1${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const json = (await res.json()) as { data: T; error?: { code: string } };
+    return { status: res.status, data: json.data, code: json.error?.code };
+  };
+  const register = (who: string, token?: string, extra = {}) =>
+    call<Opened>('POST', '/auth/register', token, { username: name(who), password: PASSWORD, displayName: who, avatarId: 'sakura-idol', ...extra });
+  let n = 0;
+  const play = (minutesAgo: number, over: Partial<PlayDto> = {}): PlayDto => ({
+    id: `play-${run}-${n++}`, gameId: 'chess', kind: 'win', mode: 'solo', variant: 'Hard', durationMs: 60_000,
+    playedAt: new Date(Date.now() - minutesAgo * 60_000).toISOString(), ...over,
+  });
+
+  it('turns a guest into a member without losing their seat, and retires the old token', async () => {
+    const guest = await call<Opened>('POST', '/auth/guest', null, { nickname: 'Asha', avatarId: 'sakura-idol' });
+    const made = await register('asha', guest.data.token);
+    expect(made.status).toBe(201);
+    expect(made.data.session).toMatchObject({ playerId: guest.data.session.playerId, isGuest: false });
+    expect(JSON.stringify(made.data)).not.toMatch(/passwordHash|recoveryHash|usr_[^"]*"[^}]*tokenHash/);
+    expect((await call('GET', '/auth/session', guest.data.token)).status).toBe(401);
+    expect((await call('GET', '/me', made.data.token)).status).toBe(200);
+    expect((await register('asha')).code).toBe('USERNAME_TAKEN');
+  });
+
+  it('refuses weak passwords and wrong ones, without telling whether the name exists', async () => {
+    await register('bala');
+    expect((await call('POST', '/auth/register', null, { username: name('weak'), password: 'password', displayName: 'Weak', avatarId: 'sakura-idol' })).status).toBe(400);
+    const wrong = await call('POST', '/auth/login', null, { username: name('bala'), password: 'not this one' });
+    const nobody = await call('POST', '/auth/login', null, { username: name('nobody'), password: 'not this one' });
+    expect([wrong.status, wrong.code]).toEqual([nobody.status, nobody.code]);
+    expect((await call('POST', '/auth/login', null, { username: name('bala').toUpperCase(), password: PASSWORD })).status).toBe(200);
+  });
+
+  it('stops guessing at one name, even when the guesses arrive together', async () => {
+    await register('chitti');
+    const tries = await Promise.all(Array.from({ length: 12 }, () => call('POST', '/auth/login', null, { username: name('chitti'), password: 'guess guess' })));
+    expect(tries.filter((t) => t.code === 'INVALID_CREDENTIALS')).toHaveLength(8);
+    expect((await call('POST', '/auth/login', null, { username: name('chitti'), password: PASSWORD })).code).toBe('TOO_MANY_TRIES');
+  });
+
+  it('gets back in with the recovery code, once, and signs out everyone else', async () => {
+    const { data: first } = await register('divya');
+    const ask = (recoveryCode: string) => call<Opened>('POST', '/auth/recover', null, { username: name('divya'), recoveryCode, newPassword: 'a new long one' });
+    expect((await ask('AAAA-BBBB-CCCC-DDDD')).status).toBe(401);
+    const back = await ask(first.recoveryCode.toLowerCase().replace(/-/g, ' '));
+    expect(back.status).toBe(200);
+    expect((await call('GET', '/me', first.token)).status).toBe(401);
+    expect((await ask(first.recoveryCode)).status).toBe(401);
+    expect((await call('POST', '/auth/login', null, { username: name('divya'), password: PASSWORD })).status).toBe(401);
+  });
+
+  it('counts each game once and leaves out the impossible ones', async () => {
+    const { data } = await register('esha');
+    const good = play(60);
+    const plays = [
+      good,
+      play(30, { kind: 'loss' }),
+      play(29.8, { gameId: 'ludo' }), // overlaps the one before
+      play(-60), // not played yet
+      play(60 * 24 * 60), // two months old
+      play(10, { durationMs: 100 }), // over before it began
+    ];
+    const sent = await call<{ profile: ProfileDto; counted: string[] }>('POST', '/me/plays', data.token, { tzOffset: -330, plays });
+    expect(sent.data.counted).toHaveLength(2);
+    const again = await call<{ profile: ProfileDto; counted: string[] }>('POST', '/me/plays', data.token, { tzOffset: -330, plays: [good] });
+    expect(again.data.counted).toHaveLength(0);
+    expect(again.data.profile.stats).toMatchObject({ plays: 2, wins: 1, losses: 1, timeMs: 120_000 });
+    expect(again.data.profile.stats.achievements).toHaveProperty('chess-hard');
+    expect((await call<PlayDto[]>('GET', '/me/plays', data.token)).data.map((p) => p.kind)).toEqual(['loss', 'win']);
+    expect((await call('POST', '/me/plays', data.token, { tzOffset: 0, plays: [{ ...play(5), mode: 'online' }] })).status).toBe(400);
+    // Both at once must not lose either
+    await Promise.all([play(200), play(190)].map((p) => call('POST', '/me/plays', data.token, { tzOffset: -330, plays: [p] })));
+    expect((await call<ProfileDto>('GET', '/me', data.token)).data.stats.plays).toBe(4);
+  });
+
+  it('ranks players, shares places on equal numbers, and keeps hidden players out', async () => {
+    const people = await Promise.all(['farah', 'gopi', 'hari', 'indu'].map((w) => register(w, undefined, { showOnRanks: w !== 'indu' })));
+    const wins = [3, 2, 2, 5];
+    await Promise.all(people.map((p, i) =>
+      call('POST', '/me/plays', p.data.token, { tzOffset: 0, plays: Array.from({ length: wins[i]! }, (_, k) => play(5 + k * 5, { gameId: 'checkers' })) })));
+    const board = (token: string) => call<LeaderboardDto>('GET', '/leaderboards?metric=wins&game=checkers', token);
+    const { data } = await board(people[2]!.data.token);
+    const mine = data.rows.filter((r) => r.player.username.endsWith(run));
+    expect(mine.map((r) => [r.player.displayName, r.value])).toEqual(expect.arrayContaining([['farah', 3], ['gopi', 2], ['hari', 2]]));
+    expect(mine.map((r) => r.player.displayName)).not.toContain('indu');
+    const rankOf = (who: string) => mine.find((r) => r.player.displayName === who)!.rank;
+    expect(rankOf('gopi')).toBe(rankOf('hari'));
+    expect(data.me!.rank).toBe(rankOf('hari'));
+    expect((await board(people[3]!.data.token)).data.me).toBeNull();
+    expect((await call('GET', `/players/${name('indu')}`)).status).toBe(404);
+    expect((await call('GET', `/players/${name('farah')}`)).status).toBe(200);
+    expect(JSON.stringify((await call('GET', `/players/${name('farah')}`)).data)).not.toMatch(/Hash|usr_|ply_/);
+    expect((await call<LeaderboardDto>('GET', '/leaderboards?period=week')).data.period).toBe('week');
+  });
+
+  it('edits the profile, but not with a title that was not earned', async () => {
+    const { data } = await register('jaya');
+    const edited = await call<ProfileDto>('PATCH', '/me', data.token, { displayName: 'Jaya K', banner: 'mint', favoriteGameId: 'ludo', title: 'Newcomer' });
+    expect(edited.data.account).toMatchObject({ displayName: 'Jaya K', banner: 'mint', favoriteGameId: 'ludo', title: 'Newcomer' });
+    expect((await call('PATCH', '/me', data.token, { title: 'Legend' })).code).toBe('TITLE_LOCKED');
+    expect((await call<PlayerSessionDto>('GET', '/auth/session', data.token)).data.nickname).toBe('Jaya K');
+  });
+
+  it('records an online game for both players, and deletes everything when asked', async () => {
+    const [a, b] = (await Promise.all([register('kiran'), register('latha')])).map((r) => r.data) as [Opened, Opened];
+    const socks: VinodamSocket[] = await Promise.all([a, b].map(async ({ token }) => {
+      const sock = createVinodamSocket(baseUrl, token);
+      await new Promise<void>((resolve, reject) => { sock.on('connect', () => resolve()); sock.on('connect_error', reject); });
+      return sock;
+    }));
+    const { data: { roomCode } } = await call<RoomDto>('POST', '/rooms', a.token, { name: 'Test', mode: 'party', maxPlayers: 4, selectedGameId: 'tic-tac-toe' });
+    for (const s of socks) await ack((cb) => s.emit('room:join', { roomCode }, cb as never));
+    let now = await ack<GenericGameStateDto>((cb) => socks[0]!.emit('game:start', { roomCode, idempotencyKey: `s-${run}` }, cb as never));
+    const seat = { [a.session.playerId]: socks[0]!, [b.session.playerId]: socks[1]! };
+    for (const cellIndex of [0, 3, 1, 4, 2]) {
+      if (now.status !== 'IN_PROGRESS') break;
+      now = await ack((cb) => seat[now.currentTurnPlayerId!]!.emit('game:action', { roomCode, gameId: now.gameId, action: { type: 'place', cellIndex } }, cb as never));
+    }
+    // A match can be best of several: finish it by letting the same side win again
+    for (let i = 0; i < 60 && now.status === 'IN_PROGRESS'; i++) {
+      const board = now.state.board as Array<string | null>;
+      const cellIndex = board.findIndex((c) => !c);
+      now = await ack<GenericGameStateDto>((cb) => seat[now.currentTurnPlayerId!]!.emit('game:action', { roomCode, gameId: now.gameId, action: cellIndex < 0 ? { type: 'next-round' } : { type: 'place', cellIndex } }, cb as never)).catch(() => now);
+    }
+    expect(now.status).toBe('COMPLETED');
+    await expect.poll(async () => {
+      const [x, y] = await Promise.all([a, b].map(async (p) => (await call<ProfileDto>('GET', '/me', p.token)).data.stats));
+      return [x!.onlinePlays, y!.onlinePlays, x!.onlineWins + y!.onlineWins + (now.isDraw ? 1 : 0)];
+    }).toEqual([1, 1, 1]);
+
+    socks.forEach((s) => s.disconnect());
+    expect((await call('POST', '/me/delete', a.token, { password: 'wrong wrong' })).status).toBe(401);
+    expect((await call('POST', '/me/delete', a.token, { password: PASSWORD })).status).toBe(200);
+    expect((await call('GET', '/me', a.token)).status).toBe(401);
+    expect((await call('GET', `/players/${name('kiran')}`)).status).toBe(404);
+    expect((await register('kiran')).status).toBe(201);
+  });
+});

@@ -12,6 +12,10 @@ export interface LocalGameHistoryRecord {
   score?: number;
   durationMs: number;
   playedAt: string;
+  kind?: 'win' | 'loss' | 'draw' | 'done';
+  variant?: string;
+  /** Username of whoever was signed in. Games without one were played as a guest. */
+  owner?: string;
 }
 
 function openDb(): Promise<IDBDatabase> {

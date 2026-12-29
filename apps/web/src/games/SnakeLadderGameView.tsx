@@ -81,7 +81,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
       await wait(ROLL_MS * Math.max(0.7, pace));
       if (!current()) break;
       if (e.path.length === 0) {
-        audioManager.playSfx('wrong');
+        audioManager.playSfx('error');
         setShown({ ...next, currentTurnPlayerId: e.playerId });
         await wait(900 * pace);
         if (!current()) break;
@@ -98,7 +98,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
       let tick = next.movesCount * 100;
       for (const [i, sq] of e.path.entries()) {
         setMoving({ id: e.playerId, at: squareCentre(sq), tick: ++tick, ms: STEP_MS * pace, hop: true });
-        audioManager.playSfx(sq === 100 ? 'fanfare' : 'hop', 1 + i * 0.06);
+        audioManager.playSfx(sq === 100 ? 'winner' : 'counter-hop', 1 + i * 0.06);
         await wait(STEP_MS * pace);
         if (!current()) break;
       }

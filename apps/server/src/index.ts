@@ -3,6 +3,7 @@ import http from 'node:http';
 import { loadEnv } from './config/env.js';
 import { MemoryDataStore, MongoDataStore, type DataStore } from './db/store.js';
 import { createExpressApp } from './http/app.js';
+import { AccountService, type OnlineResult } from './services/accountService.js';
 import { JaldiService } from './services/jaldiService.js';
 import { RoomService } from './services/roomService.js';
 import { TurnGameService } from './services/turnGameService.js';
@@ -27,6 +28,12 @@ export async function createServerBundle(overrides?: { env?: ReturnType<typeof l
   const roomService = new RoomService(store, env);
   const jaldiService = new JaldiService(store, roomService);
   const turnGameService = new TurnGameService(store, roomService);
+  const accountService = new AccountService(store, roomService);
+  // A game is over for the table whether or not its record could be saved
+  const record = (result: OnlineResult) =>
+    void accountService.recordOnline(result).catch((err: unknown) => logger.error({ err, gameId: result.gameId }, 'Could not record an online game'));
+  turnGameService.onFinished = record;
+  jaldiService.onFinished = record;
 
   let broadcastRoomFn: ((roomCode: string) => Promise<void>) | null = null;
   const app = createExpressApp({
@@ -35,6 +42,7 @@ export async function createServerBundle(overrides?: { env?: ReturnType<typeof l
     store,
     roomService,
     jaldiService,
+    accountService,
     onRoomUpdated: (rc) => {
       if (broadcastRoomFn) void broadcastRoomFn(rc).catch(() => {});
     },
@@ -60,7 +68,7 @@ export async function createServerBundle(overrides?: { env?: ReturnType<typeof l
     await store.close();
   };
 
-  return { env, logger, store, app, httpServer, io, roomService, jaldiService, turnGameService, shutdown };
+  return { env, logger, store, app, httpServer, io, roomService, jaldiService, turnGameService, accountService, shutdown };
 }
 
 const isDirectEntry =

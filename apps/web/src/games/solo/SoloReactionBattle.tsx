@@ -52,7 +52,8 @@ export const SoloReactionBattle: React.FC = () => {
   const finishRound = (r: Round) => {
     stop();
     const w = winnerOf(r);
-    audioManager.playSfx(mode === 'solo' ? (r.a == null ? 'wrong' : 'correct') : w === null ? 'step' : w === 'a' || mode === 'duel' ? 'correct' : 'wrong');
+    const good = mode === 'solo' ? r.a != null : mode === 'duel' ? w !== null : w === 'a';
+    audioManager.playSfx(good ? 'stop-watch' : 'too-soon');
     setRounds((list) => [...list, r]);
     setLight('shown');
   };
@@ -65,7 +66,7 @@ export const SoloReactionBattle: React.FC = () => {
     botMs.current = mode === 'bot' ? sampleBotReaction(level, browserRng) : null;
     const later = (ms: number, f: () => void) => timers.current.push(setTimeout(f, ms));
     setLight('wait');
-    audioManager.playSfx('tick');
+    audioManager.playSfx('ready');
     if (mode === 'bot' && botMs.current === null) {
       // The bot jumps the light, and the round is yours
       later(delay * 0.7, () => finishRef.current({ a: undefined, b: null }));
@@ -77,7 +78,7 @@ export const SoloReactionBattle: React.FC = () => {
     }
     later(delay, () => {
       setLight('go');
-      audioManager.playSfx('go');
+      audioManager.playSfx('signal');
       // Start counting when the green is actually painted, not when it was asked for
       frame.current = requestAnimationFrame(() => {
         frame.current = requestAnimationFrame(() => {

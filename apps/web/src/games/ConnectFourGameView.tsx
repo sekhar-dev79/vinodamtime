@@ -100,7 +100,7 @@ export const ConnectFourGameView: React.FC<ConnectFourGameViewProps> = ({ state,
     if (state.moves !== was.moves + 1) return undefined;
     // The clack comes when the disc lands, not when it is let go
     const t = setTimeout(() => {
-      audioManager.playSfx(state.lastMove!.pop ? 'whoosh' : 'hop', state.lastMove!.pop ? 1 : 0.8 + 0.05 * (rows - state.lastMove!.row));
+      audioManager.playSfx(state.lastMove!.pop ? 'disc-pop' : 'disc-drop', state.lastMove!.pop ? 1 : 0.8 + 0.05 * (rows - state.lastMove!.row));
       if (state.winningCells) audioManager.playSfx('claim');
     }, state.lastMove!.pop ? 60 : fallMs(state.lastMove!.row));
     return () => clearTimeout(t);

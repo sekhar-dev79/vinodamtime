@@ -15,9 +15,9 @@ VinodamTime is a family-friendly, guest-first, online multiplayer digital gaming
   - 15+ traditional & configurable winning patterns plus a safe declarative custom pattern builder.
   - Flexible integer-only room coin ledger, reward pool calculator, presets, tie handling, and unclaimed-reward policies.
   - Manual/automatic calling, voice announcements (`English`, `తెలుగు`, `हिन्दी`), silent mode, Web Audio SFX, pause/resume, TV/spectator display, manual & auto marking, and client-side Web Crypto fairness verification.
-- **Additional Playable Games:** Tic-Tac-Toe, Connect Four, Memory Match, Number Rush, Color Rush, and Reaction Battle (solo/bot, pass-and-play, offline-capable).
-- **Coming Soon (Planned):** Ludo, Snake and Ladder, Carrom, Word Hunt, Quiz Battle, Maze Race, and 2048 Battle (clearly marked as Coming Soon until fully built and tested).
-- **Themes & Accessibility:** Light, Dark, System, Classic, Traditional Indian, Playful Family, Minimal, and High-Contrast themes; 6 Jaldi Five ticket themes; large-text mode for elderly users; reduced-motion support; non-color-only state indicators.
+- **20 games:** Jaldi Five, Ludo, Snake & Ladder, Carrom, Quiz Battle, Tic-Tac-Toe, Connect Four, Chess, Checkers, Sudoku, Brainvita, Minesweeper, 15-Puzzle, Memory Match, Color Rush, Word Hunt, Maze Race, 2048 Battle, Number Rush and Reaction Battle. Play bots, share a phone, or meet online.
+- **Optional accounts:** Level, stats, badges, history and ranks that follow you to every device. A username and a password, no email.
+- **Themes & Accessibility:** 15 game themes, each in light and dark, and a high-contrast mode; 6 Jaldi Five ticket themes; large-text mode for elderly users; reduced-motion support; non-color-only state indicators.
 - **Offline PWA:** Installable Progressive Web App with IndexedDB local history/settings and service worker shell caching for supported offline games.
 
 ## Monorepo Structure

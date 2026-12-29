@@ -39,7 +39,7 @@ import { assertRoomTransition, canTransitionGame, canTransitionRoom } from '../.
 import { ticTacToeModule } from '../../packages/games/tic-tac-toe/src/index.js';
 import { connectFourModule } from '../../packages/games/connect-four/src/index.js';
 import { translate, getNumberAnnouncementText, getSpeechLangTag } from '../../packages/localization/src/index.js';
-import { THEME_DEFINITIONS, buildThemeCssVars, SUPPORTED_LOCALES_META } from '../../packages/config/src/themes.js';
+import { SUPPORTED_LOCALES_META } from '../../packages/config/src/themes.js';
 
 describe('@vinodam/fairness', () => {
   it('generates valid permutations of 1..90 (property-based)', () => {
@@ -382,16 +382,5 @@ describe('@vinodam/game-engine & secondary games', () => {
     expect(getNumberAnnouncementText(42, 'ta')).toBe('எண் 42');
     expect(getSpeechLangTag('ml')).toBe('ml-IN');
     expect(translate('te', 'nonexistent.key')).toBe('nonexistent.key');
-  });
-
-  it('defines 26 complete themes with dedicated light and dark palettes', () => {
-    expect(THEME_DEFINITIONS.length).toBeGreaterThanOrEqual(25);
-    for (const def of THEME_DEFINITIONS) {
-      const lightVars = buildThemeCssVars(def.id, 'light');
-      const darkVars = buildThemeCssVars(def.id, 'dark');
-      expect(lightVars['--vt-bg']).not.toBe(darkVars['--vt-bg']);
-      expect(lightVars['--vt-font-heading']).toBeTruthy();
-      expect(darkVars['--vt-primary']).toBeTruthy();
-    }
   });
 });

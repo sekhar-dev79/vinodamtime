@@ -1,79 +1,60 @@
-import type { GameId } from '@vinodam/shared-types';
+import type { GameId, GameTallyDto, PlayerStatsDto, PlayScore } from '@vinodam/shared-types';
 
-export type OutcomeKind = 'win' | 'loss' | 'draw' | 'done';
-
-export interface ScoreEntry {
-  value: number;
-  /** Human-readable, e.g. "0:42" or "1,280 pts" */
-  label: string;
-  better: 'high' | 'low';
-}
-
-export interface GameRecord {
-  plays: number;
-  wins: number;
-  losses: number;
-  streak: number;
-  bestStreak: number;
+/** What a title screen or a poster shows about one game */
+export type GameRecord = Pick<GameTallyDto, 'plays' | 'wins' | 'losses' | 'streak' | 'bestStreak' | 'lastPlayedAt'> & {
   /** Personal best per variant (difficulty, grid size, ...) so easy runs never beat hard ones */
-  best: Record<string, { value: number; label: string }>;
-  lastPlayedAt: string;
-}
+  best: Record<string, Omit<PlayScore, 'better'> & { better?: PlayScore['better'] }>;
+};
 
 export type GameRecords = Partial<Record<GameId, GameRecord>>;
 
-const KEY = 'vt_game_records_v1';
-const EMPTY: GameRecord = { plays: 0, wins: 0, losses: 0, streak: 0, bestStreak: 0, best: {}, lastPlayedAt: '' };
+const OLD_KEY = 'vt_game_records_v1';
+const OLD_OWNER_KEY = 'vt_game_records_owner';
 
-export function applyOutcome(
-  prev: GameRecord | undefined,
-  kind: OutcomeKind,
-  variant: string,
-  score: ScoreEntry | undefined,
-  playedAt: string,
-): { record: GameRecord; isNewBest: boolean } {
-  const base = prev ?? EMPTY;
-  const streak = kind === 'win' ? base.streak + 1 : kind === 'loss' ? 0 : base.streak;
-  const old = base.best[variant];
-  const beats = score !== undefined && (!old || (score.better === 'high' ? score.value > old.value : score.value < old.value));
-  return {
-    record: {
-      plays: base.plays + 1,
-      wins: base.wins + (kind === 'win' ? 1 : 0),
-      losses: base.losses + (kind === 'loss' ? 1 : 0),
-      streak,
-      bestStreak: Math.max(base.bestStreak, streak),
-      best: beats ? { ...base.best, [variant]: { value: score.value, label: score.label } } : base.best,
-      lastPlayedAt: playedAt,
-    },
-    // A first-ever score sets the bar; it only counts as a "new best" once there was one to beat
-    isNewBest: beats && old !== undefined,
-  };
-}
-
-export function loadGameRecords(): GameRecords {
+/** Results from before progress was kept, which only this browser knows. They belong to whoever signed up here. */
+export function oldRecords(username: string | null): GameRecords {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? '{}');
+    if (localStorage.getItem(OLD_OWNER_KEY) !== username) return {};
+    const parsed: unknown = JSON.parse(localStorage.getItem(OLD_KEY) ?? '{}');
     return parsed && typeof parsed === 'object' ? (parsed as GameRecords) : {};
   } catch {
     return {};
   }
 }
 
-export function saveOutcome(
-  gameId: GameId,
-  kind: OutcomeKind,
-  variant: string,
-  score?: ScoreEntry,
-): { record: GameRecord; isNewBest: boolean } {
-  const all = loadGameRecords();
-  const next = applyOutcome(all[gameId], kind, variant, score, new Date().toISOString());
+export function claimOldRecords(username: string): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...all, [gameId]: next.record }));
+    if (localStorage.getItem(OLD_OWNER_KEY) === null) localStorage.setItem(OLD_OWNER_KEY, username);
   } catch {
-    // Private mode / quota: the match still finishes normally, it just isn't remembered
+    // Private mode: nothing was kept to begin with
   }
-  return next;
+}
+
+export const beats = (score: PlayScore, old: { value: number } | undefined): boolean =>
+  !old || (score.better === 'high' ? score.value > old.value : score.value < old.value);
+
+/** Older results plus everything since */
+export function mergeRecords(old: GameRecords, games: PlayerStatsDto['games']): GameRecords {
+  const all: GameRecords = { ...old };
+  for (const [id, now] of Object.entries(games) as Array<[GameId, GameTallyDto]>) {
+    const was = old[id];
+    if (!was) {
+      all[id] = now;
+      continue;
+    }
+    const best: GameRecord['best'] = { ...was.best };
+    for (const [variant, score] of Object.entries(now.best)) if (beats(score, best[variant])) best[variant] = score;
+    all[id] = {
+      plays: was.plays + now.plays,
+      wins: was.wins + now.wins,
+      losses: was.losses + now.losses,
+      streak: now.streak,
+      bestStreak: Math.max(was.bestStreak, now.bestStreak),
+      lastPlayedAt: now.lastPlayedAt > was.lastPlayedAt ? now.lastPlayedAt : was.lastPlayedAt,
+      best,
+    };
+  }
+  return all;
 }
 
 /** Most recently played first */

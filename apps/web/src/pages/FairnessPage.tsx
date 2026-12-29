@@ -55,7 +55,7 @@ export const FairnessPage: React.FC = () => {
       <div className="flex items-start gap-3">
         <ShieldCheck className="h-9 w-9 text-[var(--vt-accent)] shrink-0" />
         <div>
-          <h1 className="font-display text-3xl font-extrabold">Fairness Verification</h1>
+          <h1 className="vt-heading text-3xl font-extrabold">Fairness Verification</h1>
           <p className="text-sm text-[var(--vt-fg-muted)]">
             Independently recompute SHA-256 commitments directly in your browser using Web Crypto — no need to trust the server display.
           </p>
@@ -87,7 +87,7 @@ export const FairnessPage: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="font-mono text-xs text-[var(--vt-fg-muted)]">Algorithm: {proof.algorithmVersion}</p>
-              <h2 className="font-display text-xl font-bold">Game {proof.gameId}</h2>
+              <h2 className="vt-heading text-xl font-bold">Game {proof.gameId}</h2>
             </div>
             {!proof.revealed ? (
               <Badge tone="warning">Active — Sequence hidden until completion</Badge>

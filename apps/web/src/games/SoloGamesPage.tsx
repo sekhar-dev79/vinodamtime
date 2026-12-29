@@ -1,20 +1,17 @@
-import React, { Suspense, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Dices } from 'lucide-react';
-import { GAME_CATALOG, GAME_CATEGORIES_META } from '@vinodam/config';
+import React, { Suspense } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { GAME_CATALOG } from '@vinodam/config';
 import type { GameId } from '@vinodam/shared-types';
-import { Button, Card } from '@vinodam/ui';
-import { GamePoster, PosterGrid } from '../components/GamePoster';
+import { Button } from '@vinodam/ui';
+import { GamesPage } from '../pages/GamesPage';
 import { GameStage } from '../stage/GameStage';
-import { loadGameRecords, recentGameIds } from '../stage/records';
 import { SoloGame } from './lazyGames';
-import { browserRng } from './solo/shared';
 
 const isGameId = (id: string): id is GameId => GAME_CATALOG.some((g) => g.id === id && g.status === 'available' && g.offlineCapable);
 
 export const SoloGamesPage: React.FC = () => {
   const { gameId } = useParams();
-  if (!gameId) return <SoloHub />;
+  if (!gameId) return <GamesPage />;
   if (!isGameId(gameId)) return <UnknownGame />;
   // Keyed so moving straight from one game to another starts on a fresh title screen
   return (
@@ -35,82 +32,3 @@ const UnknownGame: React.FC = () => (
     </Link>
   </div>
 );
-
-const SoloHub: React.FC = () => {
-  const navigate = useNavigate();
-  const [catFilter, setCatFilter] = useState<(typeof GAME_CATEGORIES_META)[number]['id']>('all');
-  const [records] = useState(loadGameRecords);
-  const playable = GAME_CATALOG.filter((g) => g.status === 'available' && g.offlineCapable);
-  const recent = recentGameIds(records, 4).flatMap((id) => playable.filter((g) => g.id === id));
-
-  const sections = GAME_CATEGORIES_META.filter((c) => c.id !== 'all' && (catFilter === 'all' || catFilter === c.id))
-    .map((cat) => ({
-      ...cat,
-      items: playable.filter((g) =>
-        cat.id === 'traditional' ? g.category === 'traditional' || g.category === 'party' : g.category === cat.id,
-      ),
-    }))
-    .filter((s) => s.items.length > 0);
-
-  const surpriseMe = () => {
-    const pick = playable[browserRng.int(0, playable.length)]!;
-    navigate(`/solo/${pick.id}`);
-  };
-
-  return (
-    <div className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:py-8">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="vt-heading text-3xl font-extrabold sm:text-4xl">Pick a game</h1>
-          <p className="mt-1 max-w-prose text-[var(--vt-fg-muted)]">
-            All {playable.length} run on your device, with or without internet. Play the bot, pass the phone, or take on a puzzle.
-          </p>
-        </div>
-        <Button size="lg" variant="accent" onClick={surpriseMe} className="shrink-0">
-          <Dices className="h-5 w-5" /> Surprise me
-        </Button>
-      </div>
-
-      {recent.length > 0 && catFilter === 'all' && (
-        <section aria-labelledby="recent-heading" className="space-y-3">
-          <h2 id="recent-heading" className="vt-heading text-xl font-extrabold">Jump back in</h2>
-          <PosterGrid>
-            {recent.map((g) => (
-              <GamePoster key={g.id} game={g} record={records[g.id]} />
-            ))}
-          </PosterGrid>
-        </section>
-      )}
-
-      <div role="group" aria-label="Game categories" className="flex flex-wrap gap-1.5">
-        {GAME_CATEGORIES_META.map((cat) => (
-          <Button
-            key={cat.id}
-            size="sm"
-            variant={catFilter === cat.id ? 'primary' : 'outline'}
-            aria-pressed={catFilter === cat.id}
-            onClick={() => setCatFilter(cat.id)}
-          >
-            {cat.label}
-          </Button>
-        ))}
-      </div>
-
-      {sections.map((sec) => (
-        <section key={sec.id} aria-labelledby={`cat-${sec.id}`} className="space-y-3">
-          <div>
-            <h2 id={`cat-${sec.id}`} className="vt-heading text-xl font-extrabold">{sec.label}</h2>
-            <p className="text-sm text-[var(--vt-fg-muted)]">{sec.subtitle}</p>
-          </div>
-          <PosterGrid>
-            {sec.items.map((g) => (
-              <GamePoster key={g.id} game={g} record={records[g.id]} />
-            ))}
-          </PosterGrid>
-        </section>
-      ))}
-
-      {sections.length === 0 && <Card className="p-8 text-center text-[var(--vt-fg-muted)]">Nothing in this category yet.</Card>}
-    </div>
-  );
-};

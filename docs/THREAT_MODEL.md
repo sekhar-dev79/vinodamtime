@@ -22,5 +22,5 @@
 | Spectator token leak | Spectator view uses a separate `spectatorCode` mapped strictly to public read-only snapshots (no session tokens, no uncalled numbers). |
 | Arbitrary code execution in custom patterns | Declarative JSON schema only (`count`, `range`, `positions`) validated with strict Zod rules; zero `eval` / `Function` / script execution. |
 | XSS / Injection / CSRF | React auto-escaping, Helmet CSP headers, Zod validation on every REST & Socket payload, Mongo query sanitization (typed field projections, no raw `$where`), `SameSite=Lax` cookies + origin allowlist on CORS & Socket.IO. |
-| Offline score spoofing | Offline scores are tagged `mode: 'offline'` in IndexedDB and never merged into online leaderboards or competitive room coins. |
+| Offline score spoofing | Games played on a device can count for an account, but only if they fit in the time that has passed and do not overlap. Online wins are recorded by the server and ranked separately. Room coins are never touched. |
 | Selective restart by operator (residual risk) | Documented in `FAIRNESS_SPECIFICATION.md`; mitigated long-term via audit logs and planned multi-party commit-reveal randomness. |

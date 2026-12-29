@@ -165,7 +165,7 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({ state, myPla
   const go = (dir: MazeDir) => {
     if (!canAct || !playing) return;
     if (canStepMaze(state.walls, N, state.positions[myPlayerId]!, dir) === null) {
-      audioManager.playSfx('error', 0.7);
+      audioManager.playSfx('bump');
       setBump((b) => b + 1);
       return;
     }
@@ -187,8 +187,8 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({ state, myPla
   const heard = useRef(0);
   useEffect(() => {
     if (mine.trail.length === 1) return;
-    if (mine.cell === state.goalIdx) audioManager.playSfx('winner');
-    else if (++heard.current % 2) audioManager.playSfx('step', 0.9 + (heard.current % 3) * 0.08);
+    if (mine.cell === state.goalIdx) audioManager.playSfx('exit');
+    else if (++heard.current % 2) audioManager.playSfx('footstep', 0.9 + (heard.current % 3) * 0.08);
   }, [mine, state.goalIdx]);
 
   // Every wall in one path: a 21 by 21 maze has close to five hundred of them

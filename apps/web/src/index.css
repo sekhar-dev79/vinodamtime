@@ -2,41 +2,60 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Default fallback design tokens (overridden dynamically by all 26 themes) */
+/* First-paint tokens: the default theme. The store replaces them with the chosen one. */
 :root {
-  --vt-bg: #fff4e6;
-  --vt-surface: #fffbf3;
-  --vt-surface-muted: #fde8d0;
-  --vt-fg: #4f1e0e;
-  --vt-fg-muted: #8b5e42;
-  --vt-border: #f1cfa8;
-  --vt-border-strong: #dcaa74;
-  --vt-primary: #c2410c;
-  --vt-primary-fg: #fffbf3;
-  --vt-secondary: #be185d;
-  --vt-secondary-fg: #fff1f2;
-  --vt-accent: #b45309;
-  --vt-accent-fg: #fffbeb;
-  --vt-gold: #eab308;
-  --vt-success: #15803d;
-  --vt-warning: #b45309;
-  --vt-danger: #b91c1c;
-  --vt-ring: #c2410c;
-  --vt-font-heading: 'Baloo 2', 'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, sans-serif;
-  --vt-font-body: 'Nunito', 'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, sans-serif;
-  --vt-font-number: 'Baloo 2', 'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, sans-serif;
-  --vt-radius: 1.125rem;
-  --vt-radius-btn: 0.9rem;
-  --vt-border-w: 1.5px;
-  --vt-shadow-card: 0 8px 24px -6px rgba(194, 65, 12, 0.14);
-  --vt-shadow-btn: 0 4px 0 #9a3412;
-  --vt-shadow-btn-active: 0 1px 0 #9a3412;
-  --vt-inner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --vt-ink: #0B1030;
+  --vt-pop-1: #F26A50;
+  --vt-pop-2: #FFD91F;
+  --vt-pop-3: #F0609F;
+  --vt-btn-fg: #0B1030;
+  --vt-bg: #1CCEF6;
+  --vt-surface: #FFF6DF;
+  --vt-surface-muted: #FFE9B8;
+  --vt-fg: #0B1030;
+  --vt-fg-muted: #3A4166;
+  --vt-border: #0B1030;
+  --vt-border-strong: #0B1030;
+  --vt-primary: #4326A8;
+  --vt-primary-fg: #FFF6DF;
+  --vt-secondary: #B81A64;
+  --vt-secondary-fg: #FFF6DF;
+  --vt-accent: #BC2D17;
+  --vt-accent-fg: #FFF6DF;
+  --vt-gold: #BC2D17;
+  --vt-success: #0B6B3B;
+  --vt-warning: #8A5100;
+  --vt-danger: #BC2D17;
+  --vt-ring: #4326A8;
+  --vt-font-heading: "Bangers", "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya", system-ui, sans-serif;
+  --vt-font-body: "Nunito", "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya", system-ui, sans-serif;
+  --vt-font-number: "Bangers", "Noto Sans Telugu", "Noto Sans Devanagari", "Noto Sans Tamil", "Noto Sans Kannada", "Noto Sans Malayalam", "Noto Sans Bengali", "Noto Sans Gujarati", "Noto Sans Gurmukhi", "Noto Sans Oriya", system-ui, sans-serif;
+  --vt-radius: 1.1rem;
+  --vt-radius-btn: 0.85rem;
+  --vt-border-w: 3px;
+  --vt-shadow-card: 5px 6px 0 var(--vt-ink);
+  --vt-shadow-btn: 3px 4px 0 var(--vt-ink);
+  --vt-shadow-btn-active: 1px 1px 0 var(--vt-ink);
+  --vt-inner-shadow: none;
   --vt-heading-transform: none;
-  --vt-heading-tracking: -0.02em;
-  --vt-btn-bg: linear-gradient(135deg, #ea580c 0%, #be185d 100%);
-  --vt-transition-ms: 200ms;
-  --vt-transition-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --vt-heading-tracking: 0.03em;
+  --vt-btn-bg: linear-gradient(#FFD91F, #FFD91F);
+  --vt-transition-ms: 140ms;
+  --vt-transition-ease: cubic-bezier(0.34,1.56,0.64,1);
+}
+
+/* The page's own outline, for things that carry the colours of a game but sit on the page */
+:root {
+  --vt-outline: var(--vt-ink);
+  --vt-lift: var(--vt-shadow-card);
+  /* What the drawn pieces are made of: they stay light at night */
+  --vt-paper: var(--vt-surface);
+}
+html[data-appearance='dark'] { --vt-paper: var(--vt-fg); }
+
+/* Boxes and fields set into a card are cut from the card's own paper, not from the page behind it */
+.vt-card:not(.vt-arena .vt-card) {
+  --vt-bg: color-mix(in srgb, var(--vt-surface) 45%, var(--vt-surface-muted));
 }
 
 html,
@@ -75,12 +94,12 @@ h2,
 }
 
 /* Prevent ultra-wide pixel fonts from overflowing mobile screens */
-html[data-theme='retro-arcade'] .vt-heading {
+html[data-theme='retro-arcade'] .vt-heading:not(.vt-arena .vt-heading) {
   font-size: clamp(0.9rem, 3.6vw, 1.45rem);
   line-height: 1.35;
 }
 
-/* Token-driven cards & buttons (distinct tactile personality across all 26 themes!) */
+/* Token-driven cards & buttons  */
 .vt-card {
   background-color: var(--vt-surface);
   color: var(--vt-fg);
@@ -95,8 +114,8 @@ html[data-theme='retro-arcade'] .vt-heading {
 
 .vt-btn {
   background: var(--vt-btn-bg);
-  color: var(--vt-primary-fg);
-  border: var(--vt-border-w) solid color-mix(in srgb, var(--vt-border-strong) 45%, transparent);
+  color: var(--vt-btn-fg);
+  border: var(--vt-border-w) solid color-mix(in srgb, var(--vt-ink) 85%, transparent);
   border-radius: var(--vt-radius-btn);
   box-shadow: var(--vt-shadow-btn);
   transition:
@@ -115,48 +134,191 @@ html[data-theme='retro-arcade'] .vt-heading {
   box-shadow: var(--vt-shadow-btn-active);
 }
 
-/* Surface Textures — subtle, lightweight pure CSS */
-html[data-pattern='grain'] .vt-surface-pattern {
-  background-image: radial-gradient(color-mix(in srgb, var(--vt-fg) 9%, transparent) 1px, transparent 1px);
-  background-size: 16px 16px;
+.vt-btn-paper {
+  background: var(--vt-surface);
+  color: var(--vt-fg);
 }
 
-html[data-pattern='halftone'] .vt-surface-pattern {
-  background-image: radial-gradient(color-mix(in srgb, var(--vt-primary) 14%, transparent) 1.5px, transparent 1.5px);
-  background-size: 12px 12px;
+.vt-numeral { font-family: var(--vt-font-number); }
+html[data-theme='retro-arcade'] .vt-numeral { font-size: 0.72em; }
+
+/* The big line on the front page. Where the page is bright it is printed like a comic title. */
+.vt-hero-title { text-wrap: balance; }
+html[data-pattern='halftone'] .vt-hero-title,
+html[data-pattern='ludo'] .vt-hero-title,
+html[data-pattern='blocks'] .vt-hero-title {
+  color: var(--vt-surface);
+  -webkit-text-stroke: 0.15em var(--vt-ink);
+  paint-order: stroke fill;
+  text-shadow: 0.04em 0.09em 0 var(--vt-ink);
+  letter-spacing: 0.035em;
+}
+html[data-appearance='dark'][data-pattern] .vt-hero-title {
+  color: var(--vt-fg);
 }
 
-html[data-pattern='scanline'] .vt-surface-pattern {
-  background-image: repeating-linear-gradient(
-    0deg,
-    color-mix(in srgb, var(--vt-primary) 6%, transparent) 0px,
-    color-mix(in srgb, var(--vt-primary) 6%, transparent) 1px,
-    transparent 1px,
-    transparent 4px
-  );
+.vt-chip {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 0.375rem;
+  border: max(1.5px, calc(var(--vt-border-w) - 1px)) solid var(--vt-border);
+  border-radius: 9999px;
+  background-color: var(--vt-surface);
+  padding: 0 1rem;
+  color: var(--vt-fg);
+  font-size: 0.875rem;
+  font-weight: 700;
+  transition: background-color 140ms ease;
+}
+.vt-chip:hover { background-color: var(--vt-surface-muted); }
+.vt-chip:focus-visible { outline: 3px solid var(--vt-ring); outline-offset: 2px; }
+.vt-chip-on,
+.vt-chip-on:hover {
+  background-color: var(--vt-primary);
+  color: var(--vt-primary-fg);
 }
 
-html[data-pattern='grid'] .vt-surface-pattern {
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--vt-primary) 9%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--vt-primary) 9%, transparent) 1px, transparent 1px);
-  background-size: 24px 24px;
+.vt-meter {
+  height: 0.8rem;
+  overflow: hidden;
+  border: 2px solid var(--vt-ink);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--vt-fg) 14%, var(--vt-surface));
+}
+.vt-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(rgba(255, 255, 255, 0.45) 0 38%, transparent 38%), var(--vt-pop-2);
+  transition: width 900ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vt-arena .vt-meter { --vt-pop-2: var(--vt-primary); border-color: rgba(0, 0, 0, 0.55); }
+
+.vt-game-chip {
+  display: inline-block;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 2px solid var(--vt-outline);
+  border-radius: 0.6rem;
+  background: var(--arena-mid);
 }
 
-html[data-pattern='wood'] .vt-surface-pattern {
-  background-image: repeating-linear-gradient(
-    18deg,
-    color-mix(in srgb, var(--vt-primary) 5%, transparent) 0px,
-    color-mix(in srgb, var(--vt-primary) 5%, transparent) 3px,
-    transparent 3px,
-    transparent 14px
-  );
+.vt-podium {
+  border: var(--vt-border-w) solid var(--vt-ink);
+  border-bottom-width: 0;
+  border-radius: calc(var(--vt-radius) * 0.6) calc(var(--vt-radius) * 0.6) 0 0;
+}
+li + li > .vt-podium { margin-left: calc(var(--vt-border-w) * -1); }
+
+/* A long list of characters scrolls in place, so the form below it stays in reach */
+.vt-pick-scroll {
+  max-height: 17rem;
+  overflow-y: auto;
+  border: 1.5px solid var(--vt-border-strong);
+  border-radius: 1rem;
+  padding: 0.5rem;
+  background: var(--vt-bg);
+}
+
+@keyframes vtFloat {
+  50% { transform: translateY(-9px); }
+}
+.vt-float { animation: vtFloat 5.2s ease-in-out infinite; }
+
+@keyframes vtBadgeDrop {
+  0% { transform: translateY(-140%) rotate(-3deg); }
+  60% { transform: translateY(8%) rotate(1deg); }
+  100% { transform: none; }
+}
+.vt-badge-drop { animation: vtBadgeDrop 520ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/*
+ * What the page is made of. The pattern sits on a fixed layer behind the content, so it costs
+ * nothing while scrolling and never competes with text on the cards above it.
+ */
+.vt-page {
+  position: relative;
+  isolation: isolate;
+  background: var(--vt-bg);
+  color: var(--vt-fg);
+}
+.vt-page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+/* Print dots that swell towards the lower corner, over a lighter sky up top */
+html[data-pattern='halftone'] .vt-page::before {
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--vt-ink) 34%, transparent) 1.5px, transparent 1.9px) 0 0 / 11px 11px,
+    radial-gradient(120% 90% at 20% 0%, color-mix(in srgb, #fff 34%, transparent), transparent 60%);
+  -webkit-mask-image: linear-gradient(155deg, rgba(0, 0, 0, 0.18) 20%, rgba(0, 0, 0, 0.62));
+  mask-image: linear-gradient(155deg, rgba(0, 0, 0, 0.18) 20%, rgba(0, 0, 0, 0.62));
+}
+html[data-pattern='grain'] .vt-page::before {
+  background: radial-gradient(color-mix(in srgb, var(--vt-fg) 9%, transparent) 1px, transparent 1.4px) 0 0 / 18px 18px;
+}
+html[data-pattern='scanline'] .vt-page::before {
+  background:
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--vt-primary) 7%, transparent) 0 1px, transparent 1px 4px),
+    radial-gradient(70% 50% at 50% 0%, color-mix(in srgb, var(--vt-secondary) 22%, transparent), transparent);
+}
+html[data-pattern='grid'] .vt-page::before {
+  background:
+    linear-gradient(color-mix(in srgb, var(--vt-primary) 9%, transparent) 1px, transparent 1px) 0 0 / 26px 26px,
+    linear-gradient(90deg, color-mix(in srgb, var(--vt-primary) 9%, transparent) 1px, transparent 1px) 0 0 / 26px 26px;
+}
+html[data-pattern='wood'] .vt-page::before {
+  background:
+    repeating-linear-gradient(91deg, color-mix(in srgb, var(--vt-primary) 8%, transparent) 0 2px, transparent 2px 9px, color-mix(in srgb, var(--vt-primary) 5%, transparent) 9px 10px, transparent 10px 23px),
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--vt-ink) 22%, transparent) 0 2px, transparent 2px 180px);
+}
+html[data-pattern='stars'] .vt-page::before {
+  background:
+    radial-gradient(circle, color-mix(in srgb, var(--vt-fg) 60%, transparent) 1px, transparent 1.6px) 0 0 / 97px 113px,
+    radial-gradient(circle, color-mix(in srgb, var(--vt-primary) 60%, transparent) 1px, transparent 1.8px) 31px 57px / 151px 139px,
+    radial-gradient(60% 45% at 85% 8%, color-mix(in srgb, var(--vt-accent) 24%, transparent), transparent),
+    radial-gradient(60% 45% at 5% 80%, color-mix(in srgb, var(--vt-secondary) 28%, transparent), transparent);
+}
+/* Sky over a row of square clouds, ground at the foot of the page */
+html[data-pattern='blocks'] .vt-page::before {
+  background:
+    linear-gradient(#5dae38, #5dae38) 0 calc(100% - 30px) / 100% 14px no-repeat,
+    linear-gradient(#8c5a2e, #8c5a2e) 0 100% / 100% 30px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35)) 8% 18% / 160px 32px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35)) 11% 15% / 80px 32px no-repeat,
+    linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35)) 92% 42% / 192px 32px no-repeat;
+}
+html[data-appearance='dark'][data-pattern='blocks'] .vt-page::before { opacity: 0.3; }
+html[data-pattern='checker'] .vt-page::before {
+  inset: 0 0 auto;
+  height: 220px;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--vt-fg) 13%, transparent) 0 25%, transparent 0 50%) 0 0 / 44px 44px;
+  -webkit-mask-image: linear-gradient(#000, transparent);
+  mask-image: linear-gradient(#000, transparent);
+}
+html[data-pattern='dotmatrix'] .vt-page::before {
+  background:
+    linear-gradient(color-mix(in srgb, var(--vt-bg) 55%, transparent) 1px, transparent 1px) 0 0 / 4px 4px,
+    linear-gradient(90deg, color-mix(in srgb, var(--vt-ink) 9%, transparent) 1px, transparent 1px) 0 0 / 4px 4px;
+}
+/* The coloured yards of the board, one in each corner */
+html[data-pattern='ludo'] .vt-page::before {
+  background:
+    radial-gradient(circle at 0 0, #e02b3a 0 90px, transparent 91px),
+    radial-gradient(circle at 100% 0, #1fa055 0 90px, transparent 91px),
+    radial-gradient(circle at 0 100%, #2563eb 0 90px, transparent 91px),
+    radial-gradient(circle at 100% 100%, #f59e0b 0 90px, transparent 91px);
+  opacity: 0.85;
 }
 
 /* Theme-Aware Number Balls (11 distinct visual identities!) */
 .vt-ball {
   background: var(--vt-btn-bg);
-  color: var(--vt-primary-fg);
+  color: var(--vt-btn-fg);
   border: 2px solid var(--vt-accent);
   border-radius: 9999px;
 }
@@ -329,6 +491,7 @@ html[data-pattern='wood'] .vt-surface-pattern {
 --------------------------------------------------------------------------- */
 .vt-arena {
   position: relative;
+  font-family: var(--vt-font-body);
   isolation: isolate;
   color: var(--vt-fg);
   background-color: var(--arena-edge);
@@ -715,10 +878,11 @@ html[data-pattern='wood'] .vt-surface-pattern {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 1.25rem;
+  border: var(--vt-border-w) solid var(--vt-outline);
+  border-radius: var(--vt-radius);
   color: #fff;
   background: radial-gradient(110% 80% at 50% 26%, var(--arena-glow) 0%, var(--arena-mid) 52%, var(--arena-edge) 100%);
-  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.55);
+  box-shadow: var(--vt-lift);
   transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
 }
 .vt-poster .vt-arena-pattern { z-index: -1; opacity: 0.09; }
@@ -731,7 +895,7 @@ html[data-pattern='wood'] .vt-surface-pattern {
   transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 @media (hover: hover) {
-  .vt-poster:hover { transform: translateY(-4px); box-shadow: 0 20px 34px -14px rgba(0, 0, 0, 0.65); }
+  .vt-poster:hover { transform: translateY(-4px); }
   .vt-poster:hover .vt-poster-art { transform: rotate(1deg) scale(1.06); }
 }
 .vt-poster:focus-within { box-shadow: 0 0 0 3px var(--vt-ring); }

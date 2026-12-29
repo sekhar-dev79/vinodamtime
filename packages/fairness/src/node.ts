@@ -53,3 +53,20 @@ export function verifyPasswordScrypt(password: string, storedHash: string): bool
     return false;
   }
 }
+
+const scryptAsync = (password: string, salt: Buffer, length: number): Promise<Buffer> =>
+  new Promise((resolve, reject) => crypto.scrypt(password, salt, length, (err, key) => (err ? reject(err) : resolve(key))));
+
+/** Same format as `hashPasswordScrypt`, without holding up every other player while it works */
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.randomBytes(16);
+  return `${salt.toString('hex')}:${(await scryptAsync(password, salt, 64)).toString('hex')}`;
+}
+
+export async function verifyPassword(password: string, storedHash: string): Promise<boolean> {
+  const [saltHex, hashHex] = storedHash.split(':');
+  if (!saltHex || !hashHex) return false;
+  const expected = Buffer.from(hashHex, 'hex');
+  const actual = await scryptAsync(password, Buffer.from(saltHex, 'hex'), expected.length);
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+}

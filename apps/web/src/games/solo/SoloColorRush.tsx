@@ -77,7 +77,7 @@ export const SoloColorRush: React.FC = () => {
     const now = stage.clockMs();
     const ok = id === prompt.answer;
     const lure = prompt.rule === 'ink' ? prompt.word.id : prompt.ink.id;
-    audioManager.playSfx(ok ? 'correct' : 'wrong', ok ? 1 + Math.min(streak, 20) * 0.02 : 1);
+    audioManager.playSfx(ok ? 'paint' : 'smudge', ok ? 1 + Math.min(streak, 20) * 0.02 : 1);
     if (ok) {
       setScore(score + pointsFor(streak));
       setStreak(streak + 1);

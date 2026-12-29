@@ -55,8 +55,8 @@ export const SpectatorPage: React.FC = () => {
       {gameFullscreen && <FullscreenGameButton />}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="font-display text-xl font-extrabold text-[var(--vt-primary)]">VinodamTime Live Board</span>
-          <h1 className="font-display text-3xl sm:text-4xl font-extrabold">{snap.roomName}</h1>
+          <span className="vt-heading text-xl font-extrabold text-[var(--vt-primary)]">VinodamTime Live Board</span>
+          <h1 className="vt-heading text-3xl sm:text-4xl font-extrabold">{snap.roomName}</h1>
           <p className="text-sm text-[var(--vt-fg-muted)]">
             Room <strong className="font-mono">{snap.roomCode}</strong> · {snap.playerCount} players · {snap.totalTickets} tickets
           </p>
@@ -74,7 +74,7 @@ export const SpectatorPage: React.FC = () => {
         </div>
         <div className="lg:col-span-3 space-y-4">
           <Card className="p-4 space-y-3">
-            <h2 className="font-display text-lg font-bold flex items-center gap-2">
+            <h2 className="vt-heading text-lg font-bold flex items-center gap-2">
               <Trophy className="h-5 w-5 text-amber-500" /> Winners
             </h2>
             {snap.winners.length === 0 ? (

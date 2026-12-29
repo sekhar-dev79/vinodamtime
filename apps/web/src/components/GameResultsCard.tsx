@@ -4,6 +4,7 @@ import { Award, Flame, Handshake, RotateCcw, Share2, SlidersHorizontal, Swords, 
 import { audioManager } from '@vinodam/audio';
 import { Button, Card, cn } from '@vinodam/ui';
 import { useAppStore } from '../state/useAppStore';
+import { XpGain } from './progress';
 
 export interface ResultStatItem {
   label: string;
@@ -26,6 +27,8 @@ export interface GameResultsCardProps {
   newBest?: boolean;
   /** Current winning streak, shown from the second win */
   streak?: number;
+  /** XP before and after this game */
+  xp?: { before: number; after: number };
   /** Play confetti and fanfare on mount (the solo stage choreographs its own) */
   celebrate?: boolean;
   stats?: ReadonlyArray<ResultStatItem>;
@@ -45,6 +48,7 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
   kind = 'win',
   newBest = false,
   streak = 0,
+  xp,
   celebrate = true,
   stats = [],
   standings = [],
@@ -111,6 +115,8 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
           </p>
         )}
       </div>
+
+      {xp && xp.after > xp.before && <XpGain {...xp} />}
 
       {/* Stats Grid */}
       {stats.length > 0 && (

@@ -224,6 +224,18 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
  * Re-maps the app-wide design tokens inside an arena, so every existing component
  * (cards, badges, buttons, HUD text) takes on the mood of its game.
  */
+/** Boards are laid out for these letterforms and corners, so a site theme never changes them */
+export const STAGE_TYPE_VARS = {
+  '--vt-font-heading': '"Baloo 2", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, sans-serif',
+  '--vt-font-body': '"Nunito", "Noto Sans Telugu", "Noto Sans Devanagari", system-ui, sans-serif',
+  '--vt-font-number': '"Baloo 2", system-ui, sans-serif',
+  '--vt-heading-transform': 'none',
+  '--vt-heading-tracking': '-0.02em',
+  '--vt-radius': '1.125rem',
+  '--vt-radius-btn': '0.9rem',
+  '--vt-border-w': '1.5px',
+} as CSSProperties;
+
 export function moodCssVars(mood: GameMood): CSSProperties {
   const tint = (pct: number) => `color-mix(in srgb, ${mood.mid} ${100 - pct}%, white ${pct}%)`;
   return {
@@ -243,6 +255,8 @@ export function moodCssVars(mood: GameMood): CSSProperties {
     '--vt-shadow-btn': `0 4px 0 ${mood.keyEdge}, 0 10px 22px -8px rgba(0,0,0,0.6)`,
     '--vt-shadow-btn-active': `0 1px 0 ${mood.keyEdge}`,
     '--vt-shadow-card': '0 18px 40px -16px rgba(0,0,0,0.6)',
+    '--vt-btn-fg': mood.keyInk,
+    '--vt-ink': `color-mix(in srgb, ${tint(38)} 53%, transparent)`,
     '--arena-edge': mood.edge,
     '--arena-mid': mood.mid,
     '--arena-glow': mood.glow,

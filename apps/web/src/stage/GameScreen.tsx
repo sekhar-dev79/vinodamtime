@@ -15,24 +15,25 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
-import { GAME_CATALOG } from '@vinodam/config';
+import { GAME_CATALOG, variantKey } from '@vinodam/config';
+import type { PlayKind, PlayScore } from '@vinodam/shared-types';
 import { appendLocalGameHistory } from '@vinodam/storage';
 import { cn, Switch } from '@vinodam/ui';
 import { GameArtwork } from '../components/GameArtwork';
 import { GameResultsCard, type ResultStanding, type ResultStatItem } from '../components/GameResultsCard';
 import { useAppStore } from '../state/useAppStore';
+import { loadGameRecord, useProgress, type PlayOutcome } from '../state/useProgress';
 import { useStage } from './GameStage';
 import { GAME_MOODS } from './moods';
-import { loadGameRecords, saveOutcome, type OutcomeKind, type ScoreEntry } from './records';
 import { useStagePrefs } from './useStagePrefs';
 
 export interface MatchResult {
-  kind: OutcomeKind;
+  kind: PlayKind;
   headline: string;
   subtitle?: string;
   stats?: ReadonlyArray<ResultStatItem>;
   standings?: ReadonlyArray<ResultStanding>;
-  score?: ScoreEntry;
+  score?: PlayScore;
 }
 
 export interface GameScreenProps {
@@ -123,8 +124,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const { music, haptics, autoFullscreen, setStagePrefs } = useStagePrefs();
 
   const [showResult, setShowResult] = useState(false);
-  const [newBest, setNewBest] = useState(false);
-  const [record, setRecord] = useState(() => loadGameRecords()[gameId]);
+  const [outcome, setOutcome] = useState<PlayOutcome | null>(null);
+  const [record, setRecord] = useState(() => loadGameRecord(gameId));
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hudIdle, setHudIdle] = useState(false);
   const boardRef = useRef<HTMLDivElement | null>(null);
@@ -146,17 +147,22 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     stage.finish();
     if (!recordedRef.current) {
       recordedRef.current = true;
-      const saved = saveOutcome(gameId, final.kind, variant, final.score);
+      const durationMs = Math.round(stage.clockMs());
+      const mode = sameDevice ? 'same_device' : 'solo';
+      const saved = useProgress.getState().recordPlay({ gameId, kind: final.kind, mode, variant, durationMs, score: final.score });
       setRecord(saved.record);
-      setNewBest(saved.isNewBest);
+      setOutcome(saved);
       void appendLocalGameHistory({
         id: `${gameId}_${Date.now()}`,
         gameId,
         gameName: game.name,
-        mode: sameDevice ? 'same_device' : 'solo',
+        mode,
+        kind: final.kind,
+        variant,
+        owner: useProgress.getState().profile?.account.username,
         outcome: final.score ? final.score.label : final.headline,
         score: final.score?.value,
-        durationMs: Math.round(stage.clockMs()),
+        durationMs,
         playedAt: new Date().toISOString(),
       });
     }
@@ -231,7 +237,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   };
 
   const frozen = phase === 'title' || phase === 'paused' || showResult;
-  const best = record?.best[variant];
+  const best = record?.best[variantKey(variant)];
 
   // React 18 has no typed `inert`; it keeps focus and taps out of the board while a menu is open
   useEffect(() => {
@@ -386,7 +392,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
             subtitle={result.subtitle}
             stats={result.stats}
             standings={result.standings}
-            newBest={newBest}
+            newBest={outcome?.isNewBest}
+            xp={outcome ? { before: outcome.xpBefore, after: outcome.xpAfter } : undefined}
             streak={result.kind === 'win' ? record?.streak : undefined}
             celebrate={false}
             onPlayAgain={startFresh}

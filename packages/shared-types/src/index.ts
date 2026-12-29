@@ -7,40 +7,22 @@ export type AnimationIntensity = 'off' | 'subtle' | 'full';
 export type FontOverride = 'theme' | 'sans' | 'rounded' | 'classic' | 'mono';
 
 export type GlobalTheme =
-  | 'light'
-  | 'dark'
-  | 'system'
-  | 'classic'
-  | 'traditional'
-  | 'playful'
-  | 'minimal'
-  | 'high-contrast'
-  | 'pixar-3d'
-  | 'retro-vintage'
-  | 'retro-arcade'
-  | 'cyberpunk'
-  | 'royal-kingdom'
-  | 'esports-pro'
+  | 'comic-pop'
+  | 'ludo-party'
+  | 'festive-india'
   | 'candy-pop'
-  | 'scifi-galaxy'
-  | 'indian-traditional'
-  | 'comic-universe'
-  | 'liquid-glass'
+  | 'retro-arcade'
+  | 'pocket-handheld'
   | 'neon-arcade'
-  | 'anime-gaming'
-  | 'dark-fantasy'
-  | 'synthwave'
+  | 'turbo-racer'
+  | 'esports-pro'
   | 'wooden-classic'
-  | 'clay-3d'
-  | 'steampunk'
-  | 'neon-sports'
-  | 'ocean-world'
+  | 'royal-kingdom'
+  | 'block-world'
+  | 'scifi-galaxy'
+  | 'dark-fantasy'
   | 'jungle-adventure'
-  | 'neo-brutalism'
-  | 'minimal-gaming'
-  | 'paper-craft'
-  | 'holographic'
-  | 'festive-india';
+  | 'high-contrast';
 
 export type TicketTheme =
   | 'traditional-paper'
@@ -565,4 +547,106 @@ export interface GenericGameStateDto {
   serverNow?: number;
   /** Players who dropped out and are being played by the computer until they return */
   awayPlayerIds?: string[];
+}
+
+/* Accounts, progress and ranks */
+
+export type PlayKind = 'win' | 'loss' | 'draw' | 'done';
+export type PlayMode = 'solo' | 'same_device' | 'online';
+
+export interface PlayScore {
+  value: number;
+  /** As shown to people, e.g. "0:42" */
+  label: string;
+  better: 'high' | 'low';
+}
+
+/** One finished game */
+export interface PlayDto {
+  /** Made by whoever records it, so sending it twice counts once */
+  id: string;
+  gameId: GameId;
+  kind: PlayKind;
+  mode: PlayMode;
+  /** The settings played, e.g. "Hard" */
+  variant: string;
+  durationMs: number;
+  playedAt: string;
+  score?: PlayScore;
+}
+
+export interface GameTallyDto {
+  plays: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  timeMs: number;
+  streak: number;
+  bestStreak: number;
+  lastPlayedAt: string;
+  best: Record<string, PlayScore>;
+  variants: Record<string, { plays: number; wins: number }>;
+}
+
+export interface PlayerStatsDto {
+  plays: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  timeMs: number;
+  onlinePlays: number;
+  onlineWins: number;
+  streak: number;
+  bestStreak: number;
+  xp: number;
+  /** Days in a row with at least one game */
+  days: { current: number; best: number; last: string };
+  week: { key: string; xp: number; plays: number; wins: number; timeMs: number };
+  games: Partial<Record<GameId, GameTallyDto>>;
+  /** Achievement id to the time it was earned */
+  achievements: Record<string, string>;
+}
+
+/** What everyone may see */
+export interface PublicPlayerDto {
+  username: string;
+  displayName: string;
+  avatarId: string;
+  banner: string;
+  title: string | null;
+  favoriteGameId: GameId | null;
+  joinedAt: string;
+}
+
+export interface AccountDto extends PublicPlayerDto {
+  showOnRanks: boolean;
+}
+
+export interface ProfileDto {
+  account: AccountDto;
+  stats: PlayerStatsDto;
+}
+
+export interface PublicProfileDto {
+  player: PublicPlayerDto;
+  stats: PlayerStatsDto;
+}
+
+export type RankMetric = 'xp' | 'plays' | 'wins' | 'time' | 'streak' | 'online';
+export type RankPeriod = 'all' | 'week';
+
+export interface RankRowDto {
+  rank: number;
+  player: PublicPlayerDto;
+  xp: number;
+  value: number;
+}
+
+export interface LeaderboardDto {
+  metric: RankMetric;
+  period: RankPeriod;
+  gameId: GameId | null;
+  rows: RankRowDto[];
+  /** The signed-in player's own place, also when they are further down */
+  me: RankRowDto | null;
 }

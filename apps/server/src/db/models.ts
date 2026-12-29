@@ -3,18 +3,38 @@ import mongoose, { Schema, type Model } from 'mongoose';
 const UserSchema = new Schema(
   {
     userId: { type: String, required: true, unique: true },
-    email: { type: String, unique: true, sparse: true },
-    authProvider: { type: String, enum: ['google', 'email', 'local_admin'], required: true },
-    providerId: { type: String },
+    username: { type: String, required: true, unique: true },
     displayName: { type: String, required: true },
-    avatarId: { type: String, default: 'peacock' },
-    role: { type: String, enum: ['user', 'admin'], default: 'user' },
-    passwordHash: { type: String },
+    avatarId: { type: String, required: true },
+    banner: { type: String, default: 'sky' },
+    title: { type: String, default: null },
+    favoriteGameId: { type: String, default: null },
+    showOnRanks: { type: Boolean, default: true },
+    passwordHash: { type: String, required: true },
+    recoveryHash: { type: String, required: true },
     preferences: { type: Schema.Types.Mixed },
+    tzOffset: { type: Number, default: 0 },
+    stats: { type: Schema.Types.Mixed, required: true },
+    createdAt: { type: String, required: true },
   },
-  { timestamps: true },
+  { minimize: false },
 );
-UserSchema.index({ authProvider: 1, providerId: 1 }, { unique: true, sparse: true });
+for (const path of ['xp', 'plays', 'wins', 'timeMs', 'bestStreak', 'onlineWins']) UserSchema.index({ [`stats.${path}`]: -1 });
+UserSchema.index({ 'stats.week.key': 1, 'stats.week.xp': -1 });
+
+const PlaySchema = new Schema({
+  userId: { type: String, required: true },
+  id: { type: String, required: true },
+  gameId: { type: String, required: true },
+  kind: { type: String, required: true },
+  mode: { type: String, required: true },
+  variant: { type: String, default: '' },
+  durationMs: { type: Number, required: true },
+  playedAt: { type: Date, required: true, expires: 400 * 24 * 3600 },
+  score: { type: Schema.Types.Mixed },
+});
+PlaySchema.index({ userId: 1, id: 1 }, { unique: true });
+PlaySchema.index({ userId: 1, playedAt: -1 });
 
 const GuestSessionSchema = new Schema(
   {
@@ -23,7 +43,7 @@ const GuestSessionSchema = new Schema(
     nickname: { type: String, required: true },
     avatarId: { type: String, required: true },
     role: { type: String, enum: ['guest', 'user', 'admin'], default: 'guest' },
-    linkedUserId: { type: String },
+    linkedUserId: { type: String, index: true },
     preferences: { type: Schema.Types.Mixed },
     expiresAt: { type: Date, required: true, index: { expires: 0 } },
     revokedAt: { type: Date, default: null },
@@ -217,6 +237,7 @@ const m = (name: string, schema: Schema): Model<any> =>
 
 export const Models = {
   User: m('User', UserSchema),
+  Play: m('Play', PlaySchema),
   GuestSession: m('GuestSession', GuestSessionSchema),
   Room: m('Room', RoomSchema),
   RoomMembership: m('RoomMembership', RoomMembershipSchema),

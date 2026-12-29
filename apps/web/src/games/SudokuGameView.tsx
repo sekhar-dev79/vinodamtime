@@ -122,7 +122,7 @@ export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
     const done = layout.units.filter((u) => u.cells.includes(cell) && u.cells.every((i) => next[i] === solution[i]));
     if (done.length === 0) return;
     setWave(new Map(done.flatMap((u) => u.cells.map((i) => [i, Math.abs(u.cells.indexOf(i) - u.cells.indexOf(cell))] as const))));
-    audioManager.playSfx('merge');
+    audioManager.playSfx('unit-done');
   };
 
   const enter = (cell: number, digit: number) => {
@@ -132,7 +132,7 @@ export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
       const next = notes.slice();
       next[cell]! ^= bit(digit);
       commit({ board, notes: next });
-      audioManager.playSfx('step');
+      audioManager.playSfx('pencil');
       return;
     }
     if (digit === 0 && !board[cell] && !notes[cell]) return;
@@ -146,20 +146,20 @@ export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
     if (digit > 0 && !same && tidy === 'on') for (const p of layout.peers[cell]!) nextNotes[p]! &= ~bit(digit);
     commit({ board: nextBoard, notes: nextNotes });
     if (digit === 0 || same) {
-      audioManager.playSfx('step');
+      audioManager.playSfx('rub');
       return;
     }
     if (!right) {
       const total = mistakes + 1;
       setMistakes(total);
-      audioManager.playSfx(mistakeRule === 'off' ? 'mark' : 'error');
+      audioManager.playSfx(mistakeRule === 'off' ? 'pen' : 'pen-wrong');
       if (mistakeRule === 'three' && total >= 3) {
         setFinalMs(stage.clockMs());
         setOutcome('failed');
       }
       return;
     }
-    audioManager.playSfx('mark');
+    audioManager.playSfx('pen');
     celebrate(cell, nextBoard);
     if (armed && nextBoard.filter((v) => v === armed).length >= size) setArmed(0);
     if (isSudokuSolved(nextBoard, layout)) {
@@ -196,7 +196,7 @@ export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
     setPast((h) => h.slice(0, -1));
     setNow(last);
     setHint(null);
-    audioManager.playSfx('step');
+    audioManager.playSfx('rub');
   };
   const redo = () => {
     const next = future[0];
@@ -205,12 +205,12 @@ export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
     setFuture((f) => f.slice(1));
     setNow(next);
     setHint(null);
-    audioManager.playSfx('step');
+    audioManager.playSfx('pencil');
   };
   const fillNotes = () => {
     if (!stage.active || outcome) return;
     commit({ board, notes: candidatesOf(layout, board) });
-    audioManager.playSfx('flip');
+    audioManager.playSfx('pencil');
   };
   const askHint = () => {
     if (!stage.active || outcome) return;
@@ -219,7 +219,7 @@ export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
     setHint(found);
     setArmed(0);
     if (found.kind === 'step') setSelected(null);
-    audioManager.playSfx('flip');
+    audioManager.playSfx('hint');
   };
   const applyHint = () => {
     if (!hint) return;
@@ -235,7 +235,7 @@ export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
       nextBoard[cell] = digit;
       const nextNotes = notes.map((m, i) => (i === cell ? 0 : layout.peers[cell]!.includes(i) ? m & ~bit(digit) : m));
       commit({ board: nextBoard, notes: nextNotes });
-      audioManager.playSfx('correct');
+      audioManager.playSfx('pen');
       celebrate(cell, nextBoard);
       if (isSudokuSolved(nextBoard, layout)) {
         setFinalMs(stage.clockMs());
@@ -248,7 +248,7 @@ export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
     const next = notes.slice();
     for (const { cell, mask } of hint.remove ?? []) next[cell] = (next[cell] || cands[cell]!) & cands[cell]! & ~mask;
     commit({ board, notes: next });
-    audioManager.playSfx('mark');
+    audioManager.playSfx('rub');
   };
 
   useEffect(() => {
