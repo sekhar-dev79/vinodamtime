@@ -1,12 +1,17 @@
-import React, { useMemo, useState } from 'react';
-import { Lightbulb, Undo2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { Lightbulb, Redo2, Undo2 } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import {
   applyBrainvitaMove,
+  BRAINVITA_VARIANTS,
   createBrainvitaState,
   getBrainvitaRating,
   getLegalBrainvitaMoves,
+  redoBrainvitaMove,
+  solveBrainvita,
   undoBrainvitaMove,
+  type BrainvitaMove,
+  type BrainvitaState,
   type BrainvitaVariant,
 } from '@vinodam/game-brainvita';
 import { Button, cn } from '@vinodam/ui';
@@ -14,6 +19,7 @@ import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { GameScreen } from '../stage/GameScreen';
 import { StageOptions, useStage } from '../stage/GameStage';
 import { StageOption } from '../stage/StageOption';
+import { gridKeyDown } from './DuelTable';
 
 type MarbleColor = 'sky' | 'amber' | 'ruby' | 'pearl' | 'mint';
 type BrainvitaBoardId = 'emerald' | 'teak' | 'galaxy' | 'marble' | 'royal';
@@ -85,78 +91,138 @@ const MARBLE_STYLES: Record<MarbleColor, { label: string; grad: string; rimDark:
   mint: { label: 'Mint', grad: 'radial-gradient(circle at 32% 28%, #ECFDF5 0%, #34D399 48%, #047857 100%)', rimDark: '#A7F3D0', rimLight: '#065F46' },
 };
 
-const VARIANTS = [
-  { id: 'classic-english', label: 'Classic, 33' },
-  { id: 'european', label: 'European, 37' },
-  { id: 'mini-plus', label: 'Mini' },
-] as const satisfies ReadonlyArray<{ id: BrainvitaVariant; label: string }>;
+const VARIANTS = BRAINVITA_VARIANTS.map((v) => ({ id: v.id, label: `${v.name}, ${v.marbles}` }));
+
+/** Boards that lie on a solution found earlier, so following the hints is instant */
+const onTheWay = new Map<string, BrainvitaMove>();
+
+/** Finds the way on, or how far to go back to find one again */
+function lookAhead(state: BrainvitaState): { move?: BrainvitaMove; text: string } {
+  const found = onTheWay.has(state.board.join()) ? null : solveBrainvita(state.board, state.size, 2_400_000);
+  if (Array.isArray(found)) {
+    let s = state;
+    for (const m of found) {
+      onTheWay.set(s.board.join(), m);
+      s = applyBrainvitaMove(s, m);
+    }
+  }
+  const move = onTheWay.get(state.board.join());
+  if (move) return { move, text: 'This keeps one marble within reach' };
+  const now = found;
+  let back = state;
+  for (let n = 1; n <= state.played.length && n <= 12; n++) {
+    back = undoBrainvitaMove(back);
+    if (onTheWay.has(back.board.join()) || Array.isArray(solveBrainvita(back.board, back.size, 160_000))) {
+      return { text: `${now === 'none' ? 'One marble is out of reach from here' : 'I cannot see a way from here'}. Take back ${n === 1 ? 'one jump' : `${n} jumps`} and it opens up again` };
+    }
+  }
+  return { text: now === 'none' ? 'One marble is out of reach from here' : 'I cannot see a sure way from here' };
+}
 
 export const BrainvitaGameView: React.FC = () => {
   const stage = useStage();
   const [boardId, setBoardId] = useBoardTheme<BrainvitaBoardId>('vt_brainvita_board_v1', BRAINVITA_BOARD_IDS, 'emerald');
-  const [variant, setVariant] = useState<BrainvitaVariant>('classic-english');
-  const [marbleColor, setMarbleColor] = useState<MarbleColor>('sky');
-  const [state, setState] = useState(() => createBrainvitaState('classic-english'));
+  const [variant, setVariant] = useState<BrainvitaVariant>('english');
+  const [marbleColor, setMarbleColor] = useBoardTheme<MarbleColor>('vt_brainvita_marbles_v1', Object.keys(MARBLE_STYLES) as MarbleColor[], 'sky');
+  const [state, setState] = useState(() => createBrainvitaState('english'));
   const [selected, setSelected] = useState<number | null>(null);
-  const [hintMove, setHintMove] = useState<{ from: number; to: number } | null>(null);
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const [hint, setHint] = useState<{ move?: BrainvitaMove; text: string } | null>(null);
+  const [helped, setHelped] = useState(false);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const grab = useRef<{ from: number; x: number; y: number; was: boolean; moved: boolean } | null>(null);
+  const { size } = state;
 
-  const legal = useMemo(() => getLegalBrainvitaMoves(state.board, state.size), [state.board, state.size]);
-  const validTargets = useMemo(
-    () => new Set(selected === null ? [] : legal.filter((m) => m.from === selected).map((m) => m.to)),
-    [selected, legal],
-  );
-  const movableFrom = useMemo(() => new Set(legal.map((m) => m.from)), [legal]);
+  const legal = useMemo(() => (state.completed ? [] : getLegalBrainvitaMoves(state.board, size)), [state, size]);
+  const movable = useMemo(() => new Set(legal.map((m) => m.from)), [legal]);
+  const targets = new Set(legal.filter((m) => m.from === selected).map((m) => m.to));
+  const last = state.played[state.played.length - 1];
 
+  const show = (next: BrainvitaState) => {
+    setState(next);
+    setSelected(null);
+    setDrag(null);
+    setHint(null);
+  };
   const reset = (v: BrainvitaVariant = variant) => {
     setVariant(v);
-    setState(createBrainvitaState(v));
-    setSelected(null);
-    setHintMove(null);
+    setHelped(false);
+    show(createBrainvitaState(v));
+  };
+  const jump = (from: number, to: number) => {
+    const next = applyBrainvitaMove(state, { from, to });
+    if (next === state) return;
+    audioManager.playSfx(next.won ? 'winner' : 'hop', 0.9 + Math.random() * 0.2);
+    show(next);
   };
 
-  const handleTap = (idx: number) => {
+  const tap = (idx: number) => {
     if (!stage.active || state.completed) return;
-    const cell = state.board[idx];
-    if (selected !== null && validTargets.has(idx)) {
-      const mv = legal.find((m) => m.from === selected && m.to === idx)!;
-      const next = applyBrainvitaMove(state, mv);
-      audioManager.playSfx(next.won ? 'winner' : 'hop');
-      setState(next);
-      setSelected(null);
-      setHintMove(null);
-      return;
-    }
-    if (cell === 1 && movableFrom.has(idx)) {
+    if (selected !== null && targets.has(idx)) jump(selected, idx);
+    else if (movable.has(idx)) {
       audioManager.playSfx('mark');
       setSelected(idx === selected ? null : idx);
-      setHintMove(null);
     } else {
+      if (state.board[idx] === 1) audioManager.playSfx('error');
       setSelected(null);
     }
   };
+  const cell = () => boardRef.current!.getBoundingClientRect().width / size;
 
-  const handleHint = () => {
-    if (legal.length === 0) return;
-    const h = legal[0]!;
-    setSelected(h.from);
-    setHintMove({ from: h.from, to: h.to });
-    audioManager.playSfx('step');
+  const onPointerDown = (e: React.PointerEvent) => {
+    const el = (e.target as Element).closest<HTMLElement>('[data-cell]');
+    const idx = el ? Number(el.dataset.cell) : -1;
+    if (!stage.active || !movable.has(idx)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    grab.current = { from: idx, x: e.clientX, y: e.clientY, was: selected === idx, moved: false };
+    if (selected !== idx) audioManager.playSfx('mark');
+    setSelected(idx);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const g = grab.current;
+    if (!g) return;
+    const x = e.clientX - g.x;
+    const y = e.clientY - g.y;
+    if (!g.moved && Math.hypot(x, y) < 6) return;
+    g.moved = true;
+    setDrag({ x, y });
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const g = grab.current;
+    grab.current = null;
+    if (!g) return;
+    setDrag(null);
+    if (!g.moved) {
+      if (g.was) setSelected(null);
+      return;
+    }
+    // Let go anywhere near a hole and the marble drops in
+    const w = cell();
+    const near = legal.filter((m) => m.from === g.from).find((m) => {
+      const dx = ((m.to % size) - (m.from % size)) * w - (e.clientX - g.x);
+      const dy = (Math.floor(m.to / size) - Math.floor(m.from / size)) * w - (e.clientY - g.y);
+      return Math.hypot(dx, dy) < w * 0.95;
+    });
+    if (near) jump(near.from, near.to);
   };
 
-  const rating = state.completed ? getBrainvitaRating(state.marblesLeft) : null;
-  const boardStyle = BRAINVITA_BOARDS[boardId];
-  const marbleStyle = MARBLE_STYLES[marbleColor];
+  const rating = state.completed ? getBrainvitaRating(state) : null;
+  const skin = BRAINVITA_BOARDS[boardId];
+  const marble = MARBLE_STYLES[marbleColor];
+  const marbleLook = { background: marble.grad, borderColor: skin.isDark ? marble.rimDark : marble.rimLight };
+  const total = BRAINVITA_VARIANTS.find((v) => v.id === variant)!.marbles;
 
   return (
     <GameScreen
-      variant={VARIANTS.find((v) => v.id === variant)!.label}
-      status={state.completed ? 'No jumps left' : `${state.marblesLeft} marbles left`}
+      variant={BRAINVITA_VARIANTS.find((v) => v.id === variant)!.name + (helped ? ', with hints' : '')}
+      status={state.won ? 'Solved!' : state.completed ? 'No jumps left' : `${state.marblesLeft} marbles left`}
       setup={
         <>
-          <StageOption label="Board" options={VARIANTS} value={variant} onChange={reset} />
+          <StageOption label="Start with" options={VARIANTS} value={variant} onChange={reset} />
           <BoardThemePills options={BRAINVITA_BOARD_OPTIONS} value={boardId} onChange={setBoardId} label="Brainvita board style" />
         </>
       }
+      revealDelayMs={state.won ? 900 : 1500}
       result={
         rating
           ? {
@@ -164,10 +230,7 @@ export const BrainvitaGameView: React.FC = () => {
               headline: rating.title,
               subtitle: rating.subtitle,
               score: { value: state.marblesLeft, label: `${state.marblesLeft} left`, better: 'low' },
-              stats: [
-                { label: 'Marbles left', value: state.marblesLeft },
-                { label: 'Moves', value: state.movesCount },
-              ],
+              stats: [{ label: 'Marbles left', value: state.marblesLeft }, { label: 'Jumps', value: state.played.length }],
             }
           : null
       }
@@ -175,96 +238,101 @@ export const BrainvitaGameView: React.FC = () => {
     >
       <StageOptions>
         <div>
-          <p className="px-1 text-xs font-bold text-[var(--vt-fg-muted)]">
-            Marbles: <span className="text-white">{marbleStyle.label}</span>
-          </p>
+          <p className="px-1 text-xs font-bold text-[var(--vt-fg-muted)]">Marbles: <span className="text-white">{marble.label}</span></p>
           <div role="group" aria-label="Marble colour" className="mt-1 flex gap-0.5">
             {(Object.keys(MARBLE_STYLES) as MarbleColor[]).map((m) => (
-              <button
-                key={m}
-                type="button"
-                aria-pressed={marbleColor === m}
-                aria-label={`${MARBLE_STYLES[m].label} marbles`}
-                onClick={() => setMarbleColor(m)}
-                className="inline-flex h-11 w-11 items-center justify-center"
-              >
-                <span
-                  className={cn('h-8 w-8 rounded-full border-2', marbleColor === m ? 'scale-110 border-white' : 'border-transparent')}
-                  style={{ background: MARBLE_STYLES[m].grad }}
-                />
+              <button key={m} type="button" aria-pressed={marbleColor === m} aria-label={`${MARBLE_STYLES[m].label} marbles`} onClick={() => setMarbleColor(m)} className="inline-flex h-11 w-11 items-center justify-center">
+                <span className={cn('h-8 w-8 rounded-full border-2', marbleColor === m ? 'scale-110 border-white' : 'border-transparent')} style={{ background: MARBLE_STYLES[m].grad }} />
               </button>
             ))}
           </div>
         </div>
       </StageOptions>
       <div className="vt-split">
-      {/* Round Wooden / Royal / Midnight Brainvita Board */}
-      <div
-        className="vt-split-board aspect-square rounded-full p-[7%] flex items-center justify-center shadow-2xl border-4 overflow-visible"
-        style={{ background: boardStyle.bg, borderColor: boardStyle.border }}
-      >
-        <div
-          className="grid h-full w-full gap-1.5 sm:gap-2 overflow-visible"
-          style={{
-            gridTemplateColumns: `repeat(${state.size}, minmax(0, 1fr))`,
-            gridTemplateRows: `repeat(${state.size}, minmax(0, 1fr))`,
-          }}
-        >
-          {state.board.map((cell, idx) => {
-            if (cell === -1) return <div key={idx} />;
-            const isSel = selected === idx;
-            const isTarget = validTargets.has(idx);
-            const isHint = hintMove?.from === idx || hintMove?.to === idx;
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => handleTap(idx)}
-                aria-label={cell === 1 ? 'Marble' : 'Empty hole'}
-                style={{ backgroundColor: boardStyle.holeBg, borderColor: boardStyle.holeBorder }}
-                className={cn(
-                  'relative flex items-center justify-center rounded-full shadow-inner border transition-transform overflow-visible',
-                  isTarget && 'vt-target-pulse cursor-pointer',
-                  isHint && 'ring-2 ring-amber-300',
-                  isSel && 'z-20',
-                )}
-              >
-                {cell === 1 && (
-                  <span
-                    className={cn(
-                      'pointer-events-none h-[82%] w-[82%] rounded-full shadow-md border transition-transform',
-                      isSel && 'scale-110 ring-4 ring-amber-300',
-                    )}
-                    style={{
-                      background: marbleStyle.grad,
-                      borderColor: boardStyle.isDark ? marbleStyle.rimDark : marbleStyle.rimLight,
-                    }}
-                  />
-                )}
-                {isTarget && cell === 0 && (
-                  <span className="h-3 w-3 rounded-full bg-amber-300 pointer-events-none" />
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-        <div className="vt-split-side flex justify-center gap-2">
-          <Button
-            variant="outline"
-            onClick={() => {
-              setState(undoBrainvitaMove(state));
-              setSelected(null);
-              setHintMove(null);
-            }}
-            disabled={state.history.length === 0}
+        <div className="vt-split-board relative aspect-square rounded-full border-[6px] shadow-2xl" style={{ background: skin.bg, borderColor: skin.border }}>
+          {/* The groove round the rim, where the marbles you have taken collect */}
+          <div className="absolute inset-[1.5%] rounded-full" style={{ boxShadow: `inset 0 0 0 1px ${skin.holeBorder}, inset 0 3px 10px rgba(0,0,0,0.45)` }} aria-hidden="true">
+            <div className="absolute inset-[6.5%] rounded-full" style={{ background: skin.bg, boxShadow: `0 0 0 1px ${skin.holeBorder}, 0 -2px 6px rgba(0,0,0,0.3)` }} />
+            {state.played.map((_, i) => {
+              const angle = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(24, total);
+              return (
+                <span
+                  key={i}
+                  className="vt-tile-pop absolute h-[5.2%] w-[5.2%] rounded-full border"
+                  style={{ ...marbleLook, left: `${50 + 46.7 * Math.cos(angle) - 2.6}%`, top: `${50 + 46.7 * Math.sin(angle) - 2.6}%` }}
+                />
+              );
+            })}
+          </div>
+          <div
+            ref={boardRef}
+            className="absolute inset-[14.5%] grid touch-none select-none"
+            style={{ gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))` }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={() => { grab.current = null; setDrag(null); }}
+            onKeyDown={gridKeyDown(size)}
+            role="group"
+            aria-label="Brainvita board"
           >
-            <Undo2 className="h-4 w-4" /> Undo
-          </Button>
-          <Button variant="outline" onClick={handleHint}>
-            <Lightbulb className="h-4 w-4" /> Hint
-          </Button>
+            {state.board.map((c, idx) => {
+              if (c === -1) return <button key={idx} type="button" data-cell={idx} disabled tabIndex={-1} aria-hidden="true" className="aspect-square" />;
+              const picked = selected === idx;
+              const landed = last?.to === idx;
+              const hinted = hint?.move?.from === idx || hint?.move?.to === idx;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  data-cell={idx}
+                  // Marbles that can move answer to the pointer; the rest, and the keyboard, to the click
+                  onClick={(e) => (e.detail === 0 || !movable.has(idx)) && tap(idx)}
+                  aria-label={`Row ${Math.floor(idx / size) + 1}, column ${(idx % size) + 1}: ${c === 1 ? 'marble' : 'hole'}${targets.has(idx) ? ', can land here' : movable.has(idx) ? ', can jump' : ''}`}
+                  className={cn('relative flex aspect-square items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white', picked && 'z-20')}
+                >
+                  <span className={cn('absolute inset-[9%] rounded-full border shadow-inner', targets.has(idx) && 'vt-target-pulse', hinted && 'ring-4 ring-amber-300')} style={{ backgroundColor: skin.holeBg, borderColor: skin.holeBorder }} />
+                  {c === 1 && (
+                    <span
+                      key={landed ? `j${state.played.length}` : 'm'}
+                      className={cn('pointer-events-none absolute inset-0 flex items-center justify-center', landed && !picked && 'vt-marble-jump')}
+                      style={{
+                        '--glide-x': landed ? `${((last.from % size) - (idx % size)) * 100}%` : undefined,
+                        '--glide-y': landed ? `${(Math.floor(last.from / size) - Math.floor(idx / size)) * 100}%` : undefined,
+                        transform: picked && drag ? `translate(${drag.x}px, ${drag.y}px)` : undefined,
+                      } as React.CSSProperties}
+                    >
+                      <span
+                        className={cn('h-[80%] w-[80%] rounded-full border shadow-[0_3px_5px_rgba(0,0,0,0.45)] transition-[transform,box-shadow] duration-150', picked && 'scale-[1.18] shadow-[0_10px_14px_rgba(0,0,0,0.5)] ring-2 ring-amber-300')}
+                        style={marbleLook}
+                      />
+                    </span>
+                  )}
+                  {last?.over === idx && c === 0 && <span key={`t${state.played.length}`} className="vt-marble-taken pointer-events-none absolute inset-[10%] rounded-full border" style={marbleLook} />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="vt-split-side space-y-2">
+          <p className="min-h-[1.5rem] text-balance text-center text-[0.9375rem] font-bold text-white" aria-live="polite">{hint?.text}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant="secondary" disabled={!stage.active || state.played.length === 0} onClick={() => show(undoBrainvitaMove(state))}><Undo2 className="h-4 w-4" /> Undo</Button>
+            <Button size="sm" variant="secondary" disabled={!stage.active || state.undone.length === 0} onClick={() => show(redoBrainvitaMove(state))}><Redo2 className="h-4 w-4" /> Redo</Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!stage.active || state.completed}
+              onClick={() => {
+                setSelected(null);
+                setHelped(true);
+                setHint({ text: 'Thinking it through' });
+                setTimeout(() => setHint(lookAhead(state)), 30);
+              }}
+            >
+              <Lightbulb className="h-4 w-4" /> Hint
+            </Button>
+          </div>
         </div>
       </div>
     </GameScreen>

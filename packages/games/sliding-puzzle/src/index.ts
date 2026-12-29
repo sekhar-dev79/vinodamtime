@@ -78,3 +78,55 @@ export function slideTile(state: SlidingPuzzleState, idx: number): SlidingPuzzle
     solved: isSlidingSolved(tiles),
   };
 }
+
+/**
+ * The next tile to push on a sure way to the finish: top rows first, the last two of a row together,
+ * then the bottom two rows column by column. Each step takes the shortest route that leaves finished tiles alone.
+ */
+export function hintSlidingTile(state: SlidingPuzzleState): number | null {
+  if (state.solved) return null;
+  const n = state.size;
+  const at = (r: number, c: number) => r * n + c;
+  const stages: number[][] = [];
+  for (let r = 0; r < n - 2; r++) {
+    for (let c = 0; c < n - 2; c++) stages.push([at(r, c)]);
+    stages.push([at(r, n - 2), at(r, n - 1)]);
+  }
+  for (let c = 0; c < n - 2; c++) stages.push([at(n - 2, c), at(n - 1, c)]);
+  stages.push([at(n - 2, n - 2), at(n - 2, n - 1), at(n - 1, n - 2)]);
+
+  const locked = new Set<number>();
+  for (const goals of stages) {
+    if (goals.every((g) => state.tiles[g] === g + 1)) {
+      goals.forEach((g) => locked.add(g));
+      continue;
+    }
+    // Only the gap and the tiles of this stage matter, so there are few positions to look at
+    const total = n * n;
+    const pack = (gap: number, spots: number[]) => spots.reduce((k, s) => k * total + s, gap);
+    const first = { gap: state.tiles.indexOf(0), spots: goals.map((g) => state.tiles.indexOf(g + 1)), step: -1 };
+    const seen = new Set([pack(first.gap, first.spots)]);
+    let queue = [first];
+    while (queue.length > 0) {
+      const next: typeof queue = [];
+      for (const { gap, spots, step } of queue) {
+        const r = Math.floor(gap / n);
+        const c = gap % n;
+        for (const to of [r > 0 ? gap - n : -1, r < n - 1 ? gap + n : -1, c > 0 ? gap - 1 : -1, c < n - 1 ? gap + 1 : -1]) {
+          if (to < 0 || locked.has(to)) continue;
+          const moved = spots.map((s) => (s === to ? gap : s));
+          const key = pack(to, moved);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const from = step < 0 ? to : step;
+          const last = goals.length === 3;
+          if (moved.every((s, i) => s === goals[i]) && (!last || to === total - 1)) return from;
+          next.push({ gap: to, spots: moved, step: from });
+        }
+      }
+      queue = next;
+    }
+    return null;
+  }
+  return null;
+}

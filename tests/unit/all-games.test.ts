@@ -296,7 +296,7 @@ describe('All 14 Games Available & Engine Invariants', () => {
   });
 
   it('Brainvita starts with 32 marbles, jumps cleanly, supports undo & detects win/loss', () => {
-    const init = createBrainvitaState('classic-english');
+    const init = createBrainvitaState('english');
     expect(init.marblesLeft).toBe(32);
     const legal = getLegalBrainvitaMoves(init.board, init.size);
     expect(legal).toHaveLength(4);

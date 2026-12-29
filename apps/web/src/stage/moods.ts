@@ -197,8 +197,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#9FE3F2', keyEdge: '#2D7386', keyInk: '#04222B', accent: '#F6C177',
     particles: 'dust', particleColors: ['#CFF3FA', '#FFFFFF'], pattern: 'rings',
     music: { root: 50, scale: HINDOLAM, tempo: 58, voice: 'bell', density: 0.34 },
-    howTo: ['Jump one marble over another into an empty hole.', 'The jumped marble leaves the board.', 'Finish with a single marble.'],
-    reserve: 190,
+    howTo: ['Drag or tap a marble to jump over its neighbour into an empty hole.', 'The marble you jumped rolls into the groove round the rim.', 'Finish with a single marble. In the middle is perfect.'],
+    reserve: 210,
   },
   minesweeper: {
     scene: 'Night patrol. The ground is not as empty as it looks.',
@@ -206,8 +206,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#B9E769', keyEdge: '#54781A', keyInk: '#172200', accent: '#FF7A6B',
     particles: 'fireflies', particleColors: ['#CFF58A'], pattern: 'rings',
     music: { root: 43, scale: HINDOLAM, tempo: 76, voice: 'soft', density: 0.24, pulse: true },
-    howTo: ['Dig to reveal. Numbers count the mines touching that square.', 'Switch to Flag, long-press, or right-click to mark a mine.', 'Your first dig is always safe.'],
-    reserve: 170,
+    howTo: ['Dig to reveal. A number counts the mines touching that square.', 'Long-press, right-click or switch to Flag to mark a mine.', 'With its mines flagged, tap a number to open the rest around it.', 'Your first dig is always safe, and no field needs a guess.'],
+    reserve: 230,
   },
   'sliding-puzzle': {
     scene: 'The clockmaker left this drawer half-solved.',
@@ -215,7 +215,7 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFC58F', keyEdge: '#98591F', keyInk: '#2C1503', accent: '#A9D8FF',
     particles: 'dust', particleColors: ['#FFE0C2', '#E3CFF0'], pattern: 'weave',
     music: { root: 52, scale: DORIAN, tempo: 68, voice: 'marimba', density: 0.34 },
-    howTo: ['Tap a tile next to the gap to slide it.', 'Arrow keys work too.', 'Put the numbers in order, gap last.'],
+    howTo: ['Tap or drag a tile towards the gap. A whole row can slide at once.', 'Arrow keys work too.', 'Finish the numbers or the picture, with the gap in the last corner.'],
     reserve: 170,
   },
 };
