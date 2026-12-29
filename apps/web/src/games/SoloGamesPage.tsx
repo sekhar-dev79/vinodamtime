@@ -27,6 +27,7 @@ import { wordHuntModule, type WordHuntAction, type WordHuntLanguage, type WordHu
 import type { JaldiTicketDto } from '@vinodam/shared-types';
 import { appendLocalGameHistory } from '@vinodam/storage';
 import { Badge, Button, Card, cn } from '@vinodam/ui';
+import { FullscreenGameButton } from '../components/FullscreenGameButton';
 import { GameArtwork } from '../components/GameArtwork';
 import { GameResultsCard } from '../components/GameResultsCard';
 import { TambolaBoard } from '../components/TambolaBoard';
@@ -63,6 +64,7 @@ const browserRng: RandomSource = {
 
 export const SoloGamesPage: React.FC = () => {
   const { gameId } = useParams();
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [catFilter, setCatFilter] = useState<'all' | 'puzzle' | 'strategy' | 'traditional' | 'brain' | 'quick'>('all');
   const playable = GAME_CATALOG.filter((g) => g.status === 'available' && g.offlineCapable);
 
@@ -129,10 +131,24 @@ export const SoloGamesPage: React.FC = () => {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 space-y-4">
-      <Link to="/solo" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]">
-        <ArrowLeft className="h-4 w-4" /> All Solo Games
-      </Link>
+    <div
+      className={cn(
+        'mx-auto w-full',
+        gameFullscreen
+          ? 'min-h-[100dvh] max-w-2xl px-2 sm:px-4 pt-12 pb-4 flex flex-col justify-center'
+          : 'max-w-4xl px-3 sm:px-4 py-4 sm:py-6 space-y-4',
+      )}
+    >
+      {gameFullscreen ? (
+        <FullscreenGameButton />
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <Link to="/solo" className="inline-flex items-center gap-1.5 text-sm font-semibold text-[var(--vt-fg-muted)] hover:text-[var(--vt-primary)]">
+            <ArrowLeft className="h-4 w-4" /> All Solo Games
+          </Link>
+          <FullscreenGameButton />
+        </div>
+      )}
       {gameId === 'jaldi-five' && <SoloJaldiFive />}
       {gameId === 'tic-tac-toe' && <SoloTicTacToe />}
       {gameId === 'connect-four' && <SoloConnectFour />}

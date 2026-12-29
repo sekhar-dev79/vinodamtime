@@ -12,6 +12,7 @@ import type {
   TicketTheme,
 } from '@vinodam/shared-types';
 import { Badge, Button, Card } from '@vinodam/ui';
+import { FullscreenGameButton } from '../components/FullscreenGameButton';
 import { NumberBall } from '../components/NumberBall';
 import { TambolaBoard } from '../components/TambolaBoard';
 import { TambolaTicketView } from '../components/TambolaTicketView';
@@ -28,6 +29,7 @@ export const PlayerGamePage: React.FC = () => {
   const jaldiState = useAppStore((s) => s.jaldiState);
   const genericGameState = useAppStore((s) => s.genericGameState);
   const lastResult = useAppStore((s) => s.lastResult);
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const prefs = useAppStore((s) => s.preferences);
   const setPreferences = useAppStore((s) => s.setPreferences);
   const setRoom = useAppStore((s) => s.setRoom);
@@ -155,32 +157,37 @@ export const PlayerGamePage: React.FC = () => {
   };
 
   return (
-    <div className="mx-auto max-w-2xl px-3 py-3 sm:py-5 space-y-3 pb-8">
-      {/* Compact Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Link to={`/rooms/${room.roomCode}`}>
-            <Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4" /></Button>
-          </Link>
-          <div className="min-w-0">
-            <p className="vt-heading text-base font-extrabold truncate">{room.name}</p>
-            <p className="text-[11px] text-[var(--vt-fg-muted)]">
-              <span className="font-mono">{room.roomCode}</span> · {me?.nickname} · {myTickets.length} tkt
-            </p>
+    <div className={gameFullscreen ? 'mx-auto max-w-2xl px-2.5 pt-12 pb-6 space-y-3 min-h-[100dvh]' : 'mx-auto max-w-2xl px-3 py-3 sm:py-5 space-y-3 pb-8'}>
+      {gameFullscreen ? (
+        <FullscreenGameButton />
+      ) : (
+        /* Compact Header */
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <Link to={`/rooms/${room.roomCode}`}>
+              <Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4" /></Button>
+            </Link>
+            <div className="min-w-0">
+              <p className="vt-heading text-base font-extrabold truncate">{room.name}</p>
+              <p className="text-[11px] text-[var(--vt-fg-muted)]">
+                <span className="font-mono">{room.roomCode}</span> · {me?.nickname} · {myTickets.length} tkt
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isHost && (
+              <Button size="sm" variant={isPaused ? 'accent' : 'outline'} onClick={handlePauseToggle}>
+                {isPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                {isPaused ? 'Resume' : 'Pause'}
+              </Button>
+            )}
+            <Badge tone={isPaused ? 'warning' : 'success'}>
+              {jaldiState.callingMode === 'automatic' ? `Auto ${jaldiState.autoIntervalSeconds}s` : jaldiState.status}
+            </Badge>
+            <FullscreenGameButton compact />
           </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isHost && (
-            <Button size="sm" variant={isPaused ? 'accent' : 'outline'} onClick={handlePauseToggle}>
-              {isPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-              {isPaused ? 'Resume' : 'Pause'}
-            </Button>
-          )}
-          <Badge tone={isPaused ? 'warning' : 'success'}>
-            {jaldiState.callingMode === 'automatic' ? `Auto ${jaldiState.autoIntervalSeconds}s` : jaldiState.status}
-          </Badge>
-        </div>
-      </div>
+      )}
 
       {isPaused && (
         <div role="alert" className="rounded-xl border border-amber-500 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-900 dark:text-amber-200">

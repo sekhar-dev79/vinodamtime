@@ -26,6 +26,7 @@ import type {
   TicketTheme,
 } from '@vinodam/shared-types';
 import { Badge, Button, Card, cn, ProgressBar } from '@vinodam/ui';
+import { FullscreenGameButton, toggleAppFullscreen } from '../components/FullscreenGameButton';
 import { NumberBall } from '../components/NumberBall';
 import { TambolaBoard } from '../components/TambolaBoard';
 import { TambolaTicketView } from '../components/TambolaTicketView';
@@ -40,6 +41,7 @@ export const HostGamePage: React.FC = () => {
   const room = useAppStore((s) => s.room);
   const jaldiState = useAppStore((s) => s.jaldiState);
   const lastResult = useAppStore((s) => s.lastResult);
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const prefs = useAppStore((s) => s.preferences);
   const setPreferences = useAppStore((s) => s.setPreferences);
   const setRoom = useAppStore((s) => s.setRoom);
@@ -221,43 +223,68 @@ export const HostGamePage: React.FC = () => {
   const readyClaims = jaldiState.eligiblePatternsForMe ?? [];
 
   return (
-    <div className={tvMode ? 'min-h-screen bg-[var(--vt-bg)] p-3 sm:p-6 space-y-4' : 'mx-auto max-w-7xl px-3 sm:px-5 py-3 space-y-3 pb-8'}>
+    <div
+      className={
+        gameFullscreen
+          ? 'min-h-[100dvh] bg-[var(--vt-bg)] p-2 sm:p-5 pt-12 space-y-3'
+          : tvMode
+            ? 'min-h-screen bg-[var(--vt-bg)] p-2 sm:p-5 space-y-3'
+            : 'mx-auto max-w-7xl px-3 sm:px-5 py-3 space-y-3 pb-8'
+      }
+    >
+      {gameFullscreen && <FullscreenGameButton />}
       {/* Compact Header */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          {!tvMode && (
-            <Link to={`/rooms/${room.roomCode}`}>
-              <Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4" /></Button>
-            </Link>
-          )}
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <span className="vt-heading text-base sm:text-lg font-extrabold truncate">{room.name}</span>
-              <Badge tone="primary" className="font-mono">{room.roomCode}</Badge>
+      {!gameFullscreen && (
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {!tvMode && (
+              <Link to={`/rooms/${room.roomCode}`}>
+                <Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4" /></Button>
+              </Link>
+            )}
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="vt-heading text-base sm:text-lg font-extrabold truncate">{room.name}</span>
+                <Badge tone="primary" className="font-mono">{room.roomCode}</Badge>
+              </div>
+              <p className="text-[11px] text-[var(--vt-fg-muted)]">
+                {room.players.length} {room.players.length === 1 ? 'player' : 'players'} · {jaldiState.totalTickets} {jaldiState.totalTickets === 1 ? 'ticket' : 'tickets'} · Pool: {jaldiState.totalPool}
+              </p>
             </div>
-            <p className="text-[11px] text-[var(--vt-fg-muted)]">
-              {room.players.length} {room.players.length === 1 ? 'player' : 'players'} · {jaldiState.totalTickets} {jaldiState.totalTickets === 1 ? 'ticket' : 'tickets'} · Pool: {jaldiState.totalPool}
-            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <FullscreenGameButton compact />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const next = !tvMode;
+                setTvMode(next);
+                void toggleAppFullscreen(next);
+              }}
+            >
+              {tvMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              <span className="hidden sm:inline">{tvMode ? 'Exit TV' : 'TV'}</span>
+            </Button>
+            {!tvMode && (
+              <Link to={`/fairness/${jaldiState.gameId}`} target="_blank">
+                <Button variant="ghost" size="sm" aria-label="Fairness verification">
+                  <ShieldCheck className="h-4 w-4 text-[var(--vt-accent)]" />
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          <Button variant="outline" size="sm" onClick={() => setTvMode((v) => !v)}>
-            {tvMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-            <span className="hidden sm:inline">{tvMode ? 'Exit TV' : 'TV'}</span>
-          </Button>
-          {!tvMode && (
-            <Link to={`/fairness/${jaldiState.gameId}`} target="_blank">
-              <Button variant="ghost" size="sm" aria-label="Fairness verification">
-                <ShieldCheck className="h-4 w-4 text-[var(--vt-accent)]" />
-              </Button>
-            </Link>
-          )}
-        </div>
-      </div>
+      )}
 
       {/* Always-accessible Sticky Caller Bar (one thumb on mobile!) */}
-      <Card className="sticky top-2 z-30 p-3 sm:p-4 space-y-3 bg-[var(--vt-surface)]">
+      <Card
+        className={cn(
+          'sticky z-30 p-3 sm:p-4 space-y-3 bg-[var(--vt-surface)]',
+          gameFullscreen ? 'top-12' : 'top-2',
+        )}
+      >
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <NumberBall value={jaldiState.currentNumber} size={tvMode ? 'xl' : 'md'} pulse />

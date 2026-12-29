@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   ChevronDown,
@@ -30,6 +30,8 @@ export const AppShell: React.FC = () => {
   const session = useAppStore((s) => s.session);
   const prefs = useAppStore((s) => s.preferences);
   const online = useAppStore((s) => s.online);
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const setGameFullscreen = useAppStore((s) => s.setGameFullscreen);
   const toasts = useAppStore((s) => s.toasts);
   const dismissToast = useAppStore((s) => s.dismissToast);
   const setPreferences = useAppStore((s) => s.setPreferences);
@@ -37,7 +39,24 @@ export const AppShell: React.FC = () => {
   const setInstallPrompt = useAppStore((s) => s.setInstallPrompt);
   const [themeOpen, setThemeOpen] = useState(false);
 
+  const isGameRoute =
+    location.pathname.startsWith('/solo/') ||
+    location.pathname.startsWith('/spectate/') ||
+    location.pathname.endsWith('/host') ||
+    location.pathname.endsWith('/play');
+
+  // Auto-exit fullscreen game mode when navigating away from a game screen
+  useEffect(() => {
+    if (!isGameRoute && gameFullscreen) {
+      setGameFullscreen(false);
+      if (typeof document !== 'undefined' && document.fullscreenElement) {
+        void document.exitFullscreen?.().catch(() => {});
+      }
+    }
+  }, [isGameRoute, gameFullscreen, setGameFullscreen]);
+
   const isImmersiveGame =
+    gameFullscreen ||
     location.pathname.startsWith('/spectate/') ||
     location.pathname.endsWith('/host') ||
     location.pathname.endsWith('/play');

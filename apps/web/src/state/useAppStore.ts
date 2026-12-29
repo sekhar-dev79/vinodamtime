@@ -58,6 +58,7 @@ interface AppState {
   reactions: ReactionPayload[];
   toasts: ToastItem[];
   online: boolean;
+  gameFullscreen: boolean;
   installPrompt: BeforeInstallPromptEvent | null;
   celebrationTick: number;
 
@@ -75,6 +76,7 @@ interface AppState {
   dismissToast: (id: string) => void;
   setInstallPrompt: (e: BeforeInstallPromptEvent | null) => void;
   setOnline: (v: boolean) => void;
+  setGameFullscreen: (v: boolean) => void;
 }
 
 const INDIC_FONT_MAP: Record<string, string> = {
@@ -173,6 +175,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   reactions: [],
   toasts: [],
   online: typeof navigator !== 'undefined' ? navigator.onLine : true,
+  gameFullscreen: false,
   installPrompt: null,
   celebrationTick: 0,
 
@@ -360,5 +363,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
   setInstallPrompt: (installPrompt) => set({ installPrompt }),
   setOnline: (online) => set({ online }),
+  setGameFullscreen: (gameFullscreen) => set({ gameFullscreen }),
   triggerCelebration: () => set((s) => ({ celebrationTick: s.celebrationTick + 1 })),
 }));

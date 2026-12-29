@@ -15,6 +15,7 @@ import type { WordHuntState } from '@vinodam/game-word-hunt';
 import { emitWithAck } from '@vinodam/multiplayer';
 import type { GenericGameStateDto, RoomDto } from '@vinodam/shared-types';
 import { Badge, Button, Card, cn } from '@vinodam/ui';
+import { FullscreenGameButton } from '../components/FullscreenGameButton';
 import { GameResultsCard, type ResultStanding } from '../components/GameResultsCard';
 import { useAppStore } from '../state/useAppStore';
 import { Battle2048GameView } from './Battle2048GameView';
@@ -31,6 +32,7 @@ const SIMULTANEOUS_GAMES = new Set(['word-hunt', 'quiz-battle', 'maze-race', 'ba
 
 export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameStateDto }> = ({ room, state }) => {
   const session = useAppStore((s) => s.session);
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const connectSocket = useAppStore((s) => s.connectSocket);
   const setGenericGameState = useAppStore((s) => s.setGenericGameState);
   const setRoom = useAppStore((s) => s.setRoom);
@@ -167,19 +169,42 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-3 sm:px-4 py-4 sm:py-6 space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <Link to={`/rooms/${room.roomCode}`}>
-          <Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4" /> Lobby</Button>
-        </Link>
-        <Badge tone={isMyTurn ? 'primary' : 'neutral'}>
-          {isSimultaneous
-            ? 'Live Race!'
-            : isMyTurn
-              ? 'Your Turn!'
-              : `${playerName(state.currentTurnPlayerId)}'s Turn`}
-        </Badge>
-      </div>
+    <div
+      className={cn(
+        'mx-auto w-full space-y-3',
+        gameFullscreen ? 'min-h-[100dvh] max-w-2xl px-2 sm:px-4 pt-12 pb-4 flex flex-col justify-center' : 'max-w-2xl px-3 sm:px-4 py-4 sm:py-6',
+      )}
+    >
+      {gameFullscreen ? (
+        <>
+          <FullscreenGameButton />
+          <div className="flex justify-center">
+            <Badge tone={isMyTurn ? 'primary' : 'neutral'}>
+              {isSimultaneous
+                ? 'Live Race!'
+                : isMyTurn
+                  ? 'Your Turn!'
+                  : `${playerName(state.currentTurnPlayerId)}'s Turn`}
+            </Badge>
+          </div>
+        </>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <Link to={`/rooms/${room.roomCode}`}>
+            <Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4" /> Lobby</Button>
+          </Link>
+          <div className="flex items-center gap-1.5">
+            <Badge tone={isMyTurn ? 'primary' : 'neutral'}>
+              {isSimultaneous
+                ? 'Live Race!'
+                : isMyTurn
+                  ? 'Your Turn!'
+                  : `${playerName(state.currentTurnPlayerId)}'s Turn`}
+            </Badge>
+            <FullscreenGameButton compact />
+          </div>
+        </div>
+      )}
 
       {state.gameType === 'tic-tac-toe' && (() => {
         const s = state.state as unknown as TicTacToeState;

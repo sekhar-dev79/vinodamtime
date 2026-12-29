@@ -6,7 +6,9 @@ import type { SpectatorSnapshotDto } from '@vinodam/shared-types';
 import { Badge, Card } from '@vinodam/ui';
 import { TambolaBoard } from '../components/TambolaBoard';
 import { NumberBall } from '../components/NumberBall';
+import { FullscreenGameButton } from '../components/FullscreenGameButton';
 import { apiClient, SOCKET_URL } from '../lib/env';
+import { useAppStore } from '../state/useAppStore';
 
 /**
  * Read-only TV / Spectator display.
@@ -14,6 +16,7 @@ import { apiClient, SOCKET_URL } from '../lib/env';
  */
 export const SpectatorPage: React.FC = () => {
   const { spectatorCode = '' } = useParams();
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [snap, setSnap] = useState<SpectatorSnapshotDto | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,7 +51,8 @@ export const SpectatorPage: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[var(--vt-bg)] p-4 sm:p-8 space-y-6">
+    <div className={gameFullscreen ? 'min-h-[100dvh] bg-[var(--vt-bg)] p-3 sm:p-6 pt-12 space-y-5' : 'min-h-screen bg-[var(--vt-bg)] p-4 sm:p-8 space-y-6'}>
+      {gameFullscreen && <FullscreenGameButton />}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="font-display text-xl font-extrabold text-[var(--vt-primary)]">VinodamTime Live Board</span>
@@ -57,7 +61,8 @@ export const SpectatorPage: React.FC = () => {
             Room <strong className="font-mono">{snap.roomCode}</strong> · {snap.playerCount} players · {snap.totalTickets} tickets
           </p>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3">
+          {!gameFullscreen && <FullscreenGameButton compact />}
           <Badge tone="primary" className="text-sm px-3 py-1">{snap.status}</Badge>
           <NumberBall value={snap.currentNumber} size="xl" pulse />
         </div>
