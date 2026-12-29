@@ -30,7 +30,23 @@ turnGameRegistry.register(battle2048Module);
 turnGameRegistry.register(chessModule);
 turnGameRegistry.register(checkersModule);
 
+/** How long a player who drops out is waited for before the computer moves for them */
+const AWAY_GRACE_MS = 20_000;
+/** Bots move at a human pace, and slowly enough for the last move to be seen */
+const BOT_PAUSE_MS: Partial<Record<GameId, number>> = { carrom: 3600, ludo: 1300, 'snake-and-ladder': 1700 };
+const turnSecondsOf = (config: Record<string, unknown> | null | undefined): number => {
+  const n = Number(config?.turnSeconds);
+  return Number.isFinite(n) && n > 0 ? Math.min(180, Math.max(10, Math.round(n))) : 0;
+};
+const isBot = (playerId: string) => playerId.startsWith('Bot');
+
 export class TurnGameService {
+  private readonly locks = new Map<string, Promise<unknown>>();
+  private readonly turns = new Map<string, { timer: ReturnType<typeof setTimeout>; why: 'bot' | 'away' | 'clock'; endsAt: number | null }>();
+  private readonly standIns = new Map<string, Set<string>>();
+  /** Called after a move that no player asked for */
+  onAutoMove: (game: GameRecord) => Promise<void> = async () => {};
+
   constructor(
     private readonly store: DataStore,
     private readonly roomService: RoomService,
@@ -74,7 +90,7 @@ export class TurnGameService {
       gameType: room.selectedGameId,
       gameVersion: mod.version,
       status: 'IN_PROGRESS',
-      config: parsed.data as Record<string, unknown>,
+      config: { ...(parsed.data as Record<string, unknown>), turnSeconds: turnSecondsOf(room.pendingConfig) },
       genericState: state as Record<string, unknown>,
       sequence: [],
       nonce: '',
@@ -107,6 +123,7 @@ export class TurnGameService {
       stateVersion: room.stateVersion + 1,
     });
 
+    await this.schedule(game);
     return { raw: game, dto: this.toDto(game, hostPlayerId) };
   }
 
@@ -117,6 +134,15 @@ export class TurnGameService {
     action: Record<string, unknown>,
   ): Promise<{ raw: GameRecord; dto: GenericGameStateDto }> {
     await this.roomService.assertMember(roomCode, playerId);
+    return this.withGameLock(gameId, () => this.applyLocked(roomCode, gameId, playerId, action));
+  }
+
+  private async applyLocked(
+    roomCode: string,
+    gameId: string,
+    playerId: string,
+    action: Record<string, unknown>,
+  ): Promise<{ raw: GameRecord; dto: GenericGameStateDto }> {
     const game = await this.store.getGame(gameId);
     if (!game || game.roomCode !== roomCode.toUpperCase()) {
       throw new AppError('GAME_NOT_FOUND', 'Game not found.', 404);
@@ -133,26 +159,17 @@ export class TurnGameService {
     }
 
     const rng = createNodeCsprng();
-    let res = mod.applyAction(game.genericState ?? {}, playerId, action, game.config, rng);
+    const res = mod.applyAction(game.genericState ?? {}, playerId, action, game.config, rng);
+    const updated = await this.save(game, res);
+    await this.schedule(updated);
+    return { raw: updated, dto: this.toDto(updated, playerId) };
+  }
 
-    // If a solo room player is playing against a Bot opponent (e.g., Ludo, Snake & Ladder, Carrom), auto-play Bot turns
-    let safety = 0;
-    while (
-      !res.completed &&
-      mod.getBotAction &&
-      res.currentTurnPlayerId &&
-      res.currentTurnPlayerId.startsWith('Bot') &&
-      safety < 12
-    ) {
-      safety++;
-      const botId = res.currentTurnPlayerId;
-      const botAct = mod.getBotAction(res.state, botId, 'medium', game.config, rng);
-      if (!botAct) break;
-      const botCheck = mod.validateAction(res.state, botId, botAct, game.config);
-      if (!botCheck.valid) break;
-      res = mod.applyAction(res.state, botId, botAct, game.config, rng);
-    }
-
+  private async save(
+    game: GameRecord,
+    res: { state: unknown; currentTurnPlayerId: string | null; winnerPlayerIds: string[]; isDraw: boolean; completed: boolean },
+  ): Promise<GameRecord> {
+    const gameId = game.gameId;
     const nowIso = new Date().toISOString();
     const updated = (await this.store.updateGame(gameId, {
       genericState: res.state as Record<string, unknown>,
@@ -165,6 +182,7 @@ export class TurnGameService {
     }))!;
 
     if (res.completed) {
+      this.standIns.delete(gameId);
       for (const pid of res.winnerPlayerIds) {
         const m = await this.store.getMembership(game.roomCode, pid);
         if (m) await this.store.updateMembership(game.roomCode, pid, { partyWins: m.partyWins + 1 });
@@ -180,7 +198,85 @@ export class TurnGameService {
       }
     }
 
-    return { raw: updated, dto: this.toDto(updated, playerId) };
+    return updated;
+  }
+
+  /** Who the table is waiting for, and why it will not wait forever */
+  private async waitingFor(game: GameRecord): Promise<{ why: 'bot' | 'away' | 'clock'; delay: number } | null> {
+    const turn = game.currentTurnPlayerId;
+    if (game.status !== 'IN_PROGRESS' || !turn || !turnGameRegistry.get(game.gameType)?.getBotAction) return null;
+    const members = await this.store.listMemberships(game.roomCode);
+    // Nobody is watching: leave the table exactly as it is
+    if (!members.some((m) => m.isConnected && game.playerOrder.includes(m.playerId))) return null;
+    const pause = BOT_PAUSE_MS[game.gameType] ?? 1000;
+    if (isBot(turn)) return { why: 'bot', delay: pause };
+    if (!members.find((m) => m.playerId === turn)?.isConnected) {
+      // Wait once for someone who drops out, then keep the game moving until they return
+      return { why: 'away', delay: this.standIns.get(game.gameId)?.has(turn) ? pause : AWAY_GRACE_MS };
+    }
+    const seconds = Number(game.config.turnSeconds) || 0;
+    return seconds > 0 ? { why: 'clock', delay: seconds * 1000 } : null;
+  }
+
+  /** Line up the next move that nobody will make by hand: a bot's, or one for a player who is away or out of time */
+  async schedule(game: GameRecord): Promise<void> {
+    const wait = await this.waitingFor(game);
+    this.clearTurn(game.gameId);
+    if (!wait) return;
+    const timer = setTimeout(() => void this.standIn(game.gameId, game.stateVersion, game.currentTurnPlayerId!).catch(() => {}), wait.delay);
+    timer.unref();
+    this.turns.set(game.gameId, { timer, why: wait.why, endsAt: wait.why === 'bot' ? null : Date.now() + wait.delay });
+  }
+
+  private async standIn(gameId: string, version: number, turn: string): Promise<void> {
+    await this.withGameLock(gameId, async () => {
+      const game = await this.store.getGame(gameId);
+      if (!game || game.stateVersion !== version || game.status !== 'IN_PROGRESS' || game.currentTurnPlayerId !== turn) return;
+      const mod = turnGameRegistry.get(game.gameType)!;
+      const rng = createNodeCsprng();
+      const action = mod.getBotAction!(game.genericState ?? {}, turn, 'medium', game.config, rng);
+      if (!action || !mod.validateAction(game.genericState ?? {}, turn, action, game.config).valid) return;
+      if (!isBot(turn)) {
+        const member = await this.store.getMembership(game.roomCode, turn);
+        if (!member?.isConnected) this.standIns.set(gameId, new Set([...(this.standIns.get(gameId) ?? []), turn]));
+      }
+      const updated = await this.save(game, mod.applyAction(game.genericState ?? {}, turn, action, game.config, rng));
+      await this.schedule(updated);
+      await this.onAutoMove(updated);
+    });
+  }
+
+  /** Someone left or came back. Returns the running game when what it waits for has changed. */
+  async presenceChanged(roomCode: string, playerId: string, isConnected: boolean): Promise<GameRecord | null> {
+    const room = await this.store.getRoom(roomCode);
+    const game = room?.activeGameId ? await this.store.getGame(room.activeGameId) : null;
+    if (!game || !this.supports(game.gameType)) return null;
+    if (isConnected) this.standIns.get(game.gameId)?.delete(playerId);
+    // Keep a clock that is already running, so reloading the page never buys extra time
+    if ((await this.waitingFor(game))?.why === this.turns.get(game.gameId)?.why) return null;
+    await this.schedule(game);
+    return game;
+  }
+
+  private clearTurn(gameId: string): void {
+    const t = this.turns.get(gameId);
+    if (t) clearTimeout(t.timer);
+    this.turns.delete(gameId);
+  }
+
+  dispose(): void {
+    for (const id of [...this.turns.keys()]) this.clearTurn(id);
+  }
+
+  private async withGameLock<T>(gameId: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.locks.get(gameId) ?? Promise.resolve();
+    const run = prev.catch(() => {}).then(fn);
+    this.locks.set(gameId, run);
+    try {
+      return await run;
+    } finally {
+      if (this.locks.get(gameId) === run) this.locks.delete(gameId);
+    }
   }
 
   toDto(game: GameRecord, viewerPlayerId?: string): GenericGameStateDto {
@@ -204,6 +300,9 @@ export class TurnGameService {
       stateVersion: game.stateVersion,
       startedAt: game.startedAt,
       completedAt: game.completedAt,
+      turnEndsAt: this.turns.get(game.gameId)?.endsAt ?? null,
+      awayPlayerIds: [...(this.standIns.get(game.gameId) ?? [])],
+      serverNow: Date.now(),
     };
   }
 }

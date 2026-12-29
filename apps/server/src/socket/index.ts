@@ -23,7 +23,7 @@ import {
   spectatorCodeSchema,
 } from '@vinodam/validation';
 import type { AppEnv } from '../config/env.js';
-import type { DataStore, SessionRecord } from '../db/store.js';
+import type { DataStore, GameRecord, SessionRecord } from '../db/store.js';
 import type { JaldiService } from '../services/jaldiService.js';
 import type { RoomService } from '../services/roomService.js';
 import type { TurnGameService } from '../services/turnGameService.js';
@@ -115,6 +115,23 @@ export function attachSocketServer(deps: {
       const snap = await roomService.buildSpectatorSnapshot(room.spectatorCode).catch(() => null);
       if (snap) io.to(`spectate:${room.spectatorCode}`).emit('spectate:update', snap);
     }
+  };
+
+  const broadcastTurnGame = async (game: GameRecord) => {
+    if (turnGameService.needsPerPlayerSanitization(game.gameType)) {
+      for (const s of await io.in(`room:${game.roomCode}`).fetchSockets()) {
+        s.emit('game:state', turnGameService.toDto(game, s.data.session?.playerId));
+      }
+    } else {
+      io.to(`room:${game.roomCode}`).emit('game:state', turnGameService.toDto(game));
+    }
+    if (game.status === 'COMPLETED') await broadcastRoom(game.roomCode);
+  };
+  turnGameService.onAutoMove = broadcastTurnGame;
+
+  const presenceChanged = async (roomCode: string, playerId: string, isConnected: boolean) => {
+    const game = await turnGameService.presenceChanged(roomCode, playerId, isConnected);
+    if (game) await broadcastTurnGame(game);
   };
 
   // Wire Jaldi Five timer & settlement hooks back to Socket.IO broadcasts
@@ -242,6 +259,8 @@ export function attachSocketServer(deps: {
         const room = await roomService.buildRoomDto(roomCode);
         await broadcastRoom(roomCode);
 
+        await presenceChanged(roomCode, session.playerId, true);
+
         const activeGameId = roomRec.activeGameId ?? roomRec.lastGameId;
         if (!activeGameId) return { room, game: null };
         const game = await store.getGame(activeGameId);
@@ -273,6 +292,7 @@ export function attachSocketServer(deps: {
           });
         }
         await broadcastRoom(roomCode).catch(() => {});
+        await presenceChanged(roomCode, session.playerId, false);
         return { left: true };
       });
     });
@@ -388,15 +408,7 @@ export function attachSocketServer(deps: {
         if (turnGameService.supports(roomRec.selectedGameId)) {
           const { raw, dto } = await turnGameService.startGame(roomCode, session.playerId);
           await broadcastRoom(roomCode);
-          if (turnGameService.needsPerPlayerSanitization(raw.gameType)) {
-            const sockets = await io.in(`room:${roomCode}`).fetchSockets();
-            for (const s of sockets) {
-              const pid = s.data.session?.playerId;
-              s.emit('game:state', turnGameService.toDto(raw, pid));
-            }
-          } else {
-            io.to(`room:${roomCode}`).emit('game:state', dto);
-          }
+          await broadcastTurnGame(raw);
           return dto;
         }
         const state = await jaldiService.startGame(roomCode, session.playerId, payload?.idempotencyKey);
@@ -483,18 +495,7 @@ export function attachSocketServer(deps: {
           session.playerId,
           parsed.action,
         );
-        if (turnGameService.needsPerPlayerSanitization(raw.gameType)) {
-          const sockets = await io.in(`room:${parsed.roomCode}`).fetchSockets();
-          for (const s of sockets) {
-            const pid = s.data.session?.playerId;
-            s.emit('game:state', turnGameService.toDto(raw, pid));
-          }
-        } else {
-          io.to(`room:${parsed.roomCode}`).emit('game:state', dto);
-        }
-        if (dto.status === 'COMPLETED') {
-          await broadcastRoom(parsed.roomCode);
-        }
+        await broadcastTurnGame(raw);
         return dto;
       });
     });
@@ -565,7 +566,14 @@ export function attachSocketServer(deps: {
       if (!pid) return;
       // Preserve player membership & game state on temporary disconnects; only flip isConnected flag
       for (const roomCode of socket.data.joinedRooms) {
-        void roomService.setConnected(roomCode, pid, false).then(() => broadcastRoom(roomCode)).catch(() => {});
+        void (async () => {
+          // A second tab or a quick reload keeps the seat: only the last connection leaving counts
+          const others = await io.in(`room:${roomCode}`).fetchSockets();
+          if (others.some((s) => s.id !== socket.id && s.data.session?.playerId === pid)) return;
+          await roomService.setConnected(roomCode, pid, false);
+          await broadcastRoom(roomCode);
+          await presenceChanged(roomCode, pid, false);
+        })().catch(() => {});
       }
     });
   });

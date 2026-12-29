@@ -54,6 +54,7 @@ export async function createServerBundle(overrides?: { env?: ReturnType<typeof l
 
   const shutdown = async () => {
     jaldiService.stopAllTimers();
+    turnGameService.dispose();
     io.close();
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     await store.close();

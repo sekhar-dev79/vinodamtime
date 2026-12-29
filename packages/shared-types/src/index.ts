@@ -560,4 +560,9 @@ export interface GenericGameStateDto {
   stateVersion: number;
   startedAt: string;
   completedAt: string | null;
+  /** When the computer will move for the player whose turn it is, in server time */
+  turnEndsAt?: number | null;
+  serverNow?: number;
+  /** Players who dropped out and are being played by the computer until they return */
+  awayPlayerIds?: string[];
 }

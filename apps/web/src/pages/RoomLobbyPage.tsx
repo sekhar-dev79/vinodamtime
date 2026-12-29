@@ -25,6 +25,7 @@ import { createIdempotencyKey, emitWithAck } from '@vinodam/multiplayer';
 import type { GameId, GenericGameStateDto, JaldiFiveConfig, JaldiGameStateDto } from '@vinodam/shared-types';
 import { Avatar, Badge, Button, Card, Dialog, Select } from '@vinodam/ui';
 import { GuestOnboardingCard } from '../components/GuestOnboardingCard';
+import { MATCH_OPTIONS } from '../games/matchOptions';
 import { useAppStore } from '../state/useAppStore';
 
 export const RoomLobbyPage: React.FC = () => {
@@ -171,6 +172,15 @@ export const RoomLobbyPage: React.FC = () => {
     );
   };
 
+  const matchOptions = MATCH_OPTIONS[room.selectedGameId] ?? [];
+  const chosen = (key: string, fallback: unknown) => room.pendingConfig?.[key] ?? fallback;
+  const setMatchOption = (key: string, value: unknown) =>
+    emitAction(() =>
+      emitWithAck((cb) =>
+        sock.emit('game:configure', { roomCode: room.roomCode, gameId: room.selectedGameId, config: { ...room.pendingConfig, [key]: value } }, cb),
+      ),
+    );
+
   return (
     <div className="mx-auto max-w-4xl px-3 sm:px-4 py-4 sm:py-6 pb-36 sm:pb-12 space-y-4">
       {/* Compact Mobile-First Room Code Card */}
@@ -275,6 +285,25 @@ export const RoomLobbyPage: React.FC = () => {
           <p className="mt-2 text-center text-[11px] sm:text-xs text-[var(--vt-fg-muted)]">
             Discuss ticket value together! Every member taps <strong>− / +</strong> to pick <strong>1–5 tickets</strong>; the host can adjust anyone&apos;s count.
           </p>
+        </Card>
+      )}
+
+      {matchOptions.length > 0 && (
+        <Card className="p-3.5 sm:p-5">
+          <h2 className="vt-heading text-lg sm:text-xl font-bold">{isHost ? 'Match rules' : 'Match rules, set by the host'}</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {matchOptions.map((o) => (
+              <Select
+                key={o.key}
+                label={o.label}
+                disabled={!isHost || loading}
+                value={String(chosen(o.key, o.choices[0]!.value))}
+                onChange={(e) => void setMatchOption(o.key, o.choices.find((c) => String(c.value) === e.target.value)!.value)}
+              >
+                {o.choices.map((c) => <option key={String(c.value)} value={String(c.value)}>{c.label}</option>)}
+              </Select>
+            ))}
+          </div>
         </Card>
       )}
 
