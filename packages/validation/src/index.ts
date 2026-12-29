@@ -143,6 +143,12 @@ export const gameIdSchema = z.enum([
   'quiz-battle',
   'maze-race',
   'battle-2048',
+  'chess',
+  'checkers',
+  'sudoku',
+  'brainvita',
+  'minesweeper',
+  'sliding-puzzle',
 ]);
 
 export const roomCoinConfigSchema = z.object({

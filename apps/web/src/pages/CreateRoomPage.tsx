@@ -87,36 +87,45 @@ export const CreateRoomPage: React.FC = () => {
             required
           />
 
-          {/* Tactile Game Selector Cards (Mobile-friendly!) */}
-          <div className="space-y-2">
+          {/* Tactile Categorized Game Selector Cards (Mobile-friendly!) */}
+          <div className="space-y-3">
             <span className="block text-sm font-bold text-[var(--vt-fg)]">Select Game</span>
-            <div className="grid grid-cols-3 gap-2">
-              {onlineGames.map((g) => {
-                const active = selectedGameId === g.id;
-                return (
-                  <button
-                    key={g.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setSelectedGameId(g.id)}
-                    className={cn(
-                      'relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-2 text-center transition-all',
-                      active
-                        ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/10 shadow-sm'
-                        : 'border-[var(--vt-border)] bg-[var(--vt-bg)] hover:border-[var(--vt-border-strong)]',
-                    )}
-                  >
-                    <GameArtwork gameId={g.id} className="h-12 w-full rounded-lg" />
-                    <span className="text-[11px] sm:text-xs font-extrabold leading-tight">{g.name}</span>
-                    {active && (
-                      <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]">
-                        <Check className="h-2.5 w-2.5 stroke-[3]" />
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+            {([
+              { label: 'Party & Traditional', items: onlineGames.filter((g) => g.category === 'traditional' || g.category === 'party') },
+              { label: 'Mind & Strategy', items: onlineGames.filter((g) => g.category === 'strategy') },
+              { label: 'Brain & Word Races', items: onlineGames.filter((g) => g.category === 'brain' || g.category === 'quick') },
+            ]).filter((sec) => sec.items.length > 0).map((sec) => (
+              <div key={sec.label} className="space-y-1.5">
+                <span className="block text-[11px] font-bold uppercase tracking-wide text-[var(--vt-fg-muted)]">{sec.label}</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {sec.items.map((g) => {
+                    const active = selectedGameId === g.id;
+                    return (
+                      <button
+                        key={g.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setSelectedGameId(g.id)}
+                        className={cn(
+                          'relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-2 text-center transition-all',
+                          active
+                            ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/10 shadow-sm'
+                            : 'border-[var(--vt-border)] bg-[var(--vt-bg)] hover:border-[var(--vt-border-strong)]',
+                        )}
+                      >
+                        <GameArtwork gameId={g.id} className="h-12 w-full rounded-lg" />
+                        <span className="text-[11px] sm:text-xs font-extrabold leading-tight">{g.name}</span>
+                        {active && (
+                          <span className="absolute right-1.5 top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]">
+                            <Check className="h-2.5 w-2.5 stroke-[3]" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

@@ -18,6 +18,8 @@
     "@vinodam/fairness": "workspace:*",
     "@vinodam/game-battle-2048": "workspace:*",
     "@vinodam/game-carrom": "workspace:*",
+    "@vinodam/game-checkers": "workspace:*",
+    "@vinodam/game-chess": "workspace:*",
     "@vinodam/game-connect-four": "workspace:*",
     "@vinodam/game-engine": "workspace:*",
     "@vinodam/game-jaldi-five": "workspace:*",

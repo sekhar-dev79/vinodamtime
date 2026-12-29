@@ -94,8 +94,10 @@ export const HomePage: React.FC = () => {
   const setInstallPrompt = useAppStore((s) => s.setInstallPrompt);
   const reducedMotion = useAppStore((s) => s.preferences.reducedMotion);
 
-  const featured = GAME_CATALOG.filter((g) => g.status === 'available' && g.featured);
-  const quickOffline = GAME_CATALOG.filter((g) => g.status === 'available' && !g.featured);
+  const partyTraditional = GAME_CATALOG.filter((g) => g.status === 'available' && (g.category === 'traditional' || g.category === 'party'));
+  const strategyMind = GAME_CATALOG.filter((g) => g.status === 'available' && g.category === 'strategy');
+  const logicPuzzles = GAME_CATALOG.filter((g) => g.status === 'available' && g.category === 'puzzle');
+  const brainQuick = GAME_CATALOG.filter((g) => g.status === 'available' && (g.category === 'brain' || g.category === 'quick'));
 
   const handleInstall = async () => {
     if (!installPrompt) return;
@@ -209,41 +211,81 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Featured */}
-      <section aria-labelledby="featured-heading">
+      {/* Party & Traditional */}
+      <section aria-labelledby="party-heading">
         <div className="mb-4 flex items-end justify-between gap-2">
           <div>
-            <h2 id="featured-heading" className="font-display text-2xl font-extrabold">
-              {t('home.featuredTitle')}
+            <h2 id="party-heading" className="font-display text-2xl font-extrabold">
+              Party &amp; Traditional Favorites
             </h2>
-            <p className="text-sm text-[var(--vt-fg-muted)]">Real-time private rooms & pass-and-play ready.</p>
+            <p className="text-sm text-[var(--vt-fg-muted)]">Real-time private rooms &amp; pass-and-play ready.</p>
           </div>
           <Link to="/games" className="text-sm font-semibold text-[var(--vt-primary)] hover:underline whitespace-nowrap">
-            See all →
+            See all ({GAME_CATALOG.length}) →
           </Link>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {featured.map((g) => (
+          {partyTraditional.map((g) => (
             <GameCatalogCard key={g.id} game={g} />
           ))}
         </div>
       </section>
 
-      {/* Quick & Offline */}
+      {/* Mind & Strategy */}
+      <section aria-labelledby="strategy-heading">
+        <div className="mb-4 flex items-end justify-between gap-2">
+          <div>
+            <h2 id="strategy-heading" className="font-display text-2xl font-extrabold">
+              Mind &amp; Strategy Games
+            </h2>
+            <p className="text-sm text-[var(--vt-fg-muted)]">Chess, Checkers, Connect Four &amp; Tic-Tac-Toe — online or vs smart AI.</p>
+          </div>
+          <Link to="/games" className="text-sm font-semibold text-[var(--vt-primary)] hover:underline whitespace-nowrap">
+            Explore →
+          </Link>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {strategyMind.map((g) => (
+            <GameCatalogCard key={g.id} game={g} />
+          ))}
+        </div>
+      </section>
+
+      {/* Logic Puzzles */}
+      <section aria-labelledby="puzzles-heading">
+        <div className="mb-4 flex items-end justify-between gap-2">
+          <div>
+            <h2 id="puzzles-heading" className="font-display text-2xl font-extrabold">
+              Logic Puzzles (Offline Ready)
+            </h2>
+            <p className="text-sm text-[var(--vt-fg-muted)]">Sudoku, Brainvita, Minesweeper &amp; 15-Puzzle — calm solo challenges.</p>
+          </div>
+          <Link to="/solo" className="text-sm font-semibold text-[var(--vt-accent)] hover:underline whitespace-nowrap">
+            Solo Hub →
+          </Link>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {logicPuzzles.map((g) => (
+            <GameCatalogCard key={g.id} game={g} />
+          ))}
+        </div>
+      </section>
+
+      {/* Brain, Word & Quick Reflex */}
       <section aria-labelledby="quick-heading">
         <div className="mb-4 flex items-end justify-between gap-2">
           <div>
             <h2 id="quick-heading" className="font-display text-2xl font-extrabold">
-              {t('home.quickTitle')}
+              Brain, Word &amp; Quick Reflex
             </h2>
-            <p className="text-sm text-[var(--vt-fg-muted)]">Works right on your device — even without internet.</p>
+            <p className="text-sm text-[var(--vt-fg-muted)]">Fast solo or party challenges — even without internet.</p>
           </div>
           <Link to="/offline" className="text-sm font-semibold text-[var(--vt-accent)] hover:underline whitespace-nowrap">
             Offline Hub →
           </Link>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {quickOffline.map((g) => (
+          {brainQuick.map((g) => (
             <GameCatalogCard key={g.id} game={g} />
           ))}
         </div>

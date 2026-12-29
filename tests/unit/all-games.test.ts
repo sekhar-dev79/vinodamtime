@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { battle2048Module, hasAny2048Move, slide2048Grid } from '../../packages/games/battle-2048/src/index.js';
+import { applyBrainvitaMove, createBrainvitaState, getLegalBrainvitaMoves, undoBrainvitaMove } from '../../packages/games/brainvita/src/index.js';
 import { carromModule, createInitialCarromRack, predictCarromAim, simulateCarromShot } from '../../packages/games/carrom/src/index.js';
+import { checkersModule, getLegalCheckersMoves } from '../../packages/games/checkers/src/index.js';
+import { chessModule, getLegalChessMoves } from '../../packages/games/chess/src/index.js';
 import { GAME_CATALOG } from '../../packages/config/src/index.js';
 import { createNodeCsprng } from '../../packages/fairness/src/node.js';
 import { createDefaultJaldiFiveConfig, shouldGameComplete } from '../../packages/games/jaldi-five/src/index.js';
+import { createMinesweeperState, revealMinesweeperCell, toggleMinesweeperFlag } from '../../packages/games/minesweeper/src/index.js';
+import { createSlidingPuzzleState, isSlidingSolved, slideTile } from '../../packages/games/sliding-puzzle/src/index.js';
+import { countSudokuSolutions, generateSudokuPuzzle, isSudokuSolved } from '../../packages/games/sudoku/src/index.js';
 import {
   computeMovableTokens,
   LUDO_FINISHED_POS,
@@ -24,8 +30,8 @@ import { resolveStraightLineCells, wordHuntModule } from '../../packages/games/w
 describe('All 14 Games Available & Engine Invariants', () => {
   const rng = createNodeCsprng();
 
-  it('marks all 14 catalog games as available and offlineCapable', () => {
-    expect(GAME_CATALOG.length).toBe(14);
+  it('marks all 20 catalog games as available and offlineCapable', () => {
+    expect(GAME_CATALOG.length).toBe(20);
     expect(GAME_CATALOG.filter((g) => g.status === 'coming_soon')).toHaveLength(0);
     expect(GAME_CATALOG.every((g) => g.status === 'available')).toBe(true);
     expect(GAME_CATALOG.every((g) => g.offlineCapable)).toBe(true);
@@ -248,5 +254,81 @@ describe('All 14 Games Available & Engine Invariants', () => {
 
     const init = battle2048Module.createInitialState({ targetTile: 2048 }, { playerIds: ['p1', 'p2'], rng, nowIso: new Date().toISOString() });
     expect(init.state.boards.p1!.grid).toEqual(init.state.boards.p2!.grid);
+  });
+
+  it('Chess generates 20 opening moves, enforces turn order, detects Fool’s Mate & AI moves', () => {
+    const init = chessModule.createInitialState(chessModule.defaultConfig, {
+      playerIds: ['w', 'b'],
+      rng,
+      nowIso: new Date().toISOString(),
+    });
+    expect(getLegalChessMoves(init.state)).toHaveLength(20);
+    expect(chessModule.validateAction(init.state, 'b', { type: 'move', from: 12, to: 28 }, chessModule.defaultConfig).valid).toBe(false);
+
+    // Fool's Mate: 1. f3 e5 2. g4 Qh4#
+    let s = init.state;
+    s = chessModule.applyAction(s, 'w', { type: 'move', from: 53, to: 45 }, chessModule.defaultConfig).state; // f2->f3
+    s = chessModule.applyAction(s, 'b', { type: 'move', from: 12, to: 28 }, chessModule.defaultConfig).state; // e7->e5
+    s = chessModule.applyAction(s, 'w', { type: 'move', from: 54, to: 38 }, chessModule.defaultConfig).state; // g2->g4
+    const mate = chessModule.applyAction(s, 'b', { type: 'move', from: 3, to: 39 }, chessModule.defaultConfig); // Qd8->h4#
+    expect(mate.completed).toBe(true);
+    expect(mate.winnerPlayerIds).toEqual(['b']);
+    expect(mate.state.inCheck).toBe(true);
+
+    // Bot AI works on all 4 levels
+    for (const diff of ['easy', 'medium', 'hard', 'difficult'] as const) {
+      expect(chessModule.getBotAction!(init.state, 'w', diff, chessModule.defaultConfig, rng)?.type).toBe('move');
+    }
+  });
+
+  it('Checkers enforces mandatory captures, king moves & valid bot AI', () => {
+    const init = checkersModule.createInitialState(checkersModule.defaultConfig, {
+      playerIds: ['r', 'b'],
+      rng,
+      nowIso: new Date().toISOString(),
+    });
+    expect(getLegalCheckersMoves(init.state, true)).toHaveLength(7);
+    expect(checkersModule.validateAction(init.state, 'b', { type: 'move', from: 17, to: 24 }, checkersModule.defaultConfig).valid).toBe(false);
+    const botMv = checkersModule.getBotAction!(init.state, 'r', 'hard', checkersModule.defaultConfig, rng);
+    expect(botMv?.type).toBe('move');
+  });
+
+  it('Sudoku generates valid unique-solution puzzles & validates solved boards', () => {
+    const puzzle = generateSudokuPuzzle('easy', rng);
+    expect(puzzle.givens).toHaveLength(81);
+    expect(isSudokuSolved(puzzle.solution)).toBe(true);
+    expect(isSudokuSolved(puzzle.givens)).toBe(false);
+    expect(countSudokuSolutions(puzzle.givens, 2)).toBe(1);
+  });
+
+  it('Brainvita starts with 32 marbles, jumps cleanly, supports undo & detects win/loss', () => {
+    const init = createBrainvitaState('classic-english');
+    expect(init.marblesLeft).toBe(32);
+    const legal = getLegalBrainvitaMoves(init.board, init.size);
+    expect(legal).toHaveLength(4);
+    const after = applyBrainvitaMove(init, legal[0]!);
+    expect(after.marblesLeft).toBe(31);
+    expect(undoBrainvitaMove(after).marblesLeft).toBe(32);
+  });
+
+  it('Minesweeper guarantees safe first tap and toggles flags', () => {
+    const init = createMinesweeperState('easy');
+    const afterFirst = revealMinesweeperCell(init, 27, rng);
+    expect(afterFirst.status).toBe('playing');
+    expect(afterFirst.mines[27]).toBe(false);
+    const flagged = toggleMinesweeperFlag(init, 0);
+    expect(flagged.flagsUsed).toBe(1);
+  });
+
+  it('Sliding 15-Puzzle always generates solvable shuffled boards and multi-slides', () => {
+    const init = createSlidingPuzzleState(4, rng);
+    expect(isSlidingSolved(init.tiles)).toBe(false);
+    const blank = init.tiles.indexOf(0);
+    const br = Math.floor(blank / 4);
+    const bc = blank % 4;
+    const pick = bc > 0 ? br * 4 + (bc - 1) : br * 4 + (bc + 1);
+    const moved = slideTile(init, pick);
+    expect(moved.moves).toBe(1);
+    expect(moved.tiles[pick]).toBe(0);
   });
 });

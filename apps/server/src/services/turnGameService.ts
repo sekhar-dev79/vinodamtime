@@ -3,6 +3,8 @@ import { createNodeCsprng } from '@vinodam/fairness/node';
 import { GameRegistry } from '@vinodam/game-engine';
 import { battle2048Module } from '@vinodam/game-battle-2048';
 import { carromModule } from '@vinodam/game-carrom';
+import { checkersModule } from '@vinodam/game-checkers';
+import { chessModule } from '@vinodam/game-chess';
 import { connectFourModule } from '@vinodam/game-connect-four';
 import { ludoModule } from '@vinodam/game-ludo';
 import { mazeRaceModule } from '@vinodam/game-maze-race';
@@ -25,6 +27,8 @@ turnGameRegistry.register(wordHuntModule);
 turnGameRegistry.register(quizBattleModule);
 turnGameRegistry.register(mazeRaceModule);
 turnGameRegistry.register(battle2048Module);
+turnGameRegistry.register(chessModule);
+turnGameRegistry.register(checkersModule);
 
 export class TurnGameService {
   constructor(

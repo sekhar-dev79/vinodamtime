@@ -16,6 +16,12 @@ const PALETTES: Record<GameId, { bg: string; fg: string; accent: string }> = {
   'quiz-battle': { bg: '#FCE7F3', fg: '#9D174D', accent: '#0F766E' },
   'maze-race': { bg: '#F1F5F9', fg: '#334155', accent: '#0284C7' },
   'battle-2048': { bg: '#FFEDD5', fg: '#9A3412', accent: '#EAB308' },
+  chess: { bg: '#F5EFE6', fg: '#3E2723', accent: '#B45309' },
+  checkers: { bg: '#FEF2F2', fg: '#991B1B', accent: '#1F2937' },
+  sudoku: { bg: '#EEF2FF', fg: '#3730A3', accent: '#0EA5E9' },
+  brainvita: { bg: '#ECFDF5', fg: '#065F46', accent: '#D97706' },
+  minesweeper: { bg: '#F1F5F9', fg: '#1E293B', accent: '#DC2626' },
+  'sliding-puzzle': { bg: '#FFF7ED', fg: '#C2410C', accent: '#0F766E' },
 };
 
 export const GameArtwork: React.FC<{ gameId: GameId; className?: string }> = ({ gameId, className = 'h-24 w-full' }) => {
@@ -210,6 +216,111 @@ export const GameArtwork: React.FC<{ gameId: GameId; className?: string }> = ({ 
                 <text x={t.x + 21} y={t.y + 21} textAnchor="middle" fill={t.fg} fontSize={t.v.length > 2 ? '11' : '15'} fontWeight="900">
                   {t.v}
                 </text>
+              </g>
+            ))}
+          </>
+        )}
+        {gameId === 'chess' && (
+          <>
+            <rect x="46" y="10" width="88" height="76" rx="8" fill="#FFFDF9" stroke={p.fg} strokeWidth="3" />
+            {[0, 1, 2, 3].map((r) =>
+              [0, 1, 2, 3].map((c) => (
+                <rect
+                  key={`${r}-${c}`}
+                  x={48 + c * 21}
+                  y={12 + r * 18}
+                  width="21"
+                  height="18"
+                  fill={(r + c) % 2 === 1 ? '#8D6E63' : '#EFEBE9'}
+                />
+              )),
+            )}
+            <text x="69" y="61" textAnchor="middle" fontSize="28" fill="#1E1B18">♞</text>
+            <text x="111" y="45" textAnchor="middle" fontSize="30" fill="#B45309">♛</text>
+          </>
+        )}
+        {gameId === 'checkers' && (
+          <>
+            <rect x="46" y="10" width="88" height="76" rx="8" fill="#FFFDF9" stroke={p.fg} strokeWidth="3" />
+            {[0, 1, 2, 3].map((r) =>
+              [0, 1, 2, 3].map((c) => (
+                <rect
+                  key={`${r}-${c}`}
+                  x={48 + c * 21}
+                  y={12 + r * 18}
+                  width="21"
+                  height="18"
+                  fill={(r + c) % 2 === 1 ? '#374151' : '#F3F4F6'}
+                />
+              )),
+            )}
+            <circle cx="79" cy="39" r="7.5" fill="#DC2626" stroke="#FFFFFF" strokeWidth="1.5" />
+            <circle cx="100" cy="57" r="7.5" fill="#111827" stroke="#FACC15" strokeWidth="2" />
+            <text x="100" y="60.5" textAnchor="middle" fontSize="9" fill="#FACC15" fontWeight="900">♛</text>
+          </>
+        )}
+        {gameId === 'sudoku' && (
+          <>
+            <rect x="52" y="10" width="76" height="76" rx="8" fill="#FFFFFF" stroke={p.fg} strokeWidth="3" />
+            <line x1="77" y1="10" x2="77" y2="86" stroke={p.fg} strokeWidth="2" />
+            <line x1="103" y1="10" x2="103" y2="86" stroke={p.fg} strokeWidth="2" />
+            <line x1="52" y1="35" x2="128" y2="35" stroke={p.fg} strokeWidth="2" />
+            <line x1="52" y1="61" x2="128" y2="61" stroke={p.fg} strokeWidth="2" />
+            <text x="64" y="28" textAnchor="middle" fontSize="15" fontWeight="900" fill={p.fg}>5</text>
+            <text x="90" y="28" textAnchor="middle" fontSize="15" fontWeight="900" fill={p.accent}>3</text>
+            <text x="115" y="54" textAnchor="middle" fontSize="15" fontWeight="900" fill={p.fg}>9</text>
+            <text x="64" y="79" textAnchor="middle" fontSize="15" fontWeight="900" fill={p.accent}>7</text>
+            <text x="90" y="54" textAnchor="middle" fontSize="15" fontWeight="900" fill={p.fg}>1</text>
+            <text x="115" y="79" textAnchor="middle" fontSize="15" fontWeight="900" fill={p.fg}>4</text>
+          </>
+        )}
+        {gameId === 'brainvita' && (
+          <>
+            <circle cx="90" cy="48" r="39" fill="#065F46" stroke="#D97706" strokeWidth="3" />
+            {[
+              [90, 26, '#38BDF8'], [72, 26, '#38BDF8'], [108, 26, '#38BDF8'],
+              [90, 48, '#022C22'], [72, 48, '#FACC15'], [108, 48, '#38BDF8'],
+              [54, 48, '#38BDF8'], [126, 48, '#38BDF8'],
+              [90, 70, '#38BDF8'], [72, 70, '#38BDF8'], [108, 70, '#38BDF8'],
+            ].map(([cx, cy, fill], i) => (
+              <circle key={i} cx={cx as number} cy={cy as number} r="6.2" fill={fill as string} stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="1" />
+            ))}
+          </>
+        )}
+        {gameId === 'minesweeper' && (
+          <>
+            {[0, 1, 2].map((r) =>
+              [0, 1, 2].map((c) => (
+                <rect
+                  key={`${r}-${c}`}
+                  x={54 + c * 25}
+                  y={14 + r * 24}
+                  width="22"
+                  height="21"
+                  rx="4"
+                  fill={r === 1 && c === 1 ? '#FEE2E2' : (r + c) % 2 === 0 ? '#CBD5E1' : '#E2E8F0'}
+                  stroke="#94A3B8"
+                  strokeWidth="1.2"
+                />
+              )),
+            )}
+            <text x="65" y="29" textAnchor="middle" fontSize="13" fontWeight="900" fill="#2563EB">1</text>
+            <text x="115" y="29" textAnchor="middle" fontSize="13" fontWeight="900" fill="#16A34A">2</text>
+            <text x="90" y="54" textAnchor="middle" fontSize="15">🚩</text>
+            <circle cx="90" cy="72" r="6" fill="#0F172A" />
+          </>
+        )}
+        {gameId === 'sliding-puzzle' && (
+          <>
+            <rect x="52" y="10" width="76" height="76" rx="8" fill="#431407" />
+            {[
+              { r: 0, c: 0, t: '1', bg: '#F97316' }, { r: 0, c: 1, t: '2', bg: '#0F766E' }, { r: 0, c: 2, t: '3', bg: '#F59E0B' },
+              { r: 1, c: 0, t: '4', bg: '#0F766E' }, { r: 1, c: 1, t: '5', bg: '#F97316' }, { r: 1, c: 2, t: '6', bg: '#0F766E' },
+              { r: 2, c: 0, t: '7', bg: '#F59E0B' }, { r: 2, c: 1, t: '8', bg: '#0F766E' },
+            ].map((cell) => (
+              <g key={cell.t}>
+                <rect x={57 + cell.c * 23} y={15 + cell.r * 23} width="20" height="20" rx="4" fill={cell.bg} />
+                <text x={67 + cell.c * 23} y={29 + cell.r * 23} textAnchor="middle" fontSize="11" fontWeight="900" fill="#FFF">{cell.t}</text>
               </g>
             ))}
           </>

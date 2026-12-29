@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import type { Battle2048State } from '@vinodam/game-battle-2048';
 import type { CarromState } from '@vinodam/game-carrom';
+import type { CheckersState } from '@vinodam/game-checkers';
+import type { ChessState } from '@vinodam/game-chess';
 import type { ConnectFourState } from '@vinodam/game-connect-four';
 import type { LudoState } from '@vinodam/game-ludo';
 import type { MazeRaceState } from '@vinodam/game-maze-race';
@@ -17,6 +19,8 @@ import { GameResultsCard, type ResultStanding } from '../components/GameResultsC
 import { useAppStore } from '../state/useAppStore';
 import { Battle2048GameView } from './Battle2048GameView';
 import { CarromGameView } from './CarromGameView';
+import { CheckersGameView } from './CheckersGameView';
+import { ChessGameView } from './ChessGameView';
 import { LudoGameView } from './LudoGameView';
 import { MazeRaceGameView } from './MazeRaceGameView';
 import { QuizBattleGameView } from './QuizBattleGameView';
@@ -77,6 +81,8 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       'quiz-battle': 'Quiz Battle',
       'maze-race': 'Maze Race',
       'battle-2048': '2048 Battle',
+      chess: 'Chess',
+      checkers: 'Checkers',
     };
     const gameName = gameLabelMap[state.gameType] ?? state.gameType;
 
@@ -345,6 +351,32 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             state={state.state as unknown as Battle2048State}
             myPlayerId={myPlayerId}
             playerName={playerName}
+            canAct={isMyTurn}
+            onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
+          />
+        </Card>
+      )}
+
+      {state.gameType === 'chess' && (
+        <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+          <h1 className="vt-heading text-2xl font-extrabold">Chess</h1>
+          <ChessGameView
+            state={state.state as unknown as ChessState}
+            playerName={playerName}
+            myPlayerId={myPlayerId}
+            canAct={isMyTurn}
+            onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
+          />
+        </Card>
+      )}
+
+      {state.gameType === 'checkers' && (
+        <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+          <h1 className="vt-heading text-2xl font-extrabold">Checkers</h1>
+          <CheckersGameView
+            state={state.state as unknown as CheckersState}
+            playerName={playerName}
+            myPlayerId={myPlayerId}
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />

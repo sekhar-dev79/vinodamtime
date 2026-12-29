@@ -90,6 +90,12 @@ importers:
       '@vinodam/game-carrom':
         specifier: workspace:*
         version: link:../../packages/games/carrom
+      '@vinodam/game-checkers':
+        specifier: workspace:*
+        version: link:../../packages/games/checkers
+      '@vinodam/game-chess':
+        specifier: workspace:*
+        version: link:../../packages/games/chess
       '@vinodam/game-connect-four':
         specifier: workspace:*
         version: link:../../packages/games/connect-four
@@ -193,9 +199,18 @@ importers:
       '@vinodam/game-battle-2048':
         specifier: workspace:*
         version: link:../../packages/games/battle-2048
+      '@vinodam/game-brainvita':
+        specifier: workspace:*
+        version: link:../../packages/games/brainvita
       '@vinodam/game-carrom':
         specifier: workspace:*
         version: link:../../packages/games/carrom
+      '@vinodam/game-checkers':
+        specifier: workspace:*
+        version: link:../../packages/games/checkers
+      '@vinodam/game-chess':
+        specifier: workspace:*
+        version: link:../../packages/games/chess
       '@vinodam/game-color-rush':
         specifier: workspace:*
         version: link:../../packages/games/color-rush
@@ -214,6 +229,9 @@ importers:
       '@vinodam/game-memory-match':
         specifier: workspace:*
         version: link:../../packages/games/memory-match
+      '@vinodam/game-minesweeper':
+        specifier: workspace:*
+        version: link:../../packages/games/minesweeper
       '@vinodam/game-number-rush':
         specifier: workspace:*
         version: link:../../packages/games/number-rush
@@ -223,9 +241,15 @@ importers:
       '@vinodam/game-reaction-battle':
         specifier: workspace:*
         version: link:../../packages/games/reaction-battle
+      '@vinodam/game-sliding-puzzle':
+        specifier: workspace:*
+        version: link:../../packages/games/sliding-puzzle
       '@vinodam/game-snake-and-ladder':
         specifier: workspace:*
         version: link:../../packages/games/snake-and-ladder
+      '@vinodam/game-sudoku':
+        specifier: workspace:*
+        version: link:../../packages/games/sudoku
       '@vinodam/game-tic-tac-toe':
         specifier: workspace:*
         version: link:../../packages/games/tic-tac-toe
@@ -366,7 +390,33 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
 
+  packages/games/brainvita: {}
+
   packages/games/carrom:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/games/checkers:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/games/chess:
     dependencies:
       '@vinodam/fairness':
         specifier: workspace:*
@@ -441,6 +491,12 @@ importers:
         specifier: ^3.24.1
         version: 3.25.76
 
+  packages/games/minesweeper:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+
   packages/games/number-rush:
     dependencies:
       '@vinodam/fairness':
@@ -465,6 +521,12 @@ importers:
         specifier: workspace:*
         version: link:../../fairness
 
+  packages/games/sliding-puzzle:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+
   packages/games/snake-and-ladder:
     dependencies:
       '@vinodam/fairness':
@@ -476,6 +538,12 @@ importers:
       zod:
         specifier: ^3.24.1
         version: 3.25.76
+
+  packages/games/sudoku:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
 
   packages/games/tic-tac-toe:
     dependencies:

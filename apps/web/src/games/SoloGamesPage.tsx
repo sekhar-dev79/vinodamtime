@@ -2,10 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Bot, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
-import { GAME_CATALOG } from '@vinodam/config';
+import { GAME_CATALOG, GAME_CATEGORIES_META } from '@vinodam/config';
 import { fisherYatesShuffle, generateNumberSequence, type RandomSource } from '@vinodam/fairness';
 import { battle2048Module, type Battle2048Action, type Battle2048State } from '@vinodam/game-battle-2048';
 import { carromModule, type CarromAction, type CarromState } from '@vinodam/game-carrom';
+import { checkersModule, type CheckersAction, type CheckersState } from '@vinodam/game-checkers';
+import { chessModule, type ChessAction, type ChessState } from '@vinodam/game-chess';
 import { createColorRushPrompt, COLOR_OPTIONS } from '@vinodam/game-color-rush';
 import { connectFourModule, type ConnectFourState } from '@vinodam/game-connect-four';
 import {
@@ -32,11 +34,17 @@ import { NumberBall } from '../components/NumberBall';
 import { TambolaTicketView } from '../components/TambolaTicketView';
 import { useAppStore } from '../state/useAppStore';
 import { Battle2048GameView } from './Battle2048GameView';
+import { BrainvitaGameView } from './BrainvitaGameView';
 import { CarromGameView } from './CarromGameView';
+import { CheckersGameView } from './CheckersGameView';
+import { ChessGameView } from './ChessGameView';
 import { LudoGameView } from './LudoGameView';
 import { MazeRaceGameView } from './MazeRaceGameView';
+import { MinesweeperGameView } from './MinesweeperGameView';
 import { QuizBattleGameView } from './QuizBattleGameView';
+import { SlidingPuzzleGameView } from './SlidingPuzzleGameView';
 import { SnakeLadderGameView } from './SnakeLadderGameView';
+import { SudokuGameView } from './SudokuGameView';
 import { WordHuntGameView } from './WordHuntGameView';
 
 // Local browser CSPRNG implementing RandomSource via crypto.getRandomValues (rejection-sampled, unbiased)
@@ -55,31 +63,67 @@ const browserRng: RandomSource = {
 
 export const SoloGamesPage: React.FC = () => {
   const { gameId } = useParams();
+  const [catFilter, setCatFilter] = useState<'all' | 'puzzle' | 'strategy' | 'traditional' | 'brain' | 'quick'>('all');
   const playable = GAME_CATALOG.filter((g) => g.status === 'available' && g.offlineCapable);
 
   if (!gameId) {
+    const sections = GAME_CATEGORIES_META.filter((c) => c.id !== 'all' && (catFilter === 'all' || catFilter === c.id))
+      .map((cat) => ({
+        ...cat,
+        items: playable.filter((g) =>
+          cat.id === 'traditional' ? g.category === 'traditional' || g.category === 'party' : g.category === cat.id,
+        ),
+      }))
+      .filter((s) => s.items.length > 0);
+
     return (
-      <div className="mx-auto max-w-5xl px-4 py-6 sm:py-8 space-y-6">
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8 space-y-6">
         <div>
-          <h1 className="font-display text-3xl font-extrabold">Solo & Same-Device Games</h1>
+          <h1 className="vt-heading text-3xl font-extrabold">Solo, Puzzle &amp; Offline Games</h1>
           <p className="mt-1 text-sm text-[var(--vt-fg-muted)]">
-            100% playable right on your device — works offline with zero account required. Scores are saved locally as offline practice.
+            All {playable.length} games run right on your device — play vs smart AI, pass &amp; play, or solve puzzles offline!
           </p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {playable.map((g) => (
-            <Card key={g.id} className="overflow-hidden flex flex-col">
-              <div className="p-3 pb-0"><GameArtwork gameId={g.id} className="h-28" /></div>
-              <div className="p-4 flex flex-col flex-1">
-                <h2 className="font-display text-lg font-bold">{g.name}</h2>
-                <p className="mt-1 flex-1 text-sm text-[var(--vt-fg-muted)]">{g.shortDescription}</p>
-                <Link to={`/solo/${g.id}`} className="mt-4">
-                  <Button className="w-full" size="sm">Play Now</Button>
-                </Link>
-              </div>
-            </Card>
+
+        <div className="flex flex-wrap gap-1.5">
+          {GAME_CATEGORIES_META.map((cat) => (
+            <Button
+              key={cat.id}
+              size="sm"
+              variant={catFilter === cat.id ? 'primary' : 'outline'}
+              onClick={() => setCatFilter(cat.id)}
+            >
+              {cat.label}
+            </Button>
           ))}
         </div>
+
+        {sections.map((sec) => (
+          <section key={sec.id} className="space-y-3">
+            <div>
+              <h2 className="vt-heading text-xl font-extrabold">{sec.label}</h2>
+              <p className="text-xs text-[var(--vt-fg-muted)]">{sec.subtitle}</p>
+            </div>
+            <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+              {sec.items.map((g) => (
+                <Card key={g.id} className="overflow-hidden flex flex-col">
+                  <div className="p-2.5 pb-0"><GameArtwork gameId={g.id} className="h-24" /></div>
+                  <div className="p-3.5 flex flex-col flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-display text-base font-extrabold leading-tight">{g.name}</h3>
+                      <Badge tone="neutral" className="text-[10px]">{g.approxDurationMinutes.replace(' min', 'm')}</Badge>
+                    </div>
+                    {g.teluguName && <p className="text-[11px] text-[var(--vt-fg-muted)]">{g.teluguName}</p>}
+                    <p className="mt-1.5 flex-1 text-xs text-[var(--vt-fg-muted)] line-clamp-2">{g.shortDescription}</p>
+                    <Link to={`/solo/${g.id}`} className="mt-3">
+                      <Button className="w-full" size="sm">Play Now</Button>
+                    </Link>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
     );
   }
@@ -103,6 +147,32 @@ export const SoloGamesPage: React.FC = () => {
       {gameId === 'quiz-battle' && <SoloQuizBattle />}
       {gameId === 'maze-race' && <SoloMazeRace />}
       {gameId === 'battle-2048' && <SoloBattle2048 />}
+      {gameId === 'chess' && <SoloChess />}
+      {gameId === 'checkers' && <SoloCheckers />}
+      {gameId === 'sudoku' && (
+        <Card className="p-3 sm:p-5 space-y-3">
+          <h1 className="vt-heading text-2xl font-extrabold text-center">Sudoku</h1>
+          <SudokuGameView rng={browserRng} />
+        </Card>
+      )}
+      {gameId === 'brainvita' && (
+        <Card className="p-3 sm:p-5 space-y-3">
+          <h1 className="vt-heading text-2xl font-extrabold text-center">Brainvita (Peg Solitaire)</h1>
+          <BrainvitaGameView />
+        </Card>
+      )}
+      {gameId === 'minesweeper' && (
+        <Card className="p-3 sm:p-5 space-y-3">
+          <h1 className="vt-heading text-2xl font-extrabold text-center">Minesweeper</h1>
+          <MinesweeperGameView rng={browserRng} />
+        </Card>
+      )}
+      {gameId === 'sliding-puzzle' && (
+        <Card className="p-3 sm:p-5 space-y-3">
+          <h1 className="vt-heading text-2xl font-extrabold text-center">15-Puzzle</h1>
+          <SlidingPuzzleGameView rng={browserRng} />
+        </Card>
+      )}
     </div>
   );
 };
@@ -1305,6 +1375,145 @@ const SoloBattle2048: React.FC = () => {
         <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
       </div>
       <Battle2048GameView state={state} myPlayerId="You" playerName={(id) => id} canAct onAction={runAction} />
+    </Card>
+  );
+};
+
+/* --- 15. Chess (Full FIDE Rules + 4 AI Levels + Pass & Play) --- */
+const SoloChess: React.FC = () => {
+  const [mode, setMode] = useState<'bot' | 'local'>('bot');
+  const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
+  const makeState = (m: 'bot' | 'local') =>
+    chessModule.createInitialState(chessModule.defaultConfig, {
+      playerIds: m === 'bot' ? ['You', 'Bot'] : ['White', 'Black'],
+      rng: browserRng,
+      nowIso: new Date().toISOString(),
+    }).state;
+  const [state, setState] = useState<ChessState>(() => makeState('bot'));
+  const reset = (m: 'bot' | 'local' = mode) => { setMode(m); setState(makeState(m)); };
+  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && !state.isDraw && state.currentTurnPlayerId === 'Bot';
+
+  useEffect(() => {
+    if (!isBotTurn) return undefined;
+    const t = setTimeout(() => {
+      const botAct = chessModule.getBotAction?.(state, 'Bot', difficulty, chessModule.defaultConfig, browserRng);
+      if (!botAct) return;
+      const next = chessModule.applyAction(state, 'Bot', botAct, chessModule.defaultConfig);
+      audioManager.playSfx(next.completed ? (next.isDraw ? 'pause' : 'wrong') : next.state.inCheck ? 'error' : 'step');
+      setState(next.state);
+    }, 450);
+    return () => clearTimeout(t);
+  }, [isBotTurn, state, difficulty]);
+
+  const runAction = (action: ChessAction) => {
+    if (isBotTurn) return;
+    if (!chessModule.validateAction(state, state.currentTurnPlayerId, action, chessModule.defaultConfig).valid) return;
+    const next = chessModule.applyAction(state, state.currentTurnPlayerId, action, chessModule.defaultConfig);
+    audioManager.playSfx(next.completed ? (next.isDraw ? 'pause' : 'winner') : 'step');
+    setState(next.state);
+  };
+
+  if (state.winnerPlayerId || state.isDraw) {
+    return (
+      <GameResultsCard
+        gameName="Chess"
+        headline={state.isDraw ? "It's a Draw!" : `${state.winnerPlayerId} Wins!`}
+        subtitle={state.statusText}
+        isDraw={state.isDraw}
+        stats={[{ label: 'Moves', value: state.history.length }]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
+  return (
+    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+      <h1 className="vt-heading text-2xl font-extrabold">Chess</h1>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs Bot</Button>
+        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => reset('local')}>Pass &amp; Play</Button>
+        <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Chess"><RotateCcw className="h-4 w-4" /></Button>
+      </div>
+      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+      <ChessGameView
+        state={state}
+        playerName={(id) => id}
+        myPlayerId={mode === 'bot' ? 'You' : undefined}
+        canAct={!state.winnerPlayerId && !state.isDraw && !isBotTurn}
+        botThinking={isBotTurn}
+        onAction={runAction}
+      />
+    </Card>
+  );
+};
+
+/* --- 16. Checkers (Mandatory Captures + Multi-Jump + 4 AI Levels) --- */
+const SoloCheckers: React.FC = () => {
+  const [mode, setMode] = useState<'bot' | 'local'>('bot');
+  const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
+  const makeState = (m: 'bot' | 'local') =>
+    checkersModule.createInitialState(checkersModule.defaultConfig, {
+      playerIds: m === 'bot' ? ['You', 'Bot'] : ['Red', 'Black'],
+      rng: browserRng,
+      nowIso: new Date().toISOString(),
+    }).state;
+  const [state, setState] = useState<CheckersState>(() => makeState('bot'));
+  const reset = (m: 'bot' | 'local' = mode) => { setMode(m); setState(makeState(m)); };
+  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId === 'Bot';
+
+  useEffect(() => {
+    if (!isBotTurn) return undefined;
+    const t = setTimeout(() => {
+      const botAct = checkersModule.getBotAction?.(state, 'Bot', difficulty, checkersModule.defaultConfig, browserRng);
+      if (!botAct) return;
+      const next = checkersModule.applyAction(state, 'Bot', botAct, checkersModule.defaultConfig);
+      audioManager.playSfx(next.completed ? 'wrong' : 'hop');
+      setState(next.state);
+    }, 520);
+    return () => clearTimeout(t);
+  }, [isBotTurn, state, difficulty]);
+
+  const runAction = (action: CheckersAction) => {
+    if (isBotTurn) return;
+    if (!checkersModule.validateAction(state, state.currentTurnPlayerId, action, checkersModule.defaultConfig).valid) return;
+    const next = checkersModule.applyAction(state, state.currentTurnPlayerId, action, checkersModule.defaultConfig);
+    audioManager.playSfx(next.completed ? 'winner' : 'hop');
+    setState(next.state);
+  };
+
+  if (state.winnerPlayerId) {
+    return (
+      <GameResultsCard
+        gameName="Checkers"
+        headline={`${state.winnerPlayerId} Wins!`}
+        subtitle="Captured all opponent pieces!"
+        stats={[{ label: 'Moves', value: state.movesCount }]}
+        onPlayAgain={() => reset()}
+        secondaryLinkTo="/solo"
+        secondaryLinkLabel="Solo Games"
+      />
+    );
+  }
+
+  return (
+    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
+      <h1 className="vt-heading text-2xl font-extrabold">Checkers</h1>
+      <div className="flex flex-wrap justify-center gap-2">
+        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs Bot</Button>
+        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => reset('local')}>Pass &amp; Play</Button>
+        <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Checkers"><RotateCcw className="h-4 w-4" /></Button>
+      </div>
+      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+      <CheckersGameView
+        state={state}
+        playerName={(id) => id}
+        myPlayerId={mode === 'bot' ? 'You' : undefined}
+        canAct={!state.winnerPlayerId && !isBotTurn}
+        botThinking={isBotTurn}
+        onAction={runAction}
+      />
     </Card>
   );
 };

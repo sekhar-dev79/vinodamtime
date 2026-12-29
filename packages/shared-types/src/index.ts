@@ -74,7 +74,15 @@ export type GameId =
   | 'word-hunt'
   | 'quiz-battle'
   | 'maze-race'
-  | 'battle-2048';
+  | 'battle-2048'
+  | 'chess'
+  | 'checkers'
+  | 'sudoku'
+  | 'brainvita'
+  | 'minesweeper'
+  | 'sliding-puzzle';
+
+export type GameCategory = 'traditional' | 'strategy' | 'puzzle' | 'brain' | 'quick' | 'party';
 
 export type GameAvailabilityStatus = 'available' | 'coming_soon' | 'disabled';
 
@@ -83,7 +91,7 @@ export interface GameCatalogItem {
   name: string;
   teluguName?: string;
   shortDescription: string;
-  category: 'traditional' | 'quick' | 'board' | 'brain' | 'party';
+  category: GameCategory;
   status: GameAvailabilityStatus;
   supportedModes: GamingMode[];
   minPlayers: number;
