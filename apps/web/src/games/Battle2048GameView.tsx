@@ -1,9 +1,11 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import type { Battle2048Action, Battle2048State, Dir2048 } from '@vinodam/game-battle-2048';
-import { Badge, cn } from '@vinodam/ui';
+import { Badge } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+import { useOptionalStage } from '../stage/GameStage';
+import { rebuildTiles, slideTiles, type SlidingTile } from './slideTiles';
 
 type Theme2048Id = 'classic' | 'midnight' | 'ocean' | 'forest' | 'candy';
 
@@ -162,8 +164,14 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
 }) => {
   const [themeId, setThemeId] = useBoardTheme<Theme2048Id>('vt_2048_theme_v1', THEME_2048_IDS, 'classic');
   const pal = THEMES_2048[themeId];
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const onStage = useOptionalStage() !== null;
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const myBoard = state.boards[myPlayerId] ?? state.boards[state.playerOrder[0]!]!;
+  const [slide, setSlide] = useState<{ grid: ReadonlyArray<number>; tiles: SlidingTile[] }>(() => ({
+    grid: myBoard.grid,
+    tiles: rebuildTiles(myBoard.grid),
+  }));
+  if (slide.grid !== myBoard.grid) setSlide({ grid: myBoard.grid, tiles: slideTiles(slide.tiles, myBoard.grid) });
   const prevScoreRef = useRef(myBoard.score);
   const prevMovesRef = useRef(myBoard.moves);
 
@@ -193,21 +201,20 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [canAct, myBoard.done, onAction]);
 
-  const onTouchStart = (e: React.TouchEvent) => {
-    const t = e.touches[0];
-    if (t) touchStartRef.current = { x: t.clientX, y: t.clientY };
+  const onPointerDown = (e: React.PointerEvent) => {
+    dragStartRef.current = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
   };
 
-  const onTouchEnd = (e: React.TouchEvent) => {
-    const s = touchStartRef.current;
-    const t = e.changedTouches[0];
-    touchStartRef.current = null;
-    if (!s || !t || !canAct || myBoard.done) return;
-    const dx = t.clientX - s.x;
-    const dy = t.clientY - s.y;
-    if (Math.hypot(dx, dy) < 24) return;
-    const dir: Dir2048 = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : dy > 0 ? 'D' : 'U';
-    onAction({ type: 'move', dir });
+  // Fires as soon as the swipe is clear, not on release, so the board feels attached to the finger
+  const onPointerMove = (e: React.PointerEvent) => {
+    const s = dragStartRef.current;
+    if (!s || !canAct || myBoard.done) return;
+    const dx = e.clientX - s.x;
+    const dy = e.clientY - s.y;
+    if (Math.hypot(dx, dy) < 26) return;
+    dragStartRef.current = null;
+    onAction({ type: 'move', dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : dy > 0 ? 'D' : 'U' });
   };
 
   const ranked = state.playerOrder
@@ -225,7 +232,7 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
       />
 
       {/* Header Metrics */}
-      <div className="w-full max-w-[360px] flex items-center justify-between gap-2">
+      <div className="w-full max-w-[var(--vt-board,360px)] flex items-center justify-between gap-2">
         <div className="rounded-xl px-3 py-1.5 text-center" style={{ backgroundColor: pal.hudBg, color: pal.hudFg }}>
           <span className="block text-[9px] font-bold uppercase opacity-85">Score</span>
           <span className="font-display text-lg font-extrabold tabular-nums">{myBoard.score}</span>
@@ -241,31 +248,52 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
 
       {/* Classic 4×4 Board */}
       <div
-        onTouchStart={onTouchStart}
-        onTouchEnd={onTouchEnd}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={() => { dragStartRef.current = null; }}
         style={{ backgroundColor: pal.boardBg }}
-        className="w-full max-w-[360px] aspect-square rounded-2xl p-2.5 grid grid-cols-4 gap-2 shadow-lg touch-none select-none"
+        className="vt-cq w-full max-w-[var(--vt-board,360px)] aspect-square cursor-grab touch-none select-none rounded-2xl p-[2%] shadow-2xl active:cursor-grabbing"
+        role="img"
+        aria-label={`2048 board, score ${myBoard.score}, best tile ${myBoard.maxTile}`}
       >
-        {myBoard.grid.map((val, idx) => {
-          const style = pal.tiles[val] ?? pal.fallback;
-          return (
-            <div
-              key={`${idx}-${val}`}
-              style={{ backgroundColor: style.bg, color: style.fg }}
-              className={cn(
-                'flex items-center justify-center rounded-xl font-display font-extrabold tabular-nums transition-all duration-150',
-                val > 0 && 'vt-tile-pop shadow-sm',
-                val >= 1024 ? 'text-xl sm:text-2xl' : val >= 128 ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl',
-              )}
-            >
-              {val === 0 ? '' : val}
-            </div>
-          );
-        })}
+        <div className="relative h-full w-full">
+          <div className="grid h-full w-full grid-cols-4 grid-rows-4">
+            {myBoard.grid.map((_, idx) => (
+              <div key={idx} className="p-[4%]">
+                <div className="h-full w-full rounded-xl" style={{ backgroundColor: (pal.tiles[0] ?? pal.fallback).bg }} />
+              </div>
+            ))}
+          </div>
+          {slide.tiles.map((tile) => {
+            const style = pal.tiles[tile.val] ?? pal.fallback;
+            return (
+              <div
+                key={tile.id}
+                className="absolute left-0 top-0 h-1/4 w-1/4 p-[1%] transition-transform duration-[110ms] ease-out"
+                style={{
+                  transform: `translate(${(tile.idx % 4) * 100}%, ${Math.floor(tile.idx / 4) * 100}%)`,
+                  zIndex: tile.ghost ? 1 : 2,
+                }}
+              >
+                <div
+                  key={tile.val}
+                  style={{
+                    backgroundColor: style.bg,
+                    color: style.fg,
+                    fontSize: tile.val >= 1000 ? '7.6cqw' : tile.val >= 100 ? '9.4cqw' : '11.5cqw',
+                  }}
+                  className="vt-tile-pop flex h-full w-full items-center justify-center rounded-xl font-display font-extrabold leading-none tabular-nums shadow-sm"
+                >
+                  {tile.val}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Touch Arrows */}
-      {canAct && !myBoard.done && (
+      {!onStage && canAct && !myBoard.done && (
         <div className="grid grid-cols-3 gap-2 w-48" aria-label="2048 controls">
           <div />
           <button type="button" aria-label="Slide Up" onClick={() => onAction({ type: 'move', dir: 'U' })} className="flex h-11 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95">

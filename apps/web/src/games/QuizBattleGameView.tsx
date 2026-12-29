@@ -4,6 +4,7 @@ import { audioManager } from '@vinodam/audio';
 import type { QuizBattleAction, QuizBattleState } from '@vinodam/game-quiz-battle';
 import { Badge, Button, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+import { useOptionalStage } from '../stage/GameStage';
 
 type QuizThemeId = 'classic' | 'midnight' | 'royal' | 'mint';
 
@@ -44,6 +45,7 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({
 }) => {
   const [themeId, setThemeId] = useBoardTheme<QuizThemeId>('vt_quiz_theme_v1', QUIZ_THEME_IDS, 'classic');
   const pal = QUIZ_THEMES[themeId];
+  const onStage = useOptionalStage() !== null;
   const qIdx = state.currentQuestionIndex;
   const q = state.questions[qIdx];
   const roundAnswers = state.answers[qIdx] ?? {};
@@ -95,7 +97,7 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({
   const answeredCount = Object.keys(roundAnswers).length;
 
   return (
-    <div className="flex flex-col items-center gap-3 w-full max-w-[520px] mx-auto">
+    <div className="flex flex-col items-center gap-3 mx-auto w-full max-w-[640px]">
       <BoardThemePills
         options={QUIZ_THEME_OPTIONS}
         value={themeId}
@@ -106,17 +108,17 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({
 
       {/* Progress & Category */}
       <div className="w-full flex items-center justify-between gap-2">
-        <Badge tone="primary">Q {qIdx + 1} / {state.questions.length}</Badge>
+        {!onStage && <Badge tone="primary">Q {qIdx + 1} / {state.questions.length}</Badge>}
         <Badge tone="neutral" className="capitalize">{q.category}</Badge>
         <Badge tone="accent">{state.scores[myPlayerId] ?? 0} pts</Badge>
       </div>
 
       {/* Question Card */}
       <div
-        className="w-full rounded-2xl border-2 p-4 sm:p-5 text-center space-y-2"
+        className="w-full rounded-3xl border-2 px-5 py-[min(1.75rem,4dvh)] text-center space-y-2 shadow-2xl sm:px-8 sm:py-[min(2.5rem,5dvh)]"
         style={{ backgroundColor: pal.cardBg, borderColor: pal.cardBorder, color: pal.cardFg }}
       >
-        <p className="font-display text-lg sm:text-xl font-extrabold leading-snug">{q.prompt}</p>
+        <p className="font-display text-balance text-xl font-extrabold leading-snug sm:text-3xl">{q.prompt}</p>
         {!isReveal && state.playerOrder.length > 1 && (
           <p className="text-xs opacity-75">
             {answeredCount}/{state.playerOrder.length} answered
@@ -137,7 +139,7 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({
               disabled={isReveal || myChoice !== undefined}
               onClick={() => onAction({ type: 'answer', optionIndex: idx })}
               className={cn(
-                'flex items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left text-sm font-bold transition-all active:scale-[0.98]',
+                'flex items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left text-base font-bold transition-colors duration-150 min-h-[60px]',
                 isCorrect
                   ? 'border-emerald-600 bg-emerald-500/20 text-emerald-900 dark:text-emerald-100'
                   : isWrongPick
@@ -162,7 +164,7 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({
       {isReveal && (
         <div className="w-full rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 space-y-2">
           <p className="text-xs sm:text-sm font-semibold text-emerald-900 dark:text-emerald-100">
-            💡 {q.fact}
+            {q.fact}
           </p>
           {(isHost || state.playerOrder.length === 1) && (
             <Button size="md" className="w-full" onClick={() => onAction({ type: 'next' })}>

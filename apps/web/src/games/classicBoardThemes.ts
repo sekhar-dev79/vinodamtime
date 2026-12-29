@@ -171,3 +171,25 @@ export const C4_THEME_OPTIONS = C4_THEME_IDS.map((id) => ({
   swatch: C4_THEMES[id].swatch,
   isDark: C4_THEMES[id].isDark,
 }));
+
+export const MEM_THEMES = {
+  classic: { label: 'Classic', swatch: '#4F46E5', isDark: false, backBg: '#4F46E5', backFg: '#FFFFFF', openBg: '#FFFFFF', openBorder: '#4F46E5', matchBg: '#DCFCE7', matchBorder: '#16A34A' },
+  midnight: { label: 'Midnight', swatch: '#0F172A', isDark: true, backBg: '#1E293B', backFg: '#38BDF8', openBg: '#0F172A', openBorder: '#38BDF8', matchBg: '#065F46', matchBorder: '#34D399' },
+  wood: { label: 'Wood', swatch: '#854D27', isDark: false, backBg: '#7C4422', backFg: '#FDE68A', openBg: '#FFFBEB', openBorder: '#B45309', matchBg: '#FEF3C7', matchBorder: '#D97706' },
+  sakura: { label: 'Sakura', swatch: '#EC4899', isDark: false, backBg: '#DB2777', backFg: '#FFF1F2', openBg: '#FFF1F2', openBorder: '#EC4899', matchBg: '#DCFCE7', matchBorder: '#10B981' },
+  ocean: { label: 'Ocean', swatch: '#0284C7', isDark: false, backBg: '#0369A1', backFg: '#E0F2FE', openBg: '#F0F9FF', openBorder: '#0284C7', matchBg: '#CCFBF1', matchBorder: '#0D9488' },
+} as const;
+export type MemThemeId = keyof typeof MEM_THEMES;
+export const MEM_THEME_IDS = Object.keys(MEM_THEMES) as MemThemeId[];
+export const MEM_THEME_OPTIONS = MEM_THEME_IDS.map((id) => ({ id, label: MEM_THEMES[id].label, swatch: MEM_THEMES[id].swatch, isDark: MEM_THEMES[id].isDark }));
+
+export const NR_THEMES = {
+  classic: { label: 'Paper', swatch: '#FFFFFF', isDark: false, cellBg: '#FFFFFF', cellBorder: '#CBD5E1', cellFg: '#0F172A', doneBg: '#DCFCE7', doneBorder: '#16A34A', doneFg: '#166534' },
+  midnight: { label: 'Neon', swatch: '#0F172A', isDark: true, cellBg: '#0F172A', cellBorder: '#38BDF8', cellFg: '#E0F2FE', doneBg: '#064E3B', doneBorder: '#34D399', doneFg: '#6EE7B7' },
+  emerald: { label: 'Emerald', swatch: '#166534', isDark: false, cellBg: '#F0FDF4', cellBorder: '#16A34A', cellFg: '#052E16', doneBg: '#FEF08A', doneBorder: '#CA8A04', doneFg: '#422006' },
+  amber: { label: 'Warm', swatch: '#D97706', isDark: false, cellBg: '#FFFBEB', cellBorder: '#D97706', cellFg: '#451A03', doneBg: '#BBF7D0', doneBorder: '#15803D', doneFg: '#052E16' },
+  sky: { label: 'Sky', swatch: '#0284C7', isDark: false, cellBg: '#F0F9FF', cellBorder: '#0284C7', cellFg: '#082F49', doneBg: '#C4B5FD', doneBorder: '#7C3AED', doneFg: '#2E1065' },
+} as const;
+export type NrThemeId = keyof typeof NR_THEMES;
+export const NR_THEME_IDS = Object.keys(NR_THEMES) as NrThemeId[];
+export const NR_THEME_OPTIONS = NR_THEME_IDS.map((id) => ({ id, label: NR_THEMES[id].label, swatch: NR_THEMES[id].swatch, isDark: NR_THEMES[id].isDark }));

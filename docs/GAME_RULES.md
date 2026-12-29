@@ -42,9 +42,9 @@ See full specification in [JALDI_FIVE_SPECIFICATION.md](./JALDI_FIVE_SPECIFICATI
 - Measures reaction time in milliseconds across configurable rounds; lowest average valid reaction wins.
 - Modes: Solo, Same-Device Split/Turn, Offline. *(Online multiplayer clearly notes network latency variance.)*
 
-## Planned / Coming Soon Games
+### More playable games
 
-Clearly badged as **Coming Soon** in the UI until fully implemented and tested:
+These run solo, and in private online rooms, with the same rules engine:
 
 - **Ludo** (4 players, 4 tokens each, safe zones, capture, extra turn on 6, consecutive-six rule)
 - **Snake and Ladder** (100-square board, exact finish option, custom snakes/ladders)
@@ -53,3 +53,7 @@ Clearly badged as **Coming Soon** in the UI until fully implemented and tested:
 - **Quiz Battle** (family trivia packs, categories, timed answers)
 - **Maze Race** (identical seeded maze per player, shortest time)
 - **2048 Battle** (equivalent starting boards, highest score / target tile)
+- **Chess** (full legal moves, castling, en passant, promotion, draws)
+- **Checkers** (mandatory captures, multi-jump, kings)
+
+Solo puzzles: **Sudoku**, **Brainvita** (peg solitaire), **Minesweeper** (first tap is always safe) and **15-Puzzle**.

@@ -8,8 +8,9 @@ import {
   type SnakeLadderAction,
   type SnakeLadderState,
 } from '@vinodam/game-snake-and-ladder';
-import { Badge, Button, cn } from '@vinodam/ui';
+import { Badge, Button, cn, Switch } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+import { StageOptions } from '../stage/GameStage';
 import { Dice3D } from '../components/Dice3D';
 
 type SnakeBoardThemeId =
@@ -498,43 +499,52 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
   );
 
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full">
-      {/* Top Toolbar: Strict Turn Status + Manual/Auto Move */}
-      <div className="w-full max-w-[460px] flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-2">
-        <span className="text-xs sm:text-sm font-extrabold truncate flex items-center gap-1.5">
-          <span
-            className="h-3 w-3 rounded-full shrink-0 border border-white shadow"
-            style={{ backgroundColor: pawnPal[activeTurnIdx % pawnPal.length] }}
-          />
-          {state.currentTurnPlayerId.startsWith('Bot') && !state.winnerPlayerId && <Bot className="h-3.5 w-3.5 shrink-0" />}
-          {myManualPending
-            ? `Your Move! Tap sq ${myManualPending.landingSq}`
-            : state.winnerPlayerId
-              ? `🏆 ${playerName(state.winnerPlayerId)} reached 100!`
-              : botThinking
-                ? `${curTurnName} is rolling...`
-                : isMyRollTurn
-                  ? myPlayerId
-                    ? 'Your Turn — Roll 3D Dice!'
-                    : `${curTurnName}’s Turn`
-                  : `${curTurnName}’s Turn (Locked)`}
-        </span>
+    <div className="vt-wings flex w-full flex-col items-center gap-2.5">
+      <StageOptions
+        inline={
+          <div className="w-full max-w-[max(300px,var(--vt-board,460px))] flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-2">
+            <span className="text-xs sm:text-sm font-extrabold truncate flex items-center gap-1.5">
+              <span
+                className="h-3 w-3 rounded-full shrink-0 border border-white shadow"
+                style={{ backgroundColor: pawnPal[activeTurnIdx % pawnPal.length] }}
+              />
+              {state.currentTurnPlayerId.startsWith('Bot') && !state.winnerPlayerId && <Bot className="h-3.5 w-3.5 shrink-0" />}
+              {myManualPending
+                ? `Your Move! Tap sq ${myManualPending.landingSq}`
+                : state.winnerPlayerId
+                  ? `🏆 ${playerName(state.winnerPlayerId)} reached 100!`
+                  : botThinking
+                    ? `${curTurnName} is rolling...`
+                    : isMyRollTurn
+                      ? myPlayerId
+                        ? 'Your Turn — Roll 3D Dice!'
+                        : `${curTurnName}’s Turn`
+                      : `${curTurnName}’s Turn (Locked)`}
+            </span>
 
-        <button
-          type="button"
-          onClick={() => setMoveMode((m) => (m === 'manual' ? 'auto' : 'manual'))}
-          aria-label="Toggle manual or auto move"
-          className={cn(
-            'inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold shrink-0',
-            moveMode === 'manual'
-              ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/15 text-[var(--vt-primary)]'
-              : 'border-[var(--vt-border)] bg-[var(--vt-surface)] text-[var(--vt-fg-muted)]',
-          )}
-        >
-          {moveMode === 'manual' ? <Hand className="h-3 w-3" /> : <Zap className="h-3 w-3" />}
-          {moveMode === 'manual' ? 'My Tap Move' : 'Auto Hop'}
-        </button>
-      </div>
+            <button
+              type="button"
+              onClick={() => setMoveMode((m) => (m === 'manual' ? 'auto' : 'manual'))}
+              aria-label="Toggle manual or auto move"
+              className={cn(
+                'inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10px] font-bold shrink-0',
+                moveMode === 'manual'
+                  ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/15 text-[var(--vt-primary)]'
+                  : 'border-[var(--vt-border)] bg-[var(--vt-surface)] text-[var(--vt-fg-muted)]',
+              )}
+            >
+              {moveMode === 'manual' ? <Hand className="h-3 w-3" /> : <Zap className="h-3 w-3" />}
+              {moveMode === 'manual' ? 'My Tap Move' : 'Auto Hop'}
+            </button>
+          </div>
+        }
+      >
+        <Switch
+          label="Move my own pawn after rolling"
+          checked={moveMode === 'manual'}
+          onChange={(on) => setMoveMode(on ? 'manual' : 'auto')}
+        />
+      </StageOptions>
 
       {/* Board Theme Pills (hidden in Full Screen, live-switchable on Normal Screen) */}
       <BoardThemePills
@@ -545,7 +555,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
       />
 
       {/* Straight Flat 2D Top-Down Board — pawns float cleanly above borders with zero clipping! */}
-      <div className="w-full max-w-[460px]">
+      <div className="vt-wing-board w-full max-w-[var(--vt-board,460px)]">
         <div
           className="relative w-full aspect-square rounded-2xl p-2.5 sm:p-3 overflow-visible"
           style={{
@@ -658,13 +668,13 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
       {/* Controls Tray: 3D Dice Cube strictly locked to YOUR turn & YOUR moves! (Keep opacity: 1 so CSS preserve-3d never flattens!) */}
       <div
         className={cn(
-          'w-full max-w-[460px] flex items-center justify-between gap-3 rounded-2xl border-2 p-3 shadow-sm transition-colors',
+          'vt-wing-l w-full max-w-[max(300px,var(--vt-board,460px))] flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-3 shadow-sm transition-colors',
           isMyRollTurn || myManualPending
             ? 'border-[var(--vt-primary)] bg-[var(--vt-surface)]'
             : 'border-[var(--vt-border)] bg-[var(--vt-bg)]',
         )}
       >
-        <div className="flex items-center gap-3 min-w-0 flex-1">
+        <div className="flex items-center gap-3 min-w-0 flex-[1_1_170px]">
           <div
             className={cn(
               'rounded-2xl p-1 border bg-white/95 shrink-0',
@@ -683,7 +693,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
             />
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] font-extrabold uppercase tracking-wide text-[var(--vt-fg-muted)]">
+            <p className="text-xs font-extrabold text-[var(--vt-fg-muted)]">
               {myManualPending
                 ? `Your Roll: ${myManualPending.dice}`
                 : lastRollerId
@@ -714,7 +724,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
       </div>
 
       {/* Player Score Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 w-full max-w-[460px]">
+      <div className="vt-wing-r vt-wing-stack grid grid-cols-2 sm:grid-cols-3 gap-2 w-full max-w-[max(300px,var(--vt-board,460px))]">
         {state.playerOrder.map((pid, idx) => {
           const active = state.currentTurnPlayerId === pid && !state.winnerPlayerId;
           const isMe = myPlayerId === pid;

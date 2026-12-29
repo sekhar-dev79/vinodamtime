@@ -15,6 +15,7 @@ import {
   type CarromState,
 } from '@vinodam/game-carrom';
 import { Button, cn } from '@vinodam/ui';
+import { StageOptions, useOptionalStage } from '../stage/GameStage';
 import { useAppStore } from '../state/useAppStore';
 
 type BoardSkinId =
@@ -488,6 +489,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
   const popupsRef = useRef<ScorePopup[]>([]);
   const rafRef = useRef<number | null>(null);
 
+  const onStage = useOptionalStage() !== null;
   const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [boardSkinId, setBoardSkinId] = useState<BoardSkinId>(saved?.board ?? 'classic-teak');
   const [strikerSkinId, setStrikerSkinId] = useState<StrikerSkinId>(saved?.striker ?? 'ocean-pearl');
@@ -1564,13 +1566,75 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       : 'from-[#475569] to-[#020617] border-slate-400'
     : 'from-[#FFFDF5] to-[#C8A26A] border-amber-200';
 
+  const stylePickers = (
+    <>
+      <div>
+        <span className="block font-bold text-amber-200 mb-1">Board Finish ({BOARD_SKINS.length})</span>
+        <div className="flex flex-wrap gap-1.5">
+          {BOARD_SKINS.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => setBoardSkinId(b.id)}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-bold',
+                boardSkinId === b.id ? 'border-amber-300 bg-amber-400/25' : 'border-white/20 bg-black/25',
+              )}
+            >
+              <span className="h-2.5 w-2.5 rounded-full border border-white/40" style={{ backgroundColor: b.frameInner }} />
+              {b.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <span className="block font-bold text-amber-200 mb-1">Striker Design ({STRIKER_SKINS.length})</span>
+        <div className="flex flex-wrap gap-1.5">
+          {STRIKER_SKINS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setStrikerSkinId(s.id)}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-bold',
+                strikerSkinId === s.id ? 'border-amber-300 bg-amber-400/25' : 'border-white/20 bg-black/25',
+              )}
+            >
+              <span className="h-2.5 w-2.5 rounded-full border border-white/40" style={{ backgroundColor: s.mid }} />
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <span className="block font-bold text-amber-200 mb-1">Coin Set ({COIN_SKINS.length})</span>
+        <div className="flex flex-wrap gap-1.5">
+          {COIN_SKINS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setCoinSkinId(c.id)}
+              className={cn(
+                'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-bold',
+                coinSkinId === c.id ? 'border-amber-300 bg-amber-400/25' : 'border-white/20 bg-black/25',
+              )}
+            >
+              <span className="h-2.5 w-2.5 rounded-full border border-white/40" style={{ backgroundColor: c.queen[1] }} />
+              {c.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <div
-      className="w-full max-w-[460px] rounded-3xl p-2.5 sm:p-3.5 shadow-2xl space-y-2.5"
+      className="vt-wings vt-wings-padded w-full max-w-[var(--vt-board,460px)] rounded-3xl p-2.5 sm:p-3.5 shadow-2xl space-y-2.5"
       style={{ background: boardSkin.backdrop }}
     >
       {/* Top Vs Score Header */}
-      <div className="flex items-center justify-between gap-2 text-white">
+      <div className="vt-wing-l vt-wing-stack flex items-center justify-between gap-2 text-white">
         <div
           className={cn(
             'flex items-center gap-2 rounded-2xl border px-2.5 py-1.5 min-w-0 flex-1 transition-all',
@@ -1587,18 +1651,20 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0">
-          <button
-            type="button"
-            aria-label={sfxMuted ? 'Unmute sounds' : 'Mute sounds'}
-            onClick={() => {
-              const next = !sfxMuted;
-              setSfxMuted(next);
-              audioManager.configure({ sfxEnabled: !next });
-            }}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/25 bg-black/30 text-white"
-          >
-            {sfxMuted ? <VolumeX className="h-4 w-4 opacity-70" /> : <Volume2 className="h-4 w-4 text-amber-300" />}
-          </button>
+          {!onStage && (
+            <button
+              type="button"
+              aria-label={sfxMuted ? 'Unmute sounds' : 'Mute sounds'}
+              onClick={() => {
+                const next = !sfxMuted;
+                setSfxMuted(next);
+                audioManager.configure({ sfxEnabled: !next });
+              }}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-white/25 bg-black/30 text-white"
+            >
+              {sfxMuted ? <VolumeX className="h-4 w-4 opacity-70" /> : <Volume2 className="h-4 w-4 text-amber-300" />}
+            </button>
+          )}
           {!gameFullscreen && (
             <button
               type="button"
@@ -1631,8 +1697,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       </div>
 
       {/* Style Badge + Free Style Race Progress */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-center gap-1.5 text-[10px] font-extrabold text-white/95">
+      <div className="vt-wing-l space-y-1.5">
+        <div className="flex items-center justify-center gap-1.5 text-[11px] font-extrabold text-white/95">
           <span className="rounded-full border border-white/25 bg-black/30 px-2.5 py-0.5 uppercase tracking-wide">
             {state.gameStyle === 'freestyle'
               ? `Free Style · W:20 B:10 Q:50 → ${state.targetScore ?? 120}`
@@ -1659,68 +1725,20 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         )}
       </div>
 
-      {/* Collapsible 16-Board / 5-Striker / 5-Coin Studio (normal screen only!) */}
-      {!gameFullscreen && showCustom && (
-        <div className="rounded-2xl border border-white/20 bg-black/75 p-3 space-y-2 text-[11px] text-white max-h-[260px] overflow-y-auto">
-          <div>
-            <span className="block font-bold text-amber-200 mb-1">Board Finish ({BOARD_SKINS.length})</span>
-            <div className="flex flex-wrap gap-1.5">
-              {BOARD_SKINS.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => setBoardSkinId(b.id)}
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-bold',
-                    boardSkinId === b.id ? 'border-amber-300 bg-amber-400/25' : 'border-white/20 bg-black/25',
-                  )}
-                >
-                  <span className="h-2.5 w-2.5 rounded-full border border-white/40" style={{ backgroundColor: b.frameInner }} />
-                  {b.label}
-                </button>
-              ))}
+      <StageOptions
+        inline={
+          !gameFullscreen && showCustom ? (
+            <div className="rounded-2xl border border-white/20 bg-black/75 p-3 space-y-2 text-[11px] text-white max-h-[260px] overflow-y-auto">
+              {stylePickers}
             </div>
-          </div>
-          <div>
-            <span className="block font-bold text-amber-200 mb-1">Striker Design ({STRIKER_SKINS.length})</span>
-            <div className="flex flex-wrap gap-1.5">
-              {STRIKER_SKINS.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setStrikerSkinId(s.id)}
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-bold',
-                    strikerSkinId === s.id ? 'border-amber-300 bg-amber-400/25' : 'border-white/20 bg-black/25',
-                  )}
-                >
-                  <span className="h-2.5 w-2.5 rounded-full border border-white/40" style={{ backgroundColor: s.mid }} />
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div>
-            <span className="block font-bold text-amber-200 mb-1">Coin Set ({COIN_SKINS.length})</span>
-            <div className="flex flex-wrap gap-1.5">
-              {COIN_SKINS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setCoinSkinId(c.id)}
-                  className={cn(
-                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-bold',
-                    coinSkinId === c.id ? 'border-amber-300 bg-amber-400/25' : 'border-white/20 bg-black/25',
-                  )}
-                >
-                  <span className="h-2.5 w-2.5 rounded-full border border-white/40" style={{ backgroundColor: c.queen[1] }} />
-                  {c.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+          ) : null
+        }
+      >
+        <details className="rounded-2xl bg-black/25 px-4 py-3 text-sm text-white">
+          <summary className="cursor-pointer font-bold">Board, striker and coins</summary>
+          <div className="mt-3 space-y-3">{stylePickers}</div>
+        </details>
+      </StageOptions>
 
       {/* Full 360° Carrom Canvas */}
       <canvas
@@ -1733,14 +1751,14 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         onPointerCancel={() => { setGesture('idle'); setPullVec(null); }}
         onPointerLeave={() => { if (gesture === 'idle') setHoverStriker(false); }}
         className={cn(
-          'w-full aspect-square rounded-[22px] shadow-[0_18px_36px_rgba(0,0,0,0.58)] touch-none select-none',
+          'vt-wing-board w-full aspect-square rounded-[22px] shadow-[0_18px_36px_rgba(0,0,0,0.58)] touch-none select-none',
           gesture !== 'idle' ? 'cursor-grabbing' : hoverStriker ? 'cursor-grab' : 'cursor-default',
         )}
         aria-label="Realistic Carrom board — slide striker along line, pull back in any 360° direction to aim opposite, release to shoot"
       />
 
       {/* Speed Selector + Break + Live Action Status */}
-      <div className="rounded-2xl border border-white/15 bg-black/30 px-2.5 py-2 space-y-1.5 text-white">
+      <div className="vt-wing-r rounded-2xl border border-white/15 bg-black/30 px-2.5 py-2 space-y-1.5 text-white">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1">
             <Zap className="h-3.5 w-3.5 text-amber-300" />
@@ -1776,7 +1794,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
             </Button>
           )}
         </div>
-        <p className="text-[10px] text-white/80 truncate">
+        <p className="text-xs text-white/85">
           {pullActive
             ? `⚡ 360° Aim · Power ${Math.round(aimPower * 100)}% — Release to shoot!`
             : botPhaseLabel

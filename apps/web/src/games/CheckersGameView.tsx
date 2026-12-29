@@ -4,6 +4,8 @@ import { audioManager } from '@vinodam/audio';
 import { getLegalCheckersMoves, type CheckersAction, type CheckersState } from '@vinodam/game-checkers';
 import { Badge, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+import { useOptionalStage } from '../stage/GameStage';
+import { glideFrom } from './pieceGlide';
 
 type CheckersThemeId = 'classic-slate' | 'walnut' | 'emerald' | 'obsidian-gold' | 'royal-plum' | 'ocean';
 
@@ -150,6 +152,7 @@ export const CheckersGameView: React.FC<CheckersGameViewProps> = ({
   onAction,
 }) => {
   const [themeId, setThemeId] = useBoardTheme<CheckersThemeId>('vt_checkers_theme_v1', CHECKERS_THEME_IDS, 'classic-slate');
+  const onStage = useOptionalStage() !== null;
   const [selectedSq, setSelectedSq] = useState<number | null>(null);
   const flip = myPlayerId !== undefined && state.colors[myPlayerId] === 'b';
   const pal = CHECKERS_THEMES[themeId];
@@ -196,22 +199,14 @@ export const CheckersGameView: React.FC<CheckersGameViewProps> = ({
   const isBotTurn = state.currentTurnPlayerId.startsWith('Bot');
 
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full">
-      <div className="w-full max-w-[440px] flex items-center justify-between gap-2">
+    <div className="vt-split">
+      {!onStage && (
         <Badge tone={canAct ? 'primary' : 'neutral'}>
           {isBotTurn && !state.winnerPlayerId && <Bot className="h-3.5 w-3.5" />}
           {!canAct && !isBotTurn && !state.winnerPlayerId && <Lock className="h-3 w-3" />}
           {botThinking ? 'Bot is moving...' : state.statusText}
         </Badge>
-        <div className="flex items-center gap-2 text-xs font-bold tabular-nums">
-          <span className="inline-flex items-center gap-1">
-            <span className="h-3 w-3 rounded-full border border-white/60" style={{ backgroundColor: pal.p1Dot }} /> {redCount}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="h-3 w-3 rounded-full border border-white/60" style={{ backgroundColor: pal.p2Dot }} /> {blackCount}
-          </span>
-        </div>
-      </div>
+      )}
 
       <BoardThemePills
         options={CHECKERS_THEME_OPTIONS}
@@ -223,7 +218,7 @@ export const CheckersGameView: React.FC<CheckersGameViewProps> = ({
       />
 
       <div
-        className="w-full max-w-[440px] aspect-square rounded-2xl p-2.5 shadow-lg overflow-visible"
+        className="vt-split-board vt-cq aspect-square overflow-visible rounded-2xl p-[2%] shadow-2xl"
         style={{ backgroundColor: pal.frame }}
       >
         <div className="grid h-full w-full grid-cols-8 grid-rows-8 select-none overflow-visible">
@@ -264,22 +259,31 @@ export const CheckersGameView: React.FC<CheckersGameViewProps> = ({
               >
                 {piece && (
                   <span
+                    key={state.lastMove?.to === sq ? state.movesCount : 'still'}
+                    className={cn(
+                      'pointer-events-none absolute inset-0 z-[1] flex items-center justify-center',
+                      state.lastMove?.to === sq && 'vt-piece-glide',
+                    )}
+                    style={state.lastMove?.to === sq ? glideFrom(state.lastMove, flip) : undefined}
+                  >
+                  <span
                     style={{
                       background: piece.color === 'r' ? pal.p1 : pal.p2,
                       borderColor: piece.color === 'r' ? pal.p1Border : pal.p2Border,
                       color: piece.color === 'r' ? pal.p1Crown : pal.p2Crown,
                     }}
                     className={cn(
-                      'flex h-[78%] w-[78%] items-center justify-center rounded-full border-2 font-black text-base shadow-md transition-transform',
+                      'flex h-[78%] w-[78%] items-center justify-center rounded-full border-2 text-[6cqw] font-black leading-none shadow-md transition-transform',
                       isSelected && 'scale-110 ring-4 ring-sky-400',
                       mustMove && !isSelected && 'ring-2 ring-amber-400',
                     )}
                   >
-                    {piece.king ? '♛' : ''}
+                    {piece.king ? '♛\uFE0E' : ''}
+                  </span>
                   </span>
                 )}
                 {isTarget && !piece && (
-                  <span className="h-3.5 w-3.5 rounded-full bg-amber-400/90 border border-white pointer-events-none" />
+                  <span className="h-[30%] w-[30%] rounded-full bg-amber-400/90 border border-white pointer-events-none" />
                 )}
               </button>
             );
@@ -287,9 +291,24 @@ export const CheckersGameView: React.FC<CheckersGameViewProps> = ({
         </div>
       </div>
 
-      <p className="text-[11px] text-[var(--vt-fg-muted)] text-center">
-        {playerName(state.currentTurnPlayerId)} — Mandatory jumps highlighted in gold.
-      </p>
+      <div className="vt-split-side space-y-2 text-center">
+        <div className="flex justify-center gap-2 text-sm font-extrabold tabular-nums">
+          {([
+            [state.playerOrder.find((p) => state.colors[p] === 'r'), redCount, pal.p1Dot],
+            [state.playerOrder.find((p) => state.colors[p] === 'b'), blackCount, pal.p2Dot],
+          ] as const).map(([pid, count, dot]) => (
+            <span key={pid} className="inline-flex items-center gap-2 rounded-full border border-[var(--vt-border)] bg-[var(--vt-surface)] px-3 py-1.5">
+              <span className="h-3.5 w-3.5 rounded-full border border-white/70" style={{ backgroundColor: dot }} />
+              {pid ? playerName(pid) : ''} {count}
+            </span>
+          ))}
+        </div>
+        <p className="text-xs font-semibold text-[var(--vt-fg-muted)]">
+          {canAct && legal.some((m) => Math.abs(Math.floor(m.to / 8) - Math.floor(m.from / 8)) === 2)
+            ? 'You must jump with a gold-ringed piece.'
+            : `${playerName(state.currentTurnPlayerId)} to move.`}
+        </p>
+      </div>
     </div>
   );
 };

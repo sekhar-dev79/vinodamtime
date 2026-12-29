@@ -10,10 +10,10 @@ import {
   type LudoColor,
   type LudoState,
 } from '@vinodam/game-ludo';
-import { Badge, Button, cn } from '@vinodam/ui';
+import { Badge, Button, cn, Switch } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+import { StageOptions } from '../stage/GameStage';
 import { Dice3D } from '../components/Dice3D';
-import { useAppStore } from '../state/useAppStore';
 import { LudoRadialBoard } from './LudoRadialBoard';
 
 type LudoBoardThemeId =
@@ -309,7 +309,6 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
   onAction,
   onAnimatingChange,
 }) => {
-  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [boardTheme, setBoardTheme] = useBoardTheme<LudoBoardThemeId>(
     'vt_ludo_theme_v1',
     LUDO_THEME_IDS,
@@ -589,7 +588,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
           <p
             className={cn(
               'text-xs font-extrabold truncate flex items-center gap-1',
-              dockIsDark ? 'text-white' : 'text-slate-900',
+              !active ? 'text-[var(--vt-fg)]' : dockIsDark ? 'text-white' : 'text-slate-900',
               side === 'right' && 'justify-end',
             )}
           >
@@ -600,8 +599,8 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
           </p>
           <p
             className={cn(
-              'text-[10px] font-bold tabular-nums',
-              dockIsDark ? 'text-white/80' : 'text-slate-700',
+              'text-xs font-bold tabular-nums',
+              !active ? 'text-[var(--vt-fg-muted)]' : dockIsDark ? 'text-white/80' : 'text-slate-700',
             )}
           >
             {active
@@ -648,26 +647,26 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full">
+    <div className="vt-wings flex w-full flex-col items-center gap-2.5">
       {/* Compact Board Theme Pills (hidden in Full Screen, live-switchable on Normal Screen) */}
       <BoardThemePills
         options={LUDO_THEME_OPTIONS}
         value={boardTheme}
         onChange={setBoardTheme}
         label="Ludo board theme"
-        className="w-full max-w-[460px]"
+        className="w-full max-w-[max(300px,var(--vt-board,460px))]"
       />
 
       {/* Prominent Bonus Roll Pill */}
       {bonusBanner && canAct && !state.winnerPlayerId && (
-        <div className="w-full max-w-[460px] rounded-xl border-2 border-amber-500 bg-amber-400/20 px-3 py-1.5 text-center text-xs font-extrabold text-amber-900 dark:text-amber-200">
+        <div className="vt-wing-l w-full max-w-[max(300px,var(--vt-board,460px))] rounded-xl border-2 border-amber-500 bg-amber-400/20 px-3 py-1.5 text-center text-xs font-extrabold text-amber-900 dark:text-amber-200">
           {bonusBanner}
         </div>
       )}
 
       {/* Mode Badge (Team / Quick / Master) */}
       {(state.mode === 'team' || state.mode === 'quick' || state.mode === 'master' || isRadial) && (
-        <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-extrabold">
+        <div className="vt-wing-l flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-extrabold">
           {state.mode === 'team' && (
             <>
               <Badge tone="primary">Team 1: Red + Yellow</Badge>
@@ -682,12 +681,12 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
 
       {/* Top Corner Docks (2-4P Cross) OR Active Dice Dock (5-8P Radial) */}
       {!isRadial ? (
-        <div className="grid grid-cols-2 gap-2 w-full max-w-[460px]">
+        <div className="vt-wing-l vt-wing-stack grid grid-cols-2 gap-2 w-full max-w-[max(300px,var(--vt-board,460px))]">
           {renderCornerDock('red', 'left')}
           {renderCornerDock('green', 'right')}
         </div>
       ) : (
-        <div className="w-full max-w-[460px] flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-1.5"
+        <div className="vt-wing-l w-full max-w-[max(300px,var(--vt-board,460px))] flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-1.5"
           style={{
             borderColor: colorMap[activeColor].bg,
             backgroundColor: theme.isDark ? colorMap[activeColor].light : colorMap[activeColor].light,
@@ -714,7 +713,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
 
       {/* Board: Authentic 5-8P Radial SVG OR Classic 2-4P Cross */}
       {isRadial ? (
-        <div className={cn('w-full max-w-[460px]', gameFullscreen && 'max-w-[min(460px,100vw-16px)]')}>
+        <div className="vt-wing-board w-full max-w-[var(--vt-board,460px)]">
           <LudoRadialBoard
             arms={variant === 'radial6' ? 6 : 8}
             state={state}
@@ -736,7 +735,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
           />
         </div>
       ) : (
-      <div className={cn('w-full max-w-[460px]', gameFullscreen && 'max-w-[min(460px,100vw-16px)]')}>
+      <div className="vt-wing-board w-full max-w-[var(--vt-board,460px)]">
         <div
           className="relative w-full aspect-square rounded-2xl p-2.5 sm:p-3 overflow-visible"
           style={{
@@ -914,12 +913,12 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
 
       {/* Bottom Corner Docks (2-4P Cross) OR Compact Player Chips (5-8P Radial) */}
       {!isRadial ? (
-        <div className="grid grid-cols-2 gap-2 w-full max-w-[460px]">
+        <div className="vt-wing-r vt-wing-stack grid grid-cols-2 gap-2 w-full max-w-[max(300px,var(--vt-board,460px))]">
           {renderCornerDock('blue', 'left')}
           {renderCornerDock('yellow', 'right')}
         </div>
       ) : (
-        <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 w-full max-w-[460px]">
+        <div className="vt-wing-r vt-wing-stack grid grid-cols-3 sm:grid-cols-4 gap-1.5 w-full max-w-[max(300px,var(--vt-board,460px))]">
           {state.playerOrder.map((pid) => {
             const col = state.colors[pid]!;
             const p = colorMap[col];
@@ -943,7 +942,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
       )}
 
       {/* Compact Event & Action Bar (always shows exact last rolled number!) */}
-      <div className="w-full max-w-[460px] flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-surface)] px-3 py-2.5 shadow-sm">
+      <div className="vt-wing-l w-full max-w-[max(300px,var(--vt-board,460px))] flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-surface)] px-3 py-2.5 shadow-sm">
         <div className="flex items-center gap-2 flex-1 min-w-[140px]">
           {state.lastDice !== null && (
             <span
@@ -959,22 +958,15 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {!gameFullscreen && (
-            <button
-              type="button"
-              aria-pressed={autoMoveSingle}
-              onClick={() => setAutoMoveSingle((v) => !v)}
-              title="Automatically move when only one token can move"
-              className={cn(
-                'rounded-lg border px-2 py-1 text-[10px] font-bold transition-colors',
-                autoMoveSingle
-                  ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/15 text-[var(--vt-primary)]'
-                  : 'border-[var(--vt-border)] bg-[var(--vt-bg)] text-[var(--vt-fg-muted)]',
-              )}
-            >
-              Auto-Move: {autoMoveSingle ? 'ON' : 'OFF'}
-            </button>
-          )}
+          <StageOptions
+            inline={
+              <Button size="sm" variant="outline" aria-pressed={autoMoveSingle} onClick={() => setAutoMoveSingle((v) => !v)}>
+                Auto-move: {autoMoveSingle ? 'on' : 'off'}
+              </Button>
+            }
+          >
+            <Switch label="Auto-move when only one pawn can go" checked={autoMoveSingle} onChange={setAutoMoveSingle} />
+          </StageOptions>
 
           {rollUnlocked && (
             <Button size="sm" variant="primary" onClick={() => onAction({ type: 'roll' })}>

@@ -11,6 +11,8 @@ import {
 } from '@vinodam/game-chess';
 import { Badge, Button, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+import { useOptionalStage } from '../stage/GameStage';
+import { glideFrom } from './pieceGlide';
 
 type ChessBoardTheme = 'wood' | 'emerald' | 'slate' | 'midnight' | 'obsidian-gold' | 'rosewood' | 'sakura';
 
@@ -152,15 +154,18 @@ export interface ChessGameViewProps {
   onAction: (action: ChessAction) => void;
 }
 
+// U+FE0E asks for the text glyph; without it some phones swap the pawn for a colour emoji
+const TEXT_GLYPH = (kind: ChessPieceKind) => `${GLYPHS.b[kind]}\uFE0E`;
+
 export const ChessGameView: React.FC<ChessGameViewProps> = ({
   state,
-  playerName,
   myPlayerId,
   canAct,
   botThinking = false,
   onAction,
 }) => {
   const [theme, setTheme] = useBoardTheme<ChessBoardTheme>('vt_chess_theme_v1', CHESS_THEME_IDS, 'wood');
+  const onStage = useOptionalStage() !== null;
   const [selectedSq, setSelectedSq] = useState<number | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: number; to: number } | null>(null);
 
@@ -225,19 +230,19 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
   };
 
   const pal = BOARD_COLORS[theme];
-  const curName = playerName(state.currentTurnPlayerId);
   const isBotTurn = state.currentTurnPlayerId.startsWith('Bot');
 
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full">
-      {/* Compact Header & Theme Switch (auto-hides theme pills in Full Screen!) */}
-      <div className="w-full max-w-[440px] flex flex-wrap items-center justify-between gap-2">
-        <Badge tone={state.inCheck ? 'danger' : canAct ? 'primary' : 'neutral'} className="text-xs">
-          {isBotTurn && !state.winnerPlayerId && <Bot className="h-3.5 w-3.5" />}
-          {!canAct && !isBotTurn && !state.winnerPlayerId && <Lock className="h-3 w-3" />}
-          {botThinking ? 'Bot is thinking...' : state.statusText}
-        </Badge>
-      </div>
+    <div className="vt-split">
+      {!onStage && (
+        <div className="w-full max-w-[440px] flex flex-wrap items-center justify-between gap-2">
+          <Badge tone={state.inCheck ? 'danger' : canAct ? 'primary' : 'neutral'} className="text-xs">
+            {isBotTurn && !state.winnerPlayerId && <Bot className="h-3.5 w-3.5" />}
+            {!canAct && !isBotTurn && !state.winnerPlayerId && <Lock className="h-3 w-3" />}
+            {botThinking ? 'Bot is thinking...' : state.statusText}
+          </Badge>
+        </div>
+      )}
       <BoardThemePills
         options={CHESS_THEME_OPTIONS}
         value={theme}
@@ -247,22 +252,12 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
         className="w-full max-w-[440px]"
       />
 
-      {/* Captured by opponent bar */}
-      <div className="w-full max-w-[440px] flex items-center justify-between text-xs text-[var(--vt-fg-muted)] px-1 min-h-[20px]">
-        <span className="truncate font-bold">
-          {state.capturedByBlack.map((k, i) => <span key={i} className="text-slate-700 dark:text-slate-200">{GLYPHS.w[k]}</span>)}
-        </span>
-        <span className="text-[11px] font-semibold">
-          {canAct ? (state.turn === 'w' ? 'White' : 'Black') : curName}
-        </span>
-      </div>
-
       {/* Straight Flat 2D Chessboard */}
       <div
-        className="w-full max-w-[440px] aspect-square rounded-2xl p-2 shadow-lg"
+        className="vt-split-board vt-cq relative aspect-square rounded-2xl p-[1.8%] shadow-2xl"
         style={{ backgroundColor: pal.frame }}
       >
-        <div className="grid h-full w-full grid-cols-8 grid-rows-8 rounded-lg overflow-hidden select-none">
+        <div className="grid h-full w-full grid-cols-8 grid-rows-8 rounded-lg select-none">
           {squares.map((sq) => {
             const r = Math.floor(sq / 8);
             const c = sq % 8;
@@ -290,18 +285,24 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
               >
                 {piece && (
                   <span
-                    className="text-[26px] sm:text-[34px] leading-none select-none font-normal"
+                    // A new key on the piece that just moved replays its glide from the old square
+                    key={state.lastMove?.to === sq ? state.history.length : 'still'}
+                    className={cn(
+                      'pointer-events-none absolute inset-0 z-[1] flex select-none items-center justify-center text-[9.4cqw] font-normal leading-none',
+                      state.lastMove?.to === sq && 'vt-piece-glide',
+                    )}
                     style={{
+                      ...(state.lastMove?.to === sq ? glideFrom(state.lastMove, flip) : undefined),
                       color: piece.color === 'w' ? pal.whitePiece : pal.blackPiece,
                       textShadow: piece.color === 'w' ? pal.whiteShadow : pal.blackShadow,
                     }}
                   >
-                    {GLYPHS.b[piece.kind]}
+                    {TEXT_GLYPH(piece.kind)}
                   </span>
                 )}
                 {isTarget && !piece && (
                   <span
-                    className="h-3 w-3 rounded-full pointer-events-none"
+                    className="h-[28%] w-[28%] rounded-full pointer-events-none"
                     style={{ backgroundColor: pal.dot }}
                   />
                 )}
@@ -312,31 +313,46 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
             );
           })}
         </div>
-      </div>
-
-      {/* Captured by White */}
-      <div className="w-full max-w-[440px] flex items-center justify-between text-xs text-[var(--vt-fg-muted)] px-1 min-h-[20px]">
-        <span className="truncate font-bold">
-          {state.capturedByWhite.map((k, i) => <span key={i}>{GLYPHS.b[k]}</span>)}
-        </span>
-        <span className="font-mono text-[11px] truncate max-w-[200px]">
-          {state.history.slice(-4).join(' · ')}
-        </span>
-      </div>
-
-      {/* Pawn Promotion Picker */}
-      {pendingPromo && (
-        <div className="w-full max-w-[440px] rounded-2xl border-2 border-amber-500 bg-[var(--vt-surface)] p-3 text-center space-y-2 shadow-md">
-          <p className="text-xs font-extrabold">Promote pawn to:</p>
-          <div className="flex justify-center gap-2">
-            {(['q', 'r', 'b', 'n'] as ChessPromoKind[]).map((k) => (
-              <Button key={k} size="sm" variant="primary" onClick={() => handlePromoPick(k)} className="text-xl px-4">
-                {GLYPHS.b[k]}
-              </Button>
-            ))}
+        {pendingPromo && (
+          <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-black/60">
+            <div className="space-y-2 rounded-2xl bg-[var(--vt-surface)] p-4 text-center shadow-2xl">
+              <p className="text-sm font-extrabold">Promote your pawn to</p>
+              <div className="flex justify-center gap-2">
+                {([
+                  ['q', 'Queen'],
+                  ['r', 'Rook'],
+                  ['b', 'Bishop'],
+                  ['n', 'Knight'],
+                ] as ReadonlyArray<[ChessPromoKind, string]>).map(([k, label]) => (
+                  <Button key={k} variant="primary" onClick={() => handlePromoPick(k)} aria-label={label} className="px-3 text-3xl">
+                    {TEXT_GLYPH(k)}
+                  </Button>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
+
+      <div className="vt-split-side space-y-1.5">
+        {([
+          ['White lost', state.capturedByBlack, 'text-white'],
+          ['Black lost', state.capturedByWhite, 'text-slate-950 [text-shadow:0_0_2px_#fff,0_0_1px_#fff]'],
+        ] as const).map(([label, pieces, tint]) => (
+          <div key={label} className="flex min-h-[28px] items-center gap-2 rounded-xl bg-[#6B6459] px-2.5 py-0.5">
+            <span className="shrink-0 text-xs font-bold text-white">{label}</span>
+            <span className={cn('min-w-0 flex-1 truncate text-lg leading-none', pieces.length > 0 && tint)}>
+              {pieces.length === 0 ? <span className="text-xs text-white/75">nothing yet</span> : pieces.map((k, i) => <span key={i}>{TEXT_GLYPH(k)}</span>)}
+            </span>
+          </div>
+        ))}
+        {state.history.length > 0 && (
+          <p className="truncate px-2.5 text-xs font-semibold tabular-nums text-[var(--vt-fg-muted)]">
+            Last moves: {state.history.slice(-4).join(', ')}
+          </p>
+        )}
+      </div>
+
     </div>
   );
 };

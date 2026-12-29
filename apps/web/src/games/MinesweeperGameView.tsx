@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Bomb, Flag, Pickaxe, RotateCcw } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Bomb, Flag, Pickaxe } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import type { RandomSource } from '@vinodam/fairness';
 import {
@@ -9,10 +9,11 @@ import {
   toggleMinesweeperFlag,
   type MinesweeperDifficulty,
 } from '@vinodam/game-minesweeper';
-import { Badge, Button, cn } from '@vinodam/ui';
+import { cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
-import { GameResultsCard } from '../components/GameResultsCard';
-import { useAppStore } from '../state/useAppStore';
+import { formatClock, GameScreen } from '../stage/GameScreen';
+import { useStage } from '../stage/GameStage';
+import { StageOption } from '../stage/StageOption';
 
 type MineThemeId = 'classic' | 'slate' | 'forest' | 'midnight' | 'sand';
 
@@ -101,149 +102,173 @@ const MINE_THEME_OPTIONS = MINE_THEME_IDS.map((id) => ({
   isDark: MINE_THEMES[id].isDark,
 }));
 
+const DIFFICULTIES = (['easy', 'medium', 'hard'] as const).map((id) => ({ id, label: MINESWEEPER_PRESETS[id].label }));
+const LONG_PRESS_MS = 380;
+
 export const MinesweeperGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
-  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const stage = useStage();
   const [themeId, setThemeId] = useBoardTheme<MineThemeId>('vt_mine_theme_v1', MINE_THEME_IDS, 'classic');
   const [difficulty, setDifficulty] = useState<MinesweeperDifficulty>('easy');
   const [state, setState] = useState(() => createMinesweeperState('easy'));
   const [flagMode, setFlagMode] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
-
-  useEffect(() => {
-    if (state.status !== 'playing' || !state.initialized) return undefined;
-    const t = setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [state.status, state.initialized]);
+  const [finalMs, setFinalMs] = useState(0);
+  const pressRef = useRef<{ timer?: ReturnType<typeof setTimeout>; flagged: boolean }>({ flagged: false });
 
   const reset = (d: MinesweeperDifficulty = difficulty) => {
     setDifficulty(d);
     setState(createMinesweeperState(d));
-    setElapsed(0);
     setFlagMode(false);
   };
 
+  const canPlay = stage.active && state.status === 'playing';
+
+  const flag = (idx: number) => {
+    if (!canPlay || state.revealed[idx]) return;
+    audioManager.playSfx('mark');
+    setState((prev) => toggleMinesweeperFlag(prev, idx));
+  };
+
   const handleTap = (idx: number) => {
-    if (state.status !== 'playing') return;
-    audioManager.unlock();
-    if (flagMode) {
-      audioManager.playSfx('mark');
-      setState(toggleMinesweeperFlag(state, idx));
+    // The click that ends a long press has already placed its flag
+    if (pressRef.current.flagged) {
+      pressRef.current.flagged = false;
       return;
     }
+    if (!canPlay) return;
+    if (flagMode) {
+      flag(idx);
+      return;
+    }
+    if (state.flagged[idx] || state.revealed[idx]) return;
     const next = revealMinesweeperCell(state, idx, rng);
-    audioManager.playSfx(next.status === 'lost' ? 'wrong' : next.status === 'won' ? 'winner' : 'step');
+    if (next.status !== 'playing') setFinalMs(stage.clockMs());
+    const opened = next.revealed.filter(Boolean).length - state.revealed.filter(Boolean).length;
+    audioManager.playSfx(next.status === 'lost' ? 'boom' : next.status === 'won' ? 'winner' : opened > 1 ? 'whoosh' : 'step');
     setState(next);
   };
 
-  if (state.status === 'won' || state.status === 'lost') {
-    return (
-      <GameResultsCard
-        gameName="Minesweeper"
-        headline={state.status === 'won' ? 'Minefield Cleared!' : 'Boom! Hit a Mine'}
-        subtitle={state.status === 'won' ? 'Brilliant logical deduction!' : 'Try again — your first tap is always safe.'}
-        isDraw={state.status === 'lost'}
-        stats={[
-          { label: 'Time', value: `${elapsed}s` },
-          { label: 'Grid', value: `${state.rows}×${state.cols}` },
-          { label: 'Mines', value: state.minesCount },
-        ]}
-        onPlayAgain={() => reset()}
-        secondaryLinkTo="/solo"
-        secondaryLinkLabel="All Solo Games"
-      />
-    );
-  }
+  // A mouse has a right button, so only touch and pen need press-and-hold
+  const startPress = (e: React.PointerEvent, idx: number) => {
+    clearTimeout(pressRef.current.timer);
+    pressRef.current.flagged = false;
+    if (e.pointerType === 'mouse') return;
+    pressRef.current.timer = setTimeout(() => {
+      pressRef.current.flagged = true;
+      flag(idx);
+    }, LONG_PRESS_MS);
+  };
+  const endPress = () => clearTimeout(pressRef.current.timer);
 
   const pal = MINE_THEMES[themeId];
-  const isLocked = state.initialized && state.status === 'playing';
+  const won = state.status === 'won';
+  const minesLeft = Math.max(0, state.minesCount - state.flagsUsed);
+  const safeLeft = state.rows * state.cols - state.minesCount - state.revealed.filter((r, i) => r && !state.mines[i]).length;
 
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full max-w-[440px] mx-auto">
-      {!gameFullscreen && (
+    <GameScreen
+      variant={MINESWEEPER_PRESETS[difficulty].label}
+      status={won ? 'Field cleared!' : state.status === 'lost' ? 'Boom!' : `${minesLeft} mines to flag`}
+      setup={
         <>
-          <div className="flex flex-wrap justify-center gap-1.5">
-            {(['easy', 'medium', 'hard'] as MinesweeperDifficulty[]).map((d) => (
-              <Button
-                key={d}
-                size="sm"
-                variant={difficulty === d ? 'primary' : 'outline'}
-                disabled={isLocked}
-                onClick={() => reset(d)}
-                title={isLocked ? 'Locked during active game — tap Restart to change' : undefined}
-              >
-                {MINESWEEPER_PRESETS[d].label}
-              </Button>
-            ))}
-          </div>
-          <BoardThemePills
-            options={MINE_THEME_OPTIONS}
-            value={themeId}
-            onChange={setThemeId}
-            compact
-            label="Minesweeper board style"
-          />
+          <StageOption label="Minefield" options={DIFFICULTIES} value={difficulty} onChange={reset} />
+          <BoardThemePills options={MINE_THEME_OPTIONS} value={themeId} onChange={setThemeId} label="Minesweeper board style" />
         </>
-      )}
-
-      <div className="w-full flex items-center justify-between text-xs font-bold tabular-nums px-1">
-        <Badge tone="danger"><Bomb className="h-3.5 w-3.5" /> {Math.max(0, state.minesCount - state.flagsUsed)}</Badge>
-        <div className="flex gap-1">
-          <Button size="sm" variant={!flagMode ? 'primary' : 'outline'} onClick={() => setFlagMode(false)}>
-            <Pickaxe className="h-3.5 w-3.5" /> Dig
-          </Button>
-          <Button size="sm" variant={flagMode ? 'accent' : 'outline'} onClick={() => setFlagMode(true)}>
-            <Flag className="h-3.5 w-3.5" /> Flag
-          </Button>
-        </div>
-        <Badge tone="neutral">⏱ {elapsed}s</Badge>
-      </div>
-
-      <div
-        className="w-full aspect-square rounded-xl border-2 p-1 shadow-inner"
-        style={{ backgroundColor: pal.frameBg, borderColor: pal.frameBorder }}
-      >
+      }
+      result={
+        state.status === 'playing'
+          ? null
+          : {
+              kind: won ? 'win' : 'loss',
+              headline: won ? 'Minefield cleared!' : 'You hit a mine',
+              subtitle: won ? undefined : `${safeLeft} safe squares were left.`,
+              score: won ? { value: finalMs, label: formatClock(finalMs), better: 'low' } : undefined,
+              stats: [
+                { label: 'Time', value: formatClock(finalMs) },
+                { label: 'Grid', value: `${state.rows}×${state.cols}` },
+                { label: 'Mines', value: state.minesCount },
+              ],
+            }
+      }
+      revealDelayMs={won ? 1300 : 2000}
+      onRestart={() => reset()}
+    >
+      <div className="vt-split">
         <div
-          className="grid h-full w-full gap-[2px]"
-          style={{
-            gridTemplateColumns: `repeat(${state.cols}, minmax(0, 1fr))`,
-            gridTemplateRows: `repeat(${state.rows}, minmax(0, 1fr))`,
-          }}
+          className="vt-split-board vt-cq aspect-square touch-manipulation rounded-xl border-2 p-1 shadow-2xl"
+          style={{ backgroundColor: pal.frameBg, borderColor: pal.frameBorder }}
         >
-          {state.revealed.map((isOpen, idx) => {
-            const isFlag = state.flagged[idx];
-            const adj = state.adjacent[idx] ?? 0;
-            const isMine = state.mines[idx];
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => handleTap(idx)}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  if (!isOpen) setState(toggleMinesweeperFlag(state, idx));
-                }}
-                aria-label={isOpen ? (isMine ? 'Mine' : `${adj} adjacent mines`) : isFlag ? 'Flagged cell' : 'Hidden cell'}
-                className={cn(
-                  'flex items-center justify-center rounded-[4px] border text-xs sm:text-sm font-black tabular-nums transition-colors select-none',
-                  !isOpen && 'shadow-sm hover:brightness-105',
-                )}
-                style={{
-                  background: isOpen ? pal.openBg : pal.hiddenBg,
-                  borderColor: isOpen ? pal.openBorder : pal.hiddenBorder,
-                  color: isOpen && adj > 0 ? pal.nums[adj] : undefined,
-                }}
-              >
-                {isOpen ? (isMine ? '💣' : adj > 0 ? adj : '') : isFlag ? '🚩' : ''}
-              </button>
-            );
-          })}
+          <div
+            className="grid h-full w-full gap-[2px]"
+            style={{
+              gridTemplateColumns: `repeat(${state.cols}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${state.rows}, minmax(0, 1fr))`,
+            }}
+          >
+            {state.revealed.map((isOpen, idx) => {
+              const isFlag = state.flagged[idx];
+              const adj = state.adjacent[idx] ?? 0;
+              const isMine = state.mines[idx];
+              const exploded = state.explodedIdx === idx;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => handleTap(idx)}
+                  onPointerDown={(e) => startPress(e, idx)}
+                  onPointerUp={endPress}
+                  onPointerLeave={endPress}
+                  onPointerCancel={endPress}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    // Touch long-press also raises contextmenu; the press timer handles that one
+                    if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') flag(idx);
+                  }}
+                  aria-label={`Row ${Math.floor(idx / state.cols) + 1}, column ${(idx % state.cols) + 1}: ${isOpen ? (isMine ? 'mine' : `${adj} adjacent mines`) : isFlag ? 'flagged' : 'hidden'}`}
+                  className={cn(
+                    'flex select-none items-center justify-center rounded-[4px] border font-black leading-none tabular-nums [-webkit-touch-callout:none]',
+                    !isOpen && 'shadow-sm hover:brightness-110',
+                    exploded && 'vt-win-cell',
+                  )}
+                  style={{
+                    background: exploded ? '#DC2626' : isOpen ? pal.openBg : pal.hiddenBg,
+                    borderColor: isOpen ? pal.openBorder : pal.hiddenBorder,
+                    color: isOpen && adj > 0 ? pal.nums[adj] : undefined,
+                    fontSize: `${54 / state.cols}cqw`,
+                  }}
+                >
+                  {isOpen ? (isMine ? '💣' : adj > 0 ? adj : '') : isFlag ? '🚩' : ''}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div role="group" aria-label="Tap action" className="vt-split-side grid max-w-xs grid-cols-2 gap-1 rounded-2xl bg-black/35 p-1">
+          {([
+            [false, 'Dig', Pickaxe],
+            [true, 'Flag', Flag],
+          ] as const).map(([mode, label, Icon]) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={flagMode === mode}
+              onClick={() => setFlagMode(mode)}
+              className={cn(
+                'inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl text-sm font-extrabold transition-colors duration-150',
+                flagMode === mode ? 'bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]' : 'text-[var(--vt-fg-muted)] hover:text-white',
+              )}
+            >
+              <Icon className="h-4 w-4" /> {label}
+              {mode && (
+                <span className="inline-flex items-center gap-1 tabular-nums opacity-80">
+                  <Bomb className="h-3.5 w-3.5" />
+                  {minesLeft}
+                </span>
+              )}
+            </button>
+          ))}
         </div>
       </div>
-
-      {!gameFullscreen && (
-        <p className="text-[11px] text-[var(--vt-fg-muted)]">First tap is always safe! Use <strong>Flag</strong> mode (or right-click) to mark mines.</p>
-      )}
-      <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> Restart</Button>
-    </div>
+    </GameScreen>
   );
 };

@@ -1,60 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, Users, WifiOff } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { GAME_CATALOG, GAME_CATEGORIES_META } from '@vinodam/config';
-import type { GameCatalogItem } from '@vinodam/shared-types';
 import { Badge, Button, Card } from '@vinodam/ui';
-import { GameArtwork } from '../components/GameArtwork';
-
-const GameCard: React.FC<{ game: GameCatalogItem }> = ({ game }) => (
-  <Card className="flex flex-col overflow-hidden transition-transform hover:-translate-y-0.5 hover:shadow-md">
-    <div className="p-2.5 pb-0">
-      <GameArtwork gameId={game.id} className="h-24" />
-    </div>
-    <div className="flex flex-1 flex-col p-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="font-display text-base font-extrabold leading-tight truncate">{game.name}</h3>
-          {game.teluguName && <p className="text-[11px] text-[var(--vt-fg-muted)] truncate">{game.teluguName}</p>}
-        </div>
-        {game.offlineCapable ? (
-          <Badge tone="success" className="text-[10px] shrink-0"><WifiOff className="h-2.5 w-2.5" /> Offline</Badge>
-        ) : (
-          <Badge tone="primary" className="text-[10px] shrink-0">Online</Badge>
-        )}
-      </div>
-      <p className="mt-1.5 flex-1 text-xs text-[var(--vt-fg-muted)] line-clamp-2">{game.shortDescription}</p>
-      <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] text-[var(--vt-fg-muted)]">
-        <span className="inline-flex items-center gap-1 rounded bg-[var(--vt-surface-muted)] px-1.5 py-0.5">
-          <Users className="h-3 w-3" /> {game.recommendedPlayers}
-        </span>
-        <span className="rounded bg-[var(--vt-surface-muted)] px-1.5 py-0.5">{game.approxDurationMinutes}</span>
-      </div>
-      <div className="mt-3 flex gap-1.5">
-        {game.supportedModes.includes('online_private') && (
-          <Link to={`/rooms/create?game=${game.id}`} className="flex-1">
-            <Button size="sm" className="w-full">Host</Button>
-          </Link>
-        )}
-        {game.supportedModes.includes('solo') && (
-          <Link to={`/solo/${game.id}`} className="flex-1">
-            <Button size="sm" variant={game.supportedModes.includes('online_private') ? 'accent' : 'primary'} className="w-full">
-              {game.supportedModes.includes('online_private') ? 'Solo' : 'Play'}
-            </Button>
-          </Link>
-        )}
-        <Link to={`/games/${game.id}`}>
-          <Button size="sm" variant="outline">Rules</Button>
-        </Link>
-      </div>
-    </div>
-  </Card>
-);
+import { GamePoster, PosterGrid } from '../components/GamePoster';
+import { loadGameRecords } from '../stage/records';
 
 export const GamesPage: React.FC = () => {
   const [catFilter, setCatFilter] = useState<'all' | 'traditional' | 'strategy' | 'puzzle' | 'brain' | 'quick'>('all');
   const [modeFilter, setModeFilter] = useState<'all' | 'online' | 'solo'>('all');
   const [query, setQuery] = useState('');
+  const [records] = useState(loadGameRecords);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -88,7 +43,7 @@ export const GamesPage: React.FC = () => {
         <div>
           <h1 className="vt-heading text-3xl font-extrabold">Explore Games</h1>
           <p className="mt-1 text-sm text-[var(--vt-fg-muted)]">
-            {GAME_CATALOG.length} organized games — Family Party, Mind &amp; Strategy, Logic Puzzles, Brain &amp; Quick Reflex.
+            {GAME_CATALOG.length} games. Tap one to play now, or open a private room for friends.
           </p>
         </div>
         <div className="relative w-full sm:w-64">
@@ -155,11 +110,11 @@ export const GamesPage: React.FC = () => {
                 </div>
                 <Badge tone="neutral">{sec.items.length}</Badge>
               </div>
-              <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+              <PosterGrid>
                 {sec.items.map((g) => (
-                  <GameCard key={g.id} game={g} />
+                  <GamePoster key={g.id} game={g} record={records[g.id]} showActions />
                 ))}
-              </div>
+              </PosterGrid>
             </section>
           ))}
         </div>

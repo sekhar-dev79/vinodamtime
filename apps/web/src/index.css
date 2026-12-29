@@ -323,6 +323,403 @@ html[data-pattern='wood'] .vt-surface-pattern {
   animation: vtTargetPulse 900ms ease-in-out infinite;
 }
 
+/* ---------------------------------------------------------------------------
+   Game arena & stage — the immersive world every match is played in.
+   Mood colours arrive as custom properties from stage/moods.ts.
+--------------------------------------------------------------------------- */
+.vt-arena {
+  position: relative;
+  isolation: isolate;
+  color: var(--vt-fg);
+  background-color: var(--arena-edge);
+}
+
+.vt-arena-sky {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: radial-gradient(95% 72% at 50% 42%, var(--arena-glow) 0%, var(--arena-mid) 46%, var(--arena-edge) 100%);
+}
+
+.vt-arena-pattern {
+  position: absolute;
+  inset: 0;
+  opacity: 0.075;
+  mask-image: radial-gradient(75% 65% at 50% 45%, transparent 18%, #000 100%);
+  -webkit-mask-image: radial-gradient(75% 65% at 50% 45%, transparent 18%, #000 100%);
+}
+.vt-arena-checks {
+  background: repeating-conic-gradient(#fff 0 25%, transparent 0 50%) 50% 50% / 112px 112px;
+}
+.vt-arena-grid {
+  background:
+    linear-gradient(#fff 1px, transparent 1px) 0 0 / 44px 44px,
+    linear-gradient(90deg, #fff 1px, transparent 1px) 0 0 / 44px 44px;
+}
+.vt-arena-dots {
+  background: radial-gradient(#fff 3px, transparent 3.5px) 0 0 / 34px 34px;
+}
+.vt-arena-rings {
+  background: repeating-radial-gradient(circle at 50% 46%, #fff 0 1.5px, transparent 1.5px 34px);
+}
+.vt-arena-weave {
+  background:
+    repeating-linear-gradient(45deg, #fff 0 1.5px, transparent 1.5px 30px),
+    repeating-linear-gradient(-45deg, #fff 0 1.5px, transparent 1.5px 30px);
+}
+.vt-arena-beams {
+  inset: -60%;
+  opacity: 0.1;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, #fff 0 7deg, transparent 7deg 24deg);
+  mask-image: radial-gradient(closest-side, #000 10%, transparent 72%);
+  -webkit-mask-image: radial-gradient(closest-side, #000 10%, transparent 72%);
+  animation: vtBeams 90s linear infinite;
+}
+@keyframes vtBeams {
+  to { transform: rotate(360deg); }
+}
+
+.vt-arena-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(70% 60% at 50% 45%, var(--vt-primary), transparent 75%);
+}
+
+/* Screen reactions, triggered by gameplay sound events */
+.vt-fx-glow .vt-arena-flash { animation: vtFlash 620ms ease-out; }
+.vt-fx-shake .vt-fx-target,
+.vt-fx-shake .vt-stage-board { animation: vtShake 300ms ease-out; }
+.vt-fx-quake .vt-stage-board { animation: vtQuake 620ms ease-out; }
+.vt-fx-quake .vt-arena-flash {
+  background: radial-gradient(80% 70% at 50% 50%, #ff5a2a, transparent 78%);
+  animation: vtFlash 760ms ease-out;
+}
+@keyframes vtFlash {
+  0% { opacity: 0; }
+  18% { opacity: 0.42; }
+  100% { opacity: 0; }
+}
+@keyframes vtShake {
+  0%, 100% { transform: translate(0, 0); }
+  20% { transform: translate(-5px, 2px); }
+  45% { transform: translate(4px, -2px); }
+  70% { transform: translate(-2px, 1px); }
+}
+@keyframes vtQuake {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  12% { transform: translate(-11px, 6px) rotate(-0.7deg); }
+  28% { transform: translate(10px, -7px) rotate(0.7deg); }
+  46% { transform: translate(-7px, 5px) rotate(-0.4deg); }
+  66% { transform: translate(5px, -3px) rotate(0.2deg); }
+  84% { transform: translate(-2px, 1px); }
+}
+
+/* Full-viewport stage */
+.vt-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vt-stage-play {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  transition: filter 320ms ease, opacity 320ms ease, transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vt-stage-frozen {
+  opacity: 0.2;
+  filter: blur(12px) saturate(0.8);
+  transform: scale(0.955);
+}
+.vt-stage-myturn .vt-stage-board::after {
+  content: '';
+  position: fixed;
+  inset: auto 0 0 0;
+  height: 5px;
+  pointer-events: none;
+  background: var(--vt-primary);
+  box-shadow: 0 0 34px 9px color-mix(in srgb, var(--vt-primary) 45%, transparent);
+  animation: vtTurnIn 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes vtTurnIn {
+  from { transform: scaleX(0); opacity: 0; }
+}
+
+.vt-stage-hud {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: max(0.5rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0.375rem max(0.75rem, env(safe-area-inset-left));
+  transition: opacity 500ms ease;
+}
+.vt-stage-hud-idle { opacity: 0.55; }
+
+.vt-stage-board {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.375rem max(0.625rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.625rem, env(safe-area-inset-left));
+}
+
+.vt-stage-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+.vt-stage-menu {
+  display: flex;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: max(1rem, env(safe-area-inset-top)) max(1.125rem, env(safe-area-inset-right)) max(1.25rem, env(safe-area-inset-bottom)) max(1.125rem, env(safe-area-inset-left));
+  animation: vtMenuIn 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vt-stage-menu > * { margin: auto; }
+@keyframes vtMenuIn {
+  from { opacity: 0; transform: translateY(14px); }
+}
+
+.vt-stage-title {
+  display: grid;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 27rem;
+}
+.vt-stage-title-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.625rem;
+}
+.vt-stage-title-panel,
+.vt-stage-pause {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+.vt-stage-pause { width: 100%; max-width: 24rem; }
+.vt-stage-name {
+  font-size: clamp(2.75rem, 13vw, 4.25rem);
+  line-height: 0.95;
+  text-wrap: balance;
+}
+.vt-stage-emblem {
+  height: 5.75rem;
+  width: 9.5rem;
+  border-radius: 1.1rem;
+  overflow: hidden;
+  transform: rotate(-3deg);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.92), 0 18px 34px -10px rgba(0, 0, 0, 0.7);
+}
+.vt-stage-cta {
+  display: inline-flex;
+  min-height: 60px;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  font-family: var(--vt-font-heading);
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+.vt-stage-cta:focus-visible,
+.vt-stage-tile:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+.vt-stage-tile {
+  display: flex;
+  min-height: 72px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 1rem;
+  background: rgba(0, 0, 0, 0.32);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  transition: background-color 150ms ease;
+}
+.vt-stage-tile:hover { background: rgba(0, 0, 0, 0.52); }
+.vt-stage-style-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.vt-stage-style-slot:empty { display: none; }
+
+@media (min-width: 820px), (orientation: landscape) and (max-height: 520px) and (min-width: 600px) {
+  .vt-stage-title {
+    max-width: 60rem;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 25rem);
+    align-items: center;
+    gap: clamp(1.5rem, 5vw, 4.5rem);
+  }
+}
+@media (min-width: 820px) {
+  .vt-stage-emblem { height: 9.5rem; width: 15.5rem; margin-bottom: 0.75rem; }
+  .vt-stage-name { font-size: clamp(3.75rem, 6.4vw, 5.5rem); }
+}
+
+.vt-count { animation: vtCount 620ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes vtCount {
+  0% { transform: scale(2.1); opacity: 0; }
+  35% { transform: scale(1); opacity: 1; }
+  80% { transform: scale(0.96); opacity: 1; }
+  100% { transform: scale(0.7); opacity: 0; }
+}
+
+/* Board building blocks: glyphs scale with the board (cqw), not the viewport */
+.vt-cq { container-type: inline-size; }
+
+/* Board with its controls: stacked on portrait phones, side by side when there is width to spare */
+.vt-split {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+}
+/* A moved piece starts on its old square and glides home */
+@keyframes vtPieceGlide {
+  from { transform: translate(var(--glide-x), var(--glide-y)); }
+}
+.vt-piece-glide { animation: vtPieceGlide 210ms cubic-bezier(0.22, 1, 0.36, 1); }
+
+.vt-split-board { width: 100%; max-width: var(--vt-board, 440px); flex-shrink: 0; }
+.vt-split-side { width: 100%; max-width: var(--vt-board, 440px); }
+.vt-sudoku-pad { display: grid; gap: 10px; }
+.vt-sudoku-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.vt-sudoku-tools > button { padding-inline: 6px; }
+.vt-sudoku-digits { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
+@media (min-aspect-ratio: 5/4) {
+  .vt-stage .vt-split { flex-direction: row; gap: clamp(16px, 3vw, 48px); }
+  .vt-stage .vt-split-board { max-width: max(220px, min(720px, calc(100dvh - 92px), 60vw)); }
+  .vt-stage .vt-split-side { width: clamp(200px, 26vw, 340px); }
+  .vt-stage .vt-words { gap: 8px; }
+  .vt-stage .vt-words > span { font-size: 0.95rem; padding: 6px 14px; }
+
+  /* Boards with controls above and below move them to the sides, so the board gets the full height */
+  .vt-stage .vt-wings {
+    display: grid;
+    width: 100%;
+    max-width: 1320px;
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-auto-flow: dense;
+    align-content: center;
+    column-gap: clamp(10px, 2vw, 32px);
+    row-gap: 10px;
+  }
+  .vt-stage .vt-wings > * { margin: 0; }
+  .vt-stage .vt-wing-l,
+  .vt-stage .vt-wing-r { width: 100%; max-width: 300px; align-self: center; }
+  .vt-stage .vt-wing-l { grid-column: 1; justify-self: end; }
+  .vt-stage .vt-wing-r { grid-column: 3; justify-self: start; }
+  .vt-stage .vt-wing-board {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+    align-self: center;
+    width: max(220px, min(720px, calc(100dvh - 88px), 52vw));
+    max-width: none;
+  }
+  .vt-stage .vt-wings-padded .vt-wing-board { width: max(200px, min(720px, calc(100dvh - 116px), 52vw)); }
+  .vt-stage .vt-wing-stack { display: flex; flex-direction: column; align-items: stretch; }
+  .vt-stage .vt-sudoku-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vt-stage .vt-sudoku-digits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+}
+
+.vt-disc-drop { animation: vtDiscDrop var(--drop-ms, 360ms) cubic-bezier(0.5, 0, 0.9, 0.6) both, vtDiscSettle 170ms var(--drop-ms, 360ms) ease-out; }
+@keyframes vtDiscDrop {
+  from { transform: translateY(var(--drop-from, -300%)); }
+  to { transform: translateY(0); }
+}
+@keyframes vtDiscSettle {
+  40% { transform: translateY(-13%); }
+}
+
+.vt-stroke-draw {
+  stroke-dasharray: 100;
+  animation: vtStroke 260ms ease-out both;
+}
+@keyframes vtStroke {
+  from { stroke-dashoffset: 100; }
+  to { stroke-dashoffset: 0; }
+}
+
+.vt-flip { perspective: 700px; }
+.vt-flip-inner {
+  position: relative;
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-style: preserve-3d;
+  transition: transform 340ms cubic-bezier(0.3, 0.9, 0.4, 1);
+}
+.vt-flip-open .vt-flip-inner { transform: rotateY(180deg); }
+.vt-flip-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1rem;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.vt-flip-front { transform: rotateY(180deg); }
+
+.vt-win-cell { animation: vtWinCell 720ms ease-in-out infinite alternate; }
+@keyframes vtWinCell {
+  from { transform: scale(1); }
+  to { transform: scale(1.07); }
+}
+
+/* Game posters (game lists) */
+.vt-poster {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  color: #fff;
+  background: radial-gradient(110% 80% at 50% 26%, var(--arena-glow) 0%, var(--arena-mid) 52%, var(--arena-edge) 100%);
+  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.55);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+}
+.vt-poster .vt-arena-pattern { z-index: -1; opacity: 0.09; }
+.vt-poster .vt-arena-beams { animation: none; opacity: 0.12; }
+.vt-poster-art {
+  overflow: hidden;
+  border-radius: 0.8rem;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.92), 0 14px 22px -10px rgba(0, 0, 0, 0.7);
+  transform: rotate(-3deg);
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@media (hover: hover) {
+  .vt-poster:hover { transform: translateY(-4px); box-shadow: 0 20px 34px -14px rgba(0, 0, 0, 0.65); }
+  .vt-poster:hover .vt-poster-art { transform: rotate(1deg) scale(1.06); }
+}
+.vt-poster:focus-within { box-shadow: 0 0 0 3px var(--vt-ring); }
+
 html[data-anim='off'] *,
 html[data-reduced-motion='true'] * {
   animation-duration: 0.01ms !important;

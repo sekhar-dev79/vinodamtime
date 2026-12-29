@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Eraser, Lightbulb, Pencil, RotateCcw, Undo2 } from 'lucide-react';
+import { Eraser, Lightbulb, Pencil, Undo2 } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import type { RandomSource } from '@vinodam/fairness';
 import {
@@ -8,10 +8,11 @@ import {
   isSudokuSolved,
   type SudokuDifficulty,
 } from '@vinodam/game-sudoku';
-import { Badge, Button, cn } from '@vinodam/ui';
+import { Button, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
-import { GameResultsCard } from '../components/GameResultsCard';
-import { useAppStore } from '../state/useAppStore';
+import { formatClock, GameScreen } from '../stage/GameScreen';
+import { useStage } from '../stage/GameStage';
+import { StageOption } from '../stage/StageOption';
 
 type SudokuThemeId = 'classic' | 'parchment' | 'midnight' | 'sage' | 'sky';
 
@@ -140,8 +141,15 @@ export interface SudokuGameViewProps {
   rng: RandomSource;
 }
 
+const DIFFICULTIES = [
+  { id: 'easy', label: 'Easy' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'hard', label: 'Hard' },
+  { id: 'expert', label: 'Expert' },
+] as const satisfies ReadonlyArray<{ id: SudokuDifficulty; label: string }>;
+
 export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
-  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const stage = useStage();
   const [themeId, setThemeId] = useBoardTheme<SudokuThemeId>('vt_sudoku_theme_v1', SUDOKU_THEME_IDS, 'classic');
   const [difficulty, setDifficulty] = useState<SudokuDifficulty>('easy');
   const [puzzle, setPuzzle] = useState(() => generateSudokuPuzzle('easy', rng));
@@ -152,14 +160,8 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
   const [noteMode, setNoteMode] = useState(false);
   const [mistakes, setMistakes] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
-  const [elapsed, setElapsed] = useState(0);
+  const [finalMs, setFinalMs] = useState(0);
   const [solved, setSolved] = useState(false);
-
-  useEffect(() => {
-    if (solved) return undefined;
-    const t = setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [solved]);
 
   const startNew = (diff: SudokuDifficulty = difficulty) => {
     const p = generateSudokuPuzzle(diff, rng);
@@ -171,7 +173,6 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
     setSelected(null);
     setMistakes(0);
     setHintsUsed(0);
-    setElapsed(0);
     setSolved(false);
   };
 
@@ -184,9 +185,14 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
     return counts;
   }, [board]);
 
+  const finish = () => {
+    setFinalMs(stage.clockMs());
+    setSolved(true);
+    audioManager.playSfx('winner');
+  };
+
   const enterDigit = (num: number) => {
-    if (selected === null || puzzle.givens[selected] !== 0 || solved) return;
-    audioManager.unlock();
+    if (!stage.active || selected === null || puzzle.givens[selected] !== 0 || solved) return;
     if (noteMode && num > 0) {
       setNotes((prev) => {
         const next = prev.map((s) => new Set(s));
@@ -197,6 +203,9 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
       audioManager.playSfx('step');
       return;
     }
+
+    if (num === 0) setNotes((prev) => prev.map((n, i) => (i === selected ? new Set<number>() : n)));
+    if (board[selected] === num) return;
 
     setHistory((h) => [...h.slice(-29), board]);
     const next = board.slice();
@@ -215,14 +224,11 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
         audioManager.playSfx('mark');
       }
     }
-    if (isSudokuSolved(next)) {
-      setSolved(true);
-      audioManager.playSfx('winner');
-    }
+    if (isSudokuSolved(next)) finish();
   };
 
   const handleHint = () => {
-    if (solved) return;
+    if (!stage.active || solved) return;
     const empties: number[] = [];
     for (let i = 0; i < 81; i++) {
       if (board[i] !== puzzle.solution[i]) empties.push(i);
@@ -236,10 +242,7 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
     setSelected(idx);
     setHintsUsed((h) => h + 1);
     audioManager.playSfx('correct');
-    if (isSudokuSolved(next)) {
-      setSolved(true);
-      audioManager.playSfx('winner');
-    }
+    if (isSudokuSolved(next)) finish();
   };
 
   const handleUndo = () => {
@@ -248,78 +251,77 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
     setHistory((h) => h.slice(0, -1));
   };
 
-  const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-
-  if (solved) {
-    return (
-      <GameResultsCard
-        gameName="Sudoku"
-        headline="Puzzle Solved!"
-        subtitle={`Completed ${difficulty.toUpperCase()} Sudoku accurately!`}
-        stats={[
-          { label: 'Time', value: fmtTime(elapsed) },
-          { label: 'Mistakes', value: mistakes },
-          { label: 'Hints', value: hintsUsed },
-        ]}
-        onPlayAgain={() => startNew()}
-        secondaryLinkTo="/solo"
-        secondaryLinkLabel="All Solo Games"
-      />
-    );
-  }
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!stage.active || solved || e.ctrlKey || e.metaKey || e.altKey) return;
+      const step: Record<string, [number, number]> = {
+        ArrowUp: [-1, 0],
+        ArrowDown: [1, 0],
+        ArrowLeft: [0, -1],
+        ArrowRight: [0, 1],
+      };
+      const move = step[e.key];
+      if (move) {
+        e.preventDefault();
+        const from = selected ?? 40;
+        const r = (Math.floor(from / 9) + move[0] + 9) % 9;
+        const c = ((from % 9) + move[1] + 9) % 9;
+        setSelected(selected === null ? from : r * 9 + c);
+      } else if (/^[1-9]$/.test(e.key)) {
+        enterDigit(Number(e.key));
+      } else if (e.key === '0' || e.key === 'Backspace' || e.key === 'Delete') {
+        enterDigit(0);
+      } else if (e.key.toLowerCase() === 'n') {
+        setNoteMode((v) => !v);
+      } else if (e.key.toLowerCase() === 'u') {
+        handleUndo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const pal = SUDOKU_THEMES[themeId];
-  const isLocked =
-    !solved &&
-    (history.length > 0 || mistakes > 0 || hintsUsed > 0 || board.some((v, i) => v !== puzzle.givens[i]));
   const selR = selected !== null ? Math.floor(selected / 9) : -1;
   const selC = selected !== null ? selected % 9 : -1;
   const selBoxR = Math.floor(selR / 3);
   const selBoxC = Math.floor(selC / 3);
 
+  const filled = board.filter(Boolean).length;
+  const levelLabel = DIFFICULTIES.find((d) => d.id === difficulty)!.label;
+
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full max-w-[440px] mx-auto">
-      {!gameFullscreen && (
+    <GameScreen
+      variant={levelLabel}
+      status={solved ? 'Solved!' : `${81 - filled} to go${mistakes > 0 ? `, ${mistakes} ${mistakes === 1 ? 'mistake' : 'mistakes'}` : ''}`}
+      setup={
         <>
-          <div className="w-full flex flex-wrap justify-center gap-1.5">
-            {(['easy', 'medium', 'hard', 'expert'] as SudokuDifficulty[]).map((d) => (
-              <Button
-                key={d}
-                size="sm"
-                variant={difficulty === d ? 'primary' : 'outline'}
-                disabled={isLocked}
-                onClick={() => startNew(d)}
-                className="capitalize"
-                title={isLocked ? 'Locked during active game — tap New Puzzle to change difficulty' : undefined}
-              >
-                {d}
-              </Button>
-            ))}
-          </div>
-          {isLocked && (
-            <p className="text-[10px] font-semibold text-[var(--vt-fg-muted)]">
-              Difficulty locked mid-puzzle — tap New Puzzle to change.
-            </p>
-          )}
-          <BoardThemePills
-            options={SUDOKU_THEME_OPTIONS}
-            value={themeId}
-            onChange={setThemeId}
-            compact
-            label="Sudoku board style"
-          />
+          <StageOption label="Difficulty" options={DIFFICULTIES} value={difficulty} onChange={startNew} />
+          <BoardThemePills options={SUDOKU_THEME_OPTIONS} value={themeId} onChange={setThemeId} label="Sudoku board style" />
         </>
-      )}
-
-      <div className="w-full flex items-center justify-between text-xs font-bold tabular-nums px-1">
-        <Badge tone="neutral">⏱ {fmtTime(elapsed)}</Badge>
-        <Badge tone={mistakes > 0 ? 'warning' : 'success'}>Mistakes: {mistakes}</Badge>
-        <Badge tone="neutral">Hints: {hintsUsed}</Badge>
-      </div>
-
+      }
+      result={
+        solved
+          ? {
+              kind: 'done',
+              headline: 'Puzzle solved!',
+              subtitle: mistakes === 0 && hintsUsed === 0 ? 'No mistakes and no hints.' : undefined,
+              // Hinted solves still count as played, but only unaided ones can set a best time
+              score: hintsUsed === 0 ? { value: finalMs, label: formatClock(finalMs), better: 'low' } : undefined,
+              stats: [
+                { label: 'Time', value: formatClock(finalMs) },
+                { label: 'Mistakes', value: mistakes },
+                { label: 'Hints', value: hintsUsed },
+              ],
+            }
+          : null
+      }
+      onRestart={() => startNew()}
+    >
+    <div className="vt-split">
       {/* 9x9 Crisp Grid */}
       <div
-        className="w-full aspect-square rounded-xl border-2 overflow-hidden shadow-md"
+        className="vt-split-board vt-cq aspect-square overflow-hidden rounded-xl border-2 shadow-2xl"
         style={{ borderColor: pal.outerBorder, backgroundColor: pal.cellBg }}
       >
         <div className="grid h-full w-full grid-cols-9 grid-rows-9">
@@ -364,7 +366,7 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
                 {val > 0 ? (
                   <span
                     className={cn(
-                      'text-base sm:text-xl tabular-nums leading-none',
+                      'text-[5.6cqw] tabular-nums leading-none',
                       isGiven ? 'font-black' : 'font-extrabold',
                     )}
                     style={{ color: isConflict ? pal.conflictText : isGiven ? pal.givenText : pal.inputText }}
@@ -373,7 +375,7 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
                   </span>
                 ) : cellNotes.size > 0 ? (
                   <span
-                    className="grid grid-cols-3 w-full h-full p-[1px] text-[7px] sm:text-[8px] leading-none"
+                    className="grid grid-cols-3 w-full h-full p-[1px] text-[2.5cqw] leading-none"
                     style={{ color: pal.noteText }}
                   >
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
@@ -389,24 +391,23 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
         </div>
       </div>
 
-      {/* Action Bar */}
-      <div className="grid grid-cols-4 gap-2 w-full">
-        <Button size="sm" variant="outline" onClick={handleUndo} disabled={history.length === 0}>
+      <div className="vt-split-side vt-sudoku-pad">
+      <div className="vt-sudoku-tools">
+        <Button variant="outline" onClick={handleUndo} disabled={history.length === 0}>
           <Undo2 className="h-4 w-4" /> Undo
         </Button>
-        <Button size="sm" variant={noteMode ? 'accent' : 'outline'} onClick={() => setNoteMode((v) => !v)}>
+        <Button variant={noteMode ? 'primary' : 'outline'} aria-pressed={noteMode} onClick={() => setNoteMode((v) => !v)}>
           <Pencil className="h-4 w-4" /> Notes
         </Button>
-        <Button size="sm" variant="outline" onClick={() => enterDigit(0)}>
+        <Button variant="outline" onClick={() => enterDigit(0)}>
           <Eraser className="h-4 w-4" /> Erase
         </Button>
-        <Button size="sm" variant="secondary" onClick={handleHint}>
+        <Button variant="outline" onClick={handleHint}>
           <Lightbulb className="h-4 w-4" /> Hint
         </Button>
       </div>
 
-      {/* Tactile 1–9 Number Pad */}
-      <div className="grid grid-cols-9 gap-1 w-full">
+      <div className="vt-sudoku-digits">
         {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => {
           const left = 9 - (digitCounts[d] ?? 0);
           return (
@@ -415,16 +416,18 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
               type="button"
               disabled={left <= 0 && !noteMode}
               onClick={() => enterDigit(d)}
-              className="flex flex-col items-center justify-center min-h-[48px] rounded-xl border border-[var(--vt-border-strong)] bg-[var(--vt-surface)] font-extrabold text-base hover:bg-[var(--vt-surface-muted)] disabled:opacity-35 active:scale-95 transition-transform"
+              aria-label={`Enter ${d}, ${Math.max(0, left)} left`}
+              className="flex min-h-[52px] flex-col items-center justify-center rounded-xl bg-black/40 font-extrabold text-white transition-colors duration-150 hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-35"
             >
-              <span className="tabular-nums">{d}</span>
-              <span className="text-[9px] font-bold text-[var(--vt-fg-muted)] tabular-nums">{left > 0 ? left : '✓'}</span>
+              <span className="text-2xl leading-none tabular-nums">{d}</span>
+              <span className="mt-1 text-[11px] font-bold leading-none text-[var(--vt-fg-muted)] tabular-nums">{left > 0 ? left : '✓'}</span>
             </button>
           );
         })}
       </div>
 
-      <Button size="sm" variant="ghost" onClick={() => startNew()}><RotateCcw className="h-4 w-4" /> New Puzzle</Button>
+      </div>
     </div>
+    </GameScreen>
   );
 };

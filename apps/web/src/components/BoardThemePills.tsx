@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { cn } from '@vinodam/ui';
+import { useOptionalStage } from '../stage/GameStage';
 import { useAppStore } from '../state/useAppStore';
 
 export interface BoardThemeOption<T extends string = string> {
@@ -49,9 +51,8 @@ export interface BoardThemePillsProps<T extends string> {
 }
 
 /**
- * Compact board style/theme selector.
- * Automatically hidden in Full Screen game mode so only game UI and essential buttons remain.
- * Remains enabled on normal screen so players can switch visual styles anytime.
+ * Board skin selector. On the solo stage it moves into the title and pause menus as large swatches,
+ * so the board itself stays uncluttered; in online rooms it renders inline (hidden in full screen).
  */
 export function BoardThemePills<T extends string>({
   options,
@@ -63,6 +64,39 @@ export function BoardThemePills<T extends string>({
   label = 'Board style',
 }: BoardThemePillsProps<T>) {
   const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const stage = useOptionalStage();
+  if (stage) {
+    if (!stage.styleSlot) return null;
+    return createPortal(
+      <div>
+        <p className="px-1 text-xs font-bold text-[var(--vt-fg-muted)]">
+          Board: <span className="text-white">{options.find((o) => o.id === value)?.label}</span>
+        </p>
+        <div role="group" aria-label={label} className="mt-1 flex flex-wrap gap-0.5">
+          {options.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              aria-pressed={value === opt.id}
+              aria-label={opt.label}
+              title={opt.label}
+              onClick={() => onChange(opt.id)}
+              className="group inline-flex h-11 w-11 items-center justify-center focus-visible:outline-none"
+            >
+              <span
+                className={cn(
+                  'h-8 w-8 rounded-full border-2 transition-transform group-focus-visible:ring-2 group-focus-visible:ring-white',
+                  value === opt.id ? 'scale-110 border-white shadow-[0_0_0_3px_var(--vt-primary)]' : 'border-white/45 group-hover:scale-105',
+                )}
+                style={{ backgroundColor: opt.swatch }}
+              />
+            </button>
+          ))}
+        </div>
+      </div>,
+      stage.styleSlot,
+    );
+  }
   if (gameFullscreen) return null;
 
   return (
