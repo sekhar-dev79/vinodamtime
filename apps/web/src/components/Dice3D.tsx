@@ -94,6 +94,7 @@ export const Dice3D: React.FC<Dice3DProps> = ({
         style={{
           transformStyle: 'preserve-3d',
           transform,
+          willChange: 'transform',
           transition: rolling
             ? 'transform 160ms linear'
             : 'transform 560ms cubic-bezier(0.2, 0.9, 0.25, 1.15)',
@@ -116,9 +117,10 @@ export const Dice3D: React.FC<Dice3DProps> = ({
         onClick={onClick}
         disabled={disabled}
         aria-label={ariaLabel}
+        // NOTE: Never apply CSS `opacity < 1` around a `preserve-3d` cube — it flattens 3D faces to 2D and shows face 1!
         className={cn(
           'inline-flex items-center justify-center rounded-2xl p-1 transition-transform active:scale-90',
-          !disabled ? 'cursor-pointer hover:scale-105' : 'opacity-75 cursor-default',
+          !disabled ? 'cursor-pointer hover:scale-105' : 'cursor-default',
         )}
       >
         {body}

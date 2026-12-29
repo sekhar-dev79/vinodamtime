@@ -315,6 +315,21 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
     LUDO_THEME_IDS,
     'classic',
   );
+  const [autoMoveSingle, setAutoMoveSingle] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('vt_ludo_automove_v1') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('vt_ludo_automove_v1', String(autoMoveSingle));
+    } catch {
+      // ignore
+    }
+  }, [autoMoveSingle]);
+
   const [diceTick, setDiceTick] = useState(0);
   const [displayTokens, setDisplayTokens] = useState<Record<string, number[]>>(state.tokens);
   const [hoppingKey, setHoppingKey] = useState<string | null>(null);
@@ -459,6 +474,27 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
   const isAnimating = hoppingKey !== null;
   const rollUnlocked = canAct && !isAnimating && state.phase === 'roll' && !state.winnerPlayerId;
 
+  // Auto-move when enabled and ONLY ONE token can legally move (after dice finishes tumbling!)
+  const onActionRef = useRef(onAction);
+  onActionRef.current = onAction;
+  useEffect(() => {
+    if (
+      !autoMoveSingle ||
+      !canAct ||
+      isAnimating ||
+      state.winnerPlayerId ||
+      state.phase !== 'move' ||
+      state.movableTokenIndices.length !== 1
+    ) {
+      return undefined;
+    }
+    const onlyIdx = state.movableTokenIndices[0]!;
+    const t = setTimeout(() => {
+      onActionRef.current({ type: 'move', tokenIndex: onlyIdx });
+    }, 640);
+    return () => clearTimeout(t);
+  }, [autoMoveSingle, canAct, isAnimating, state.winnerPlayerId, state.phase, state.movesCount, state.movableTokenIndices]);
+
   const targetCellToToken = useMemo(() => {
     const map = new Map<string, number>();
     if (isRadial || !canAct || isAnimating || state.phase !== 'move' || state.winnerPlayerId) return map;
@@ -519,7 +555,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
         className={cn(
           'flex items-center gap-2 rounded-2xl border-2 px-2.5 py-1.5 transition-colors min-w-0',
           side === 'right' && 'flex-row-reverse text-right',
-          active ? 'shadow-sm' : 'border-[var(--vt-border)] bg-[var(--vt-bg)] opacity-65',
+          active ? 'shadow-sm' : 'border-[var(--vt-border)] bg-[var(--vt-bg)]',
           !pid && 'invisible',
         )}
         style={{
@@ -906,33 +942,62 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
         </div>
       )}
 
-      {/* Compact Event & Action Bar */}
+      {/* Compact Event & Action Bar (always shows exact last rolled number!) */}
       <div className="w-full max-w-[460px] flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-surface)] px-3 py-2.5 shadow-sm">
-        <p className="text-xs font-semibold text-[var(--vt-fg-muted)] leading-snug flex-1 min-w-[140px]">
-          {state.winnerPlayerId ? `🏆 ${playerName(state.winnerPlayerId)} wins Ludo!` : state.lastEvent}
-        </p>
+        <div className="flex items-center gap-2 flex-1 min-w-[140px]">
+          {state.lastDice !== null && (
+            <span
+              aria-label={`Last rolled ${state.lastDice}`}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 border-[var(--vt-border-strong)] bg-white text-base font-black text-slate-900 shadow-inner tabular-nums"
+            >
+              {state.lastDice}
+            </span>
+          )}
+          <p className="text-xs font-semibold text-[var(--vt-fg-muted)] leading-snug">
+            {state.winnerPlayerId ? `🏆 ${playerName(state.winnerPlayerId)} wins Ludo!` : state.lastEvent}
+          </p>
+        </div>
 
-        {rollUnlocked && (
-          <Button size="sm" variant="primary" onClick={() => onAction({ type: 'roll' })}>
-            {bonusBanner ? 'Roll Again!' : `Roll (${curName})`}
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!gameFullscreen && (
+            <button
+              type="button"
+              aria-pressed={autoMoveSingle}
+              onClick={() => setAutoMoveSingle((v) => !v)}
+              title="Automatically move when only one token can move"
+              className={cn(
+                'rounded-lg border px-2 py-1 text-[10px] font-bold transition-colors',
+                autoMoveSingle
+                  ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/15 text-[var(--vt-primary)]'
+                  : 'border-[var(--vt-border)] bg-[var(--vt-bg)] text-[var(--vt-fg-muted)]',
+              )}
+            >
+              Auto-Move: {autoMoveSingle ? 'ON' : 'OFF'}
+            </button>
+          )}
 
-        {canAct && !isAnimating && state.phase === 'move' && !state.winnerPlayerId && (
-          <div className="flex flex-wrap gap-1.5">
-            {state.movableTokenIndices.map((idx) => (
-              <Button key={idx} size="sm" variant="accent" onClick={() => onAction({ type: 'move', tokenIndex: idx })}>
-                Move #{idx + 1}
-              </Button>
-            ))}
-          </div>
-        )}
+          {rollUnlocked && (
+            <Button size="sm" variant="primary" onClick={() => onAction({ type: 'roll' })}>
+              {bonusBanner ? 'Roll Again!' : `Roll (${curName})`}
+            </Button>
+          )}
 
-        {!canAct && !state.winnerPlayerId && (
-          <Badge tone="neutral" className="flex items-center gap-1">
-            <Lock className="h-3 w-3" /> {isBotTurn ? 'Bot...' : 'Wait'}
-          </Badge>
-        )}
+          {canAct && !isAnimating && state.phase === 'move' && !state.winnerPlayerId && (
+            <div className="flex flex-wrap gap-1.5">
+              {state.movableTokenIndices.map((idx) => (
+                <Button key={idx} size="sm" variant="accent" onClick={() => onAction({ type: 'move', tokenIndex: idx })}>
+                  Move #{idx + 1}
+                </Button>
+              ))}
+            </div>
+          )}
+
+          {!canAct && !state.winnerPlayerId && (
+            <Badge tone="neutral" className="flex items-center gap-1">
+              <Lock className="h-3 w-3" /> {isBotTurn ? 'Bot...' : 'Wait'}
+            </Badge>
+          )}
+        </div>
       </div>
     </div>
   );

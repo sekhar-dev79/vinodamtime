@@ -406,6 +406,23 @@ interface Particle {
   color: string;
 }
 
+interface PocketDropAnim {
+  wx: number;
+  wy: number;
+  px: number;
+  py: number;
+  kind: CarromCoinKind | 'striker';
+  progress: number;
+}
+
+interface ScorePopup {
+  wx: number;
+  wy: number;
+  text: string;
+  color: string;
+  life: number;
+}
+
 const PREF_KEY = 'vt_carrom_style_v3';
 
 function loadPrefs() {
@@ -467,6 +484,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
   const botVisualRef = useRef<{ phase: 'sliding' | 'aiming'; vx: number; angleRad: number; power: number } | null>(null);
   const renderCanvasRef = useRef<() => void>(() => {});
   const particlesRef = useRef<Particle[]>([]);
+  const pocketDropsRef = useRef<PocketDropAnim[]>([]);
+  const popupsRef = useRef<ScorePopup[]>([]);
   const rafRef = useRef<number | null>(null);
 
   const gameFullscreen = useAppStore((s) => s.gameFullscreen);
@@ -651,6 +670,17 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
     let lastPlayedFrame = -1;
     let lastHitAudioMs = 0;
     let cancelled = false;
+    const droppedKeys = new Set<string>();
+    const findNearestPocket = (wx: number, wy: number) => {
+      let best = CARROM_POCKETS[0]!;
+      let bestD = Infinity;
+      for (const pk of CARROM_POCKETS) {
+        const d = Math.hypot(wx - pk[0], wy - pk[1]);
+        if (d < bestD) { bestD = d; best = pk; }
+      }
+      return best;
+    };
+    const isFreestyle = state.gameStyle === 'freestyle';
 
     const tick = (now: number) => {
       if (cancelled) return;
@@ -658,19 +688,51 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       if (frameIdx > lastPlayedFrame) {
         const upTo = Math.min(frameIdx, sim.frames.length - 1);
         for (let k = lastPlayedFrame + 1; k <= upTo; k++) {
-          for (const ev of sim.frames[k]?.events ?? []) {
+          const curFr = sim.frames[k];
+          const prevFr = k > 0 ? sim.frames[k - 1] : null;
+          // Detect exact newly-pocketed coins to spawn unmistakable spiral drop + floating score popup!
+          if (curFr && prevFr) {
+            curFr.coins.forEach((fc, ci) => {
+              const pc = prevFr.coins[ci];
+              const dKey = `c-${ci}`;
+              if (fc[2] && pc && !pc[2] && !droppedKeys.has(dKey)) {
+                droppedKeys.add(dKey);
+                const coinMeta = startCoins[ci];
+                const [px, py] = findNearestPocket(pc[0], pc[1]);
+                if (coinMeta) {
+                  pocketDropsRef.current.push({ wx: pc[0], wy: pc[1], px, py, kind: coinMeta.kind, progress: 0 });
+                  const label =
+                    coinMeta.kind === 'queen'
+                      ? isFreestyle ? '👑 +50' : '👑 QUEEN'
+                      : isFreestyle
+                        ? coinMeta.kind === 'white' ? '+20' : '+10'
+                        : '+1';
+                  const popColor = coinMeta.kind === 'queen' ? '#FDE047' : coinMeta.kind === 'white' ? '#FFFFFF' : '#7DD3FC';
+                  popupsRef.current.push({ wx: px, wy: py, text: label, color: popColor, life: 1 });
+                }
+              }
+            });
+            if (curFr.striker[2] && !prevFr.striker[2] && !droppedKeys.has('striker')) {
+              droppedKeys.add('striker');
+              const [px, py] = findNearestPocket(prevFr.striker[0], prevFr.striker[1]);
+              pocketDropsRef.current.push({ wx: prevFr.striker[0], wy: prevFr.striker[1], px, py, kind: 'striker', progress: 0 });
+              popupsRef.current.push({ wx: px, wy: py, text: isFreestyle ? 'FOUL -10' : 'FOUL!', color: '#F87171', life: 1 });
+            }
+          }
+
+          for (const ev of curFr?.events ?? []) {
             if (!sfxMuted) {
               if (ev.kind === 'pocket') {
                 audioManager.playCarromPocket();
-                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#FACC15', 12);
+                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#FACC15', 14);
               } else if (ev.kind === 'foul') {
-                audioManager.playSfx('error');
-                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#F87171', 12);
-              } else if (ev.kind === 'hit' && now - lastHitAudioMs > 40) {
+                audioManager.playCarromFoul();
+                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#F87171', 14);
+              } else if (ev.kind === 'hit' && now - lastHitAudioMs > 38) {
                 audioManager.playCarromHit(ev.intensity);
                 lastHitAudioMs = now;
-                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#FFFFFF', 3);
-              } else if (ev.kind === 'wall' && now - lastHitAudioMs > 45) {
+                if (ev.x !== undefined && ev.y !== undefined) spawnBurst(ev.x, ev.y, '#FFFFFF', 4);
+              } else if (ev.kind === 'wall' && now - lastHitAudioMs > 42) {
                 audioManager.playCarromWall(ev.intensity);
                 lastHitAudioMs = now;
               }
@@ -681,15 +743,24 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       }
 
       particlesRef.current = particlesRef.current
-        .map((p) => ({ ...p, x: p.x + p.vx * 0.016, y: p.y + p.vy * 0.016, life: p.life - 0.045 }))
+        .map((p) => ({ ...p, x: p.x + p.vx * 0.016, y: p.y + p.vy * 0.016, life: p.life - 0.042 }))
         .filter((p) => p.life > 0);
+      pocketDropsRef.current = pocketDropsRef.current
+        .map((d) => ({ ...d, progress: d.progress + 0.055 }))
+        .filter((d) => d.progress < 1);
+      popupsRef.current = popupsRef.current
+        .map((pp) => ({ ...pp, life: pp.life - 0.02 }))
+        .filter((pp) => pp.life > 0);
 
       if (frameIdx >= sim.frames.length) {
         animFrameRef.current = null;
         renderCanvasRef.current();
-        if (particlesRef.current.length > 0) {
+        if (particlesRef.current.length > 0 || pocketDropsRef.current.length > 0 || popupsRef.current.length > 0) {
           rafRef.current = requestAnimationFrame(tick);
         } else {
+          if (!sfxMuted && state.lastShotSummary?.pocketedKinds.includes('queen') && !state.lastShotSummary.foul) {
+            audioManager.playCarromQueen();
+          }
           setIsAnimating(false);
           onAnimatingRef.current?.(false);
         }
@@ -1054,24 +1125,31 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       drawRealisticCoin(f ? f[0] : c.x, f ? f[1] : c.y, c.kind);
     });
 
-    // Helper: draw aiming halo, power arrow, ghost impact & coin deflection ray in screen coords!
+    // Pro-level Aim Overlay: Ghost striker, target coin glow, FULL pocket-aligned deflection ray,
+    // corner pocket bullseye highlight, striker follow-through vector & wall bank reflection!
     const drawAimOverlay = (sxV: number, syV: number, viewAngle: number, power: number, showPullAnchor: boolean) => {
       const sx = scale(sxV);
       const sy = scale(syV);
-      const haloR = scale(13 + power * 5);
+      const haloR = scale(12 + power * 4.5);
       const arrowColor = power > 0.78 ? '#EF4444' : power > 0.45 ? '#F59E0B' : '#10B981';
 
       ctx.save();
-      // Compass halo around striker
+      // Power arc gauge sweeping smoothly around striker
       ctx.beginPath();
       ctx.arc(sx, sy, haloR, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.18)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
       ctx.fill();
-      ctx.strokeStyle = arrowColor;
-      ctx.lineWidth = 2.8;
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 3.2;
       ctx.stroke();
 
-      // Pull-back anchor band (for human drags)
+      ctx.beginPath();
+      ctx.arc(sx, sy, haloR, viewAngle - Math.PI * power, viewAngle + Math.PI * power);
+      ctx.strokeStyle = arrowColor;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      // Pull-back anchor band
       if (showPullAnchor && pullVec) {
         const ax = sx + scale(pullVec.dx * 0.65);
         const ay = sy + scale(pullVec.dy * 0.65);
@@ -1089,7 +1167,6 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         ctx.lineWidth = 1.8;
         ctx.stroke();
       } else {
-        // Simulated pull-back anchor behind Bot's striker so player visually sees Bot pulling back!
         const backLen = scale(6 + power * 12);
         const ax = sx - Math.cos(viewAngle) * backLen;
         const ay = sy - Math.sin(viewAngle) * backLen;
@@ -1105,8 +1182,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         ctx.fill();
       }
 
-      // Bold gradient power arrow in exact shoot direction
-      const arrowLen = scale(12 + power * 16);
+      // Bold gradient power arrow
+      const arrowLen = scale(11 + power * 15);
       const px = sx + Math.cos(viewAngle) * arrowLen;
       const py = sy + Math.sin(viewAngle) * arrowLen;
       const pGrad = ctx.createLinearGradient(sx, sy, px, py);
@@ -1114,19 +1191,21 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       pGrad.addColorStop(0.55, '#F97316');
       pGrad.addColorStop(1, '#DC2626');
       ctx.strokeStyle = pGrad;
-      ctx.lineWidth = scale(1.65);
+      ctx.lineWidth = scale(1.6);
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.lineTo(px, py);
       ctx.stroke();
 
-      // Ray-cast precision guide (computed in canonical world space, projected to view space!)
+      // Ray-cast precision guide (canonical world coords projected cleanly into view space)
       const preview = predictCarromAim(state.coins, turnSide, toWorldX(sxV), toWorldAngle(viewAngle));
       const hx = scale(toViewX(preview.hitX));
       const hy = scale(toViewY(preview.hitY));
-      ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-      ctx.lineWidth = 2.2;
+
+      // Main dotted trajectory ray
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = 2.4;
       ctx.setLineDash([7, 5]);
       ctx.beginPath();
       ctx.moveTo(px, py);
@@ -1134,24 +1213,105 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       ctx.stroke();
       ctx.setLineDash([]);
 
+      // Ghost striker ring at exact impact point
       ctx.beginPath();
       ctx.arc(hx, hy, scale(CARROM_STRIKER_RADIUS), 0, Math.PI * 2);
       ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.3;
       ctx.fillStyle = 'rgba(255,255,255,0.22)';
       ctx.fill();
       ctx.stroke();
 
       if (preview.hitKind === 'coin' && preview.deflectDir) {
+        const hitCoin = state.coins.find((c) => c.id === preview.coinId);
         const ddx = flip180 ? -preview.deflectDir[0] : preview.deflectDir[0];
         const ddy = flip180 ? -preview.deflectDir[1] : preview.deflectDir[1];
-        const dLen = scale(15 + power * 12);
+
+        if (hitCoin) {
+          const tcx = scale(toViewX(hitCoin.x));
+          const tcy = scale(toViewY(hitCoin.y));
+          // Highlight ring on targeted coin!
+          ctx.beginPath();
+          ctx.arc(tcx, tcy, scale(CARROM_COIN_RADIUS + 0.9), 0, Math.PI * 2);
+          ctx.strokeStyle = '#FACC15';
+          ctx.lineWidth = 2.8;
+          ctx.stroke();
+
+          // Check if coin deflection ray aligns cleanly with ANY corner pocket!
+          let pocketHit: { px: number; py: number; dist: number } | null = null;
+          for (const [pkx, pky] of CARROM_POCKETS) {
+            const pvx = toViewX(pkx);
+            const pvy = toViewY(pky);
+            const vx = pvx - toViewX(hitCoin.x);
+            const vy = pvy - toViewY(hitCoin.y);
+            const proj = vx * ddx + vy * ddy;
+            if (proj > 0) {
+              const perp = Math.abs(vx * ddy - vy * ddx);
+              if (perp <= CARROM_POCKET_RADIUS + 0.9) {
+                if (!pocketHit || proj < pocketHit.dist) pocketHit = { px: pvx, py: pvy, dist: proj };
+              }
+            }
+          }
+
+          const dLen = pocketHit ? scale(pocketHit.dist) : scale(24 + power * 18);
+          ctx.beginPath();
+          ctx.moveTo(tcx, tcy);
+          ctx.lineTo(tcx + ddx * dLen, tcy + ddy * dLen);
+          ctx.strokeStyle = pocketHit ? '#4ADE80' : '#FACC15';
+          ctx.lineWidth = pocketHit ? 3.8 : 3.2;
+          ctx.setLineDash(pocketHit ? [] : [6, 4]);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Corner pocket emerald bullseye glow when shot is lined up!
+          if (pocketHit) {
+            const ppx = scale(pocketHit.px);
+            const ppy = scale(pocketHit.py);
+            ctx.beginPath();
+            ctx.arc(ppx, ppy, scale(CARROM_POCKET_RADIUS + 2.2), 0, Math.PI * 2);
+            ctx.strokeStyle = '#4ADE80';
+            ctx.lineWidth = 4;
+            ctx.fillStyle = 'rgba(74, 222, 128, 0.25)';
+            ctx.fill();
+            ctx.stroke();
+          }
+
+          // Subtle cyan striker follow-through tangent vector after hitting the coin
+          const vdx = Math.cos(viewAngle);
+          const vdy = Math.sin(viewAngle);
+          const dot = vdx * ddx + vdy * ddy;
+          const fx = vdx - dot * ddx;
+          const fy = vdy - dot * ddy;
+          const fLen = Math.hypot(fx, fy);
+          if (fLen > 0.15) {
+            ctx.beginPath();
+            ctx.moveTo(hx, hy);
+            ctx.lineTo(hx + (fx / fLen) * scale(12), hy + (fy / fLen) * scale(12));
+            ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
+            ctx.lineWidth = 1.9;
+            ctx.setLineDash([4, 4]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+        }
+      } else if (preview.hitKind === 'wall') {
+        // Wall bank-shot reflection preview ray!
+        const minBound = 4.4 + CARROM_STRIKER_RADIUS + 0.6;
+        const maxBound = CARROM_BOARD_SIZE - minBound;
+        const hitVx = toViewX(preview.hitX);
+        const hitVy = toViewY(preview.hitY);
+        let rdx = Math.cos(viewAngle);
+        let rdy = Math.sin(viewAngle);
+        if (hitVx <= minBound || hitVx >= maxBound) rdx = -rdx;
+        if (hitVy <= minBound || hitVy >= maxBound) rdy = -rdy;
         ctx.beginPath();
         ctx.moveTo(hx, hy);
-        ctx.lineTo(hx + ddx * dLen, hy + ddy * dLen);
-        ctx.strokeStyle = '#FACC15';
-        ctx.lineWidth = 3.2;
+        ctx.lineTo(hx + rdx * scale(22), hy + rdy * scale(22));
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.85)';
+        ctx.lineWidth = 2.4;
+        ctx.setLineDash([6, 4]);
         ctx.stroke();
+        ctx.setLineDash([]);
       }
       ctx.restore();
     };
@@ -1227,7 +1387,41 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       ctx.fill();
     }
 
-    // 10. Sparkle particles
+    // 10. Unmistakable Pocket Drop spiral-shrink animation + Ripple rings!
+    for (const d of pocketDropsRef.current) {
+      const t = Math.min(1, d.progress);
+      const ease = 1 - Math.pow(1 - t, 3);
+      const vx = toViewX(d.wx + (d.px - d.wx) * ease);
+      const vy = toViewY(d.wy + (d.py - d.wy) * ease);
+      const cx = scale(vx);
+      const cy = scale(vy);
+      const ppx = scale(toViewX(d.px));
+      const ppy = scale(toViewY(d.py));
+
+      ctx.save();
+      // Expanding ripple ring around corner pocket
+      ctx.beginPath();
+      ctx.arc(ppx, ppy, scale(CARROM_POCKET_RADIUS + t * 5.2), 0, Math.PI * 2);
+      ctx.strokeStyle = d.kind === 'striker' ? '#F87171' : d.kind === 'queen' ? '#FDE047' : '#4ADE80';
+      ctx.globalAlpha = Math.max(0, 1 - t);
+      ctx.lineWidth = 3.2;
+      ctx.stroke();
+
+      // Disc shrinking into the dark pocket well
+      const dr = scale((d.kind === 'striker' ? CARROM_STRIKER_RADIUS : CARROM_COIN_RADIUS) * (1 - ease * 0.72));
+      ctx.globalAlpha = Math.max(0, 1 - ease * 0.85);
+      ctx.beginPath();
+      ctx.arc(cx, cy, dr, 0, Math.PI * 2);
+      ctx.fillStyle =
+        d.kind === 'queen' ? '#DC2626' : d.kind === 'white' ? '#FEF3C7' : d.kind === 'striker' ? '#38BDF8' : '#334155';
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 11. Sparkle particles
     for (const p of particlesRef.current) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life);
@@ -1235,6 +1429,24 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       ctx.beginPath();
       ctx.arc(scale(toViewX(p.x)), scale(toViewY(p.y)), scale(0.9 * p.life + 0.35), 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+
+    // 12. Crisp floating score popups (+1 / +10 / +20 / +50 / FOUL)
+    for (const pp of popupsRef.current) {
+      const vx = toViewX(pp.wx);
+      const vy = toViewY(pp.wy);
+      const px = Math.max(scale(14), Math.min(S - scale(14), scale(vx)));
+      const py = Math.max(scale(12), scale(vy) - (1 - pp.life) * scale(10));
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, pp.life * 1.4);
+      ctx.font = `900 ${Math.round(scale(4.6))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = scale(1.0);
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+      ctx.strokeText(pp.text, px, py);
+      ctx.fillStyle = pp.color;
+      ctx.fillText(pp.text, px, py);
       ctx.restore();
     }
   };
@@ -1277,9 +1489,9 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
     audioManager.unlock();
     const pt = toViewPoint(e);
     const distToStriker = Math.hypot(pt.x - viewBaselineX, pt.y - activeViewBaselineY);
-    const nearBaseline = Math.abs(pt.y - activeViewBaselineY) <= 10.5 && pt.x >= 18 && pt.x <= 82;
+    const nearBaseline = Math.abs(pt.y - activeViewBaselineY) <= 13.5 && pt.x >= 16 && pt.x <= 84;
 
-    if (distToStriker <= 9.5) {
+    if (distToStriker <= 13.5) {
       e.currentTarget.setPointerCapture(e.pointerId);
       setGesture('sliding');
       setPullVec({ dx: 0, dy: 0 });
@@ -1296,7 +1508,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const pt = toViewPoint(e);
     if (gesture === 'idle') {
-      setHoverStriker(Math.hypot(pt.x - viewBaselineX, pt.y - activeViewBaselineY) <= 8.5);
+      setHoverStriker(Math.hypot(pt.x - viewBaselineX, pt.y - activeViewBaselineY) <= 11);
       return;
     }
     const dx = pt.x - viewBaselineX;
@@ -1304,8 +1516,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
     const pullMag = Math.hypot(dx, dy);
 
     if (gesture === 'sliding') {
-      // FULL 360° aiming: pulling away in ANY direction (up, down, left, right, diagonal!) activates aiming!
-      if (Math.abs(dy) >= 4.2 || (pullMag >= 6.5 && Math.abs(dy) >= 2.2)) {
+      // Super fluid 360° aiming: pull away gently in ANY direction to aim opposite!
+      if (Math.abs(dy) >= 3.2 || (pullMag >= 5.2 && Math.abs(dy) >= 1.8)) {
         setGesture('aiming');
         setPullVec({ dx, dy });
       } else {
@@ -1314,8 +1526,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       return;
     }
     if (gesture === 'aiming') {
-      if (pullMag < 2.8) {
-        // Safely cancel back onto baseline without shooting
+      if (pullMag < 2.6) {
         setGesture('sliding');
         setPullVec({ dx: 0, dy: 0 });
       } else {
@@ -1419,15 +1630,33 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         </div>
       </div>
 
-      {/* Style Badge */}
-      <div className="flex items-center justify-center gap-1.5 text-[10px] font-extrabold text-white/95">
-        <span className="rounded-full border border-white/25 bg-black/30 px-2.5 py-0.5 uppercase tracking-wide">
-          {state.gameStyle === 'freestyle'
-            ? 'Free Style · W:20 B:10 Q:50 → 120'
-            : state.gameStyle === 'disc-pool'
-              ? 'Disc Pool · No Queen'
-              : 'Classic Carrom'}
-        </span>
+      {/* Style Badge + Free Style Race Progress */}
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-center gap-1.5 text-[10px] font-extrabold text-white/95">
+          <span className="rounded-full border border-white/25 bg-black/30 px-2.5 py-0.5 uppercase tracking-wide">
+            {state.gameStyle === 'freestyle'
+              ? `Free Style · W:20 B:10 Q:50 → ${state.targetScore ?? 120}`
+              : state.gameStyle === 'disc-pool'
+                ? 'Disc Pool · No Queen'
+                : 'Classic Carrom'}
+          </span>
+        </div>
+        {state.gameStyle === 'freestyle' && (
+          <div className="grid grid-cols-2 gap-2 px-1">
+            <div className="h-1.5 rounded-full bg-white/15 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-300 to-emerald-400 transition-all duration-300"
+                style={{ width: `${Math.min(100, ((state.scores[myPlayer] ?? 0) / (state.targetScore ?? 120)) * 100)}%` }}
+              />
+            </div>
+            <div className="h-1.5 rounded-full bg-white/15 overflow-hidden flex justify-end">
+              <div
+                className="h-full rounded-full bg-gradient-to-l from-sky-300 to-pink-400 transition-all duration-300"
+                style={{ width: `${Math.min(100, ((state.scores[oppPlayer] ?? 0) / (state.targetScore ?? 120)) * 100)}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Collapsible 16-Board / 5-Striker / 5-Coin Studio (normal screen only!) */}

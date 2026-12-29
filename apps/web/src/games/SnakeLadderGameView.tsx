@@ -655,13 +655,13 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
         </div>
       </div>
 
-      {/* Controls Tray: 3D Dice Cube strictly locked to YOUR turn & YOUR moves! */}
+      {/* Controls Tray: 3D Dice Cube strictly locked to YOUR turn & YOUR moves! (Keep opacity: 1 so CSS preserve-3d never flattens!) */}
       <div
         className={cn(
           'w-full max-w-[460px] flex items-center justify-between gap-3 rounded-2xl border-2 p-3 shadow-sm transition-colors',
           isMyRollTurn || myManualPending
             ? 'border-[var(--vt-primary)] bg-[var(--vt-surface)]'
-            : 'border-[var(--vt-border)] bg-[var(--vt-bg)] opacity-90',
+            : 'border-[var(--vt-border)] bg-[var(--vt-bg)]',
         )}
       >
         <div className="flex items-center gap-3 min-w-0 flex-1">

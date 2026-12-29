@@ -1097,7 +1097,7 @@ const SoloLudo: React.FC = () => {
   // TRUE asynchronous turn-by-turn Bot runner — each Bot rolls its OWN dice and moves step-by-step!
   useEffect(() => {
     if (!isBotTurn || animating) return undefined;
-    const delayMs = state.phase === 'roll' ? 760 : 600;
+    const delayMs = state.phase === 'roll' ? (state.lastEvent.includes('no moves') ? 1150 : 780) : 600;
     const t = setTimeout(() => {
       const botId = state.currentTurnPlayerId;
       const botAct = ludoModule.getBotAction?.(state, botId, difficulty, cfg, browserRng);
