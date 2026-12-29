@@ -116,7 +116,7 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFB3DA', keyEdge: '#A34377', keyInk: '#37081F', accent: '#9FE8FF',
     particles: 'stars', particleColors: ['#FFFFFF', '#E3CCFF'], pattern: 'none',
     music: { root: 57, scale: SHIVARANJANI, tempo: 66, voice: 'bell', density: 0.4 },
-    howTo: ['Flip two cards at a time.', 'Matching pairs stay open.', 'Clear the table in as few moves as you can.'],
+    howTo: ['Turn two cards at a time. Pairs stay open.', 'On your own, clear the table in as few turns as you can.', 'Against a rival, a pair means you go again. Most pairs wins.'],
     reserve: 130,
   },
   'number-rush': {
@@ -125,7 +125,7 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#5CF2D6', keyEdge: '#0C7A69', keyInk: '#00251F', accent: '#FFD166',
     particles: 'sparks', particleColors: ['#5CF2D6', '#B5FFF1'], pattern: 'grid',
     music: { root: 50, scale: HINDOLAM, tempo: 132, voice: 'pluck', density: 0.5, pulse: true },
-    howTo: ['Tap the numbers in order, starting at 1.', 'Wrong taps count as misses.', 'Beat your own best time.'],
+    howTo: ['Tap the numbers in order. The next one is shown at the top.', 'Look at the middle and let the edges come to you.', 'Every wrong tap adds a second.'],
     reserve: 160, countdown: true,
   },
   'color-rush': {
@@ -134,7 +134,7 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FF8AE2', keyEdge: '#9A2380', keyInk: '#33052A', accent: '#6EE7FF',
     particles: 'bubbles', particleColors: ['#FF8AE2', '#6EE7FF', '#FFE66D'], pattern: 'beams',
     music: { root: 52, scale: DORIAN, tempo: 124, voice: 'pluck', density: 0.5, pulse: true },
-    howTo: ['Look at the ink colour and shape.', 'Ignore what the word says.', 'Ten rounds. Stay sharp.'],
+    howTo: ['Answer the question above the sign. Mostly it is about the ink.', 'Five right in a row doubles your points, and it keeps growing.', 'A wrong answer ends the streak and costs two seconds.'],
     reserve: 260, countdown: true,
   },
   'reaction-battle': {
@@ -143,7 +143,7 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FF6B57', keyEdge: '#962113', keyInk: '#FFFFFF', accent: '#7CF0A5',
     particles: 'sparks', particleColors: ['#FF9F8F', '#FFFFFF'], pattern: 'beams',
     music: { root: 45, scale: HINDOLAM, tempo: 104, voice: 'soft', density: 0.16, pulse: true },
-    howTo: ['Tap to arm the light, then wait.', 'Hit it the instant it turns green.', 'Early taps are false starts. Five rounds.'],
+    howTo: ['Keep your hands off until the light turns green.', 'First tap takes the round. First to three takes the match.', 'Too early, and the round goes to the other side.'],
     reserve: 200,
   },
   'word-hunt': {

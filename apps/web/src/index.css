@@ -1365,3 +1365,43 @@ html[data-large-text='true'] {
 @keyframes vtC4Bounce { 45% { transform: translateY(-13px); } }
 .vt-c4-win { animation: vtC4Win 520ms ease-in-out infinite alternate; }
 @keyframes vtC4Win { from { stroke-opacity: 0.25; } to { stroke-opacity: 1; } }
+
+.vt-memory-odd { animation: vtMemoryOdd 320ms 340ms ease-in-out; }
+@keyframes vtMemoryOdd { 25% { transform: translateX(-3px) rotate(-1.5deg); } 75% { transform: translateX(3px) rotate(1.5deg); } }
+.vt-no { display: inline-block; animation: vtNo 300ms ease-in-out; }
+@keyframes vtNo { 20%, 60% { transform: translateX(-12%); } 40%, 80% { transform: translateX(12%); } }
+
+/* Color Rush: sign above the keys, or beside them on a short wide screen */
+.vt-rush { display: grid; gap: 14px; }
+.vt-rush-sign { display: flex; flex-direction: column; gap: 10px; }
+.vt-rush-keys { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vt-rush-keys[data-n='5'] > :last-child { grid-column: span 2; }
+.vt-rush-ok { animation: vtRushOk 260ms ease-out; }
+.vt-rush-no { animation: vtRushNo 320ms ease-out; }
+@keyframes vtRushOk { from { box-shadow: 0 0 0 8px #34d399; } }
+@keyframes vtRushNo { from { box-shadow: 0 0 0 10px #ef4444; } 30% { transform: translateX(-7px); } 65% { transform: translateX(7px); } }
+
+/* Reaction Battle */
+.vt-react-table { display: flex; width: 100%; max-width: 42rem; margin-inline: auto; flex-direction: column; align-items: center; gap: 14px; }
+.vt-react {
+  display: flex; width: 100%; min-height: min(52dvh, 440px); flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  touch-action: none; user-select: none; border: 4px solid rgba(255, 255, 255, 0.3); border-radius: 2.25rem; padding: 16px; text-align: center; color: #fff; background: rgba(0, 0, 0, 0.35);
+}
+.vt-react:focus-visible { outline: 4px solid #fff; outline-offset: 3px; }
+.vt-react[data-light='wait'] { background: #a61b1b; border-color: #fca5a5; }
+.vt-react[data-light='trick'] { background: #facc15; border-color: #fff; color: #1c1917; }
+.vt-react[data-light='go'] { background: #0f7a39; border-color: #fff; }
+.vt-react[data-light='won'] { background: #14532d; border-color: #7cf0a5; }
+.vt-react[data-light='lost'] { background: #3f1d1d; border-color: #fca5a5; }
+.vt-react-duel { height: calc(100dvh - 104px); max-width: none; }
+.vt-react-duel .vt-react { flex: 1; min-height: 0; }
+.vt-react-duel .vt-react-far { rotate: 180deg; }
+@media (orientation: landscape) {
+  .vt-react-duel { flex-direction: row; }
+  .vt-react-duel .vt-react { height: 100%; }
+  .vt-react-duel .vt-react-far { rotate: none; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .vt-rush { max-width: none; grid-template-columns: 1.2fr 1fr; align-items: stretch; }
+  .vt-react-table:not(.vt-react-duel) .vt-react { min-height: 46dvh; }
+}

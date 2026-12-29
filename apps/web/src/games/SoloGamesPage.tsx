@@ -20,12 +20,10 @@ import {
   SoloQuizBattle,
   SoloWordHunt,
 } from './solo/BoardGames';
-import {
-  SoloColorRush,
-  SoloMemoryMatch,
-  SoloNumberRush,
-  SoloReactionBattle,
-} from './solo/QuickGames';
+import { SoloColorRush } from './solo/SoloColorRush';
+import { SoloMemoryMatch } from './solo/SoloMemoryMatch';
+import { SoloNumberRush } from './solo/SoloNumberRush';
+import { SoloReactionBattle } from './solo/SoloReactionBattle';
 import { SoloConnectFour, SoloTicTacToe } from './solo/SoloLineGames';
 import { SoloCheckers } from './solo/SoloCheckers';
 import { SoloSnakeLadder } from './solo/SoloSnakeLadder';
