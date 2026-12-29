@@ -57,6 +57,7 @@ export const AppShell: React.FC = () => {
 
   const isImmersiveGame =
     gameFullscreen ||
+    location.pathname.startsWith('/solo/') ||
     location.pathname.startsWith('/spectate/') ||
     location.pathname.endsWith('/host') ||
     location.pathname.endsWith('/play');

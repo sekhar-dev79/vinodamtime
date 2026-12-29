@@ -1,0 +1,173 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { audioManager } from '@vinodam/audio';
+import type { GameId } from '@vinodam/shared-types';
+import { toggleAppFullscreen } from '../components/FullscreenGameButton';
+import { useAppStore } from '../state/useAppStore';
+import { GameArena } from './GameArena';
+import { GAME_MOODS } from './moods';
+import { useStagePrefs } from './useStagePrefs';
+
+export type StagePhase = 'title' | 'countdown' | 'playing' | 'paused' | 'over';
+
+interface StageContextValue {
+  gameId: GameId;
+  phase: StagePhase;
+  /** True only while the match is live. Bots, timers and key handlers must wait for it. */
+  active: boolean;
+  /** Milliseconds of live play so far, excluding pauses */
+  clockMs: () => number;
+  play: (opts?: { fresh?: boolean }) => void;
+  finishCountdown: () => void;
+  pause: () => void;
+  toTitle: () => void;
+  finish: () => void;
+  toggleFullscreen: () => void;
+  styleSlot: HTMLElement | null;
+  setStyleSlot: (el: HTMLElement | null) => void;
+}
+
+const StageContext = createContext<StageContextValue | null>(null);
+
+/** Null when a board is rendered outside the solo stage (online rooms) */
+export const useOptionalStage = (): StageContextValue | null => useContext(StageContext);
+
+export function useStage(): StageContextValue {
+  const stage = useContext(StageContext);
+  if (!stage) throw new Error('useStage must be used inside <GameStage>');
+  return stage;
+}
+
+/**
+ * Board-level options (skins, auto-move, ...) live next to the board code but belong in the
+ * title and pause menus while on stage. Outside the stage they render `inline`.
+ */
+export const StageOptions: React.FC<{ children: React.ReactNode; inline?: React.ReactNode }> = ({ children, inline = null }) => {
+  const stage = useOptionalStage();
+  if (!stage) return <>{inline}</>;
+  return stage.styleSlot ? createPortal(children, stage.styleSlot) : null;
+};
+
+export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> = ({ gameId, children }) => {
+  const mood = GAME_MOODS[gameId];
+  const setGameFullscreen = useAppStore((s) => s.setGameFullscreen);
+  const soundOn = useAppStore((s) => s.preferences.sfxEnabled && s.preferences.volume > 0);
+  const music = useStagePrefs((s) => s.music);
+  const haptics = useStagePrefs((s) => s.haptics);
+  const [phase, setPhase] = useState<StagePhase>('title');
+  const [styleSlot, setStyleSlot] = useState<HTMLElement | null>(null);
+  const clockRef = useRef<{ banked: number; startedAt: number | null }>({ banked: 0, startedAt: null });
+  const ignoreFullscreenExitRef = useRef(false);
+  const active = phase === 'playing';
+
+  // Focus mode: hides site chrome and each board's inline option pills for as long as the stage is open
+  useEffect(() => {
+    setGameFullscreen(true);
+    return () => {
+      setGameFullscreen(false);
+      void toggleAppFullscreen(false);
+    };
+  }, [setGameFullscreen]);
+
+  useEffect(() => {
+    audioManager.setHapticsEnabled(haptics);
+  }, [haptics]);
+
+  // Clock runs only while the match is live
+  useEffect(() => {
+    if (!active) return undefined;
+    const clock = clockRef.current;
+    clock.startedAt = performance.now();
+    return () => {
+      clock.banked += performance.now() - (clock.startedAt ?? performance.now());
+      clock.startedAt = null;
+    };
+  }, [active]);
+
+  const clockMs = useCallback(() => {
+    const { banked, startedAt } = clockRef.current;
+    return banked + (startedAt === null ? 0 : performance.now() - startedAt);
+  }, []);
+
+  const musicOn = music && soundOn && (phase === 'playing' || phase === 'countdown');
+  useEffect(() => {
+    if (!musicOn) return undefined;
+    audioManager.startAmbience(mood.music);
+    return () => audioManager.stopAmbience();
+  }, [musicOn, mood]);
+
+  // Leaving the app or full screen pauses the match instead of letting it run on unseen
+  useEffect(() => {
+    if (phase !== 'playing' && phase !== 'countdown') return undefined;
+    const pauseIfHidden = () => {
+      if (document.hidden) setPhase('paused');
+    };
+    const pauseOnFullscreenExit = () => {
+      if (document.fullscreenElement) return;
+      if (!ignoreFullscreenExitRef.current) setPhase('paused');
+      ignoreFullscreenExitRef.current = false;
+    };
+    document.addEventListener('visibilitychange', pauseIfHidden);
+    document.addEventListener('fullscreenchange', pauseOnFullscreenExit);
+    return () => {
+      document.removeEventListener('visibilitychange', pauseIfHidden);
+      document.removeEventListener('fullscreenchange', pauseOnFullscreenExit);
+    };
+  }, [phase]);
+
+  // Long thinks (chess, sudoku) should not let the phone screen go dark
+  useEffect(() => {
+    if (!active || !('wakeLock' in navigator)) return undefined;
+    let lock: WakeLockSentinel | null = null;
+    let cancelled = false;
+    navigator.wakeLock
+      .request('screen')
+      .then((l) => {
+        if (cancelled) void l.release();
+        else lock = l;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      void lock?.release().catch(() => {});
+    };
+  }, [active]);
+
+  const play = useCallback(
+    ({ fresh = false }: { fresh?: boolean } = {}) => {
+      audioManager.unlock();
+      if (useStagePrefs.getState().autoFullscreen) void toggleAppFullscreen(true);
+      if (fresh) {
+        clockRef.current = { banked: 0, startedAt: clockRef.current.startedAt === null ? null : performance.now() };
+        audioManager.playSfx('whoosh');
+      }
+      setPhase(fresh && mood.countdown ? 'countdown' : 'playing');
+    },
+    [mood.countdown],
+  );
+  const finishCountdown = useCallback(() => setPhase('playing'), []);
+  const pause = useCallback(() => {
+    audioManager.clearSpeechQueue();
+    setPhase('paused');
+  }, []);
+  const toTitle = useCallback(() => setPhase('title'), []);
+  const finish = useCallback(() => setPhase('over'), []);
+  const toggleFullscreen = useCallback(() => {
+    // Chosen from the HUD, so shrinking the window should not interrupt the match
+    ignoreFullscreenExitRef.current = Boolean(document.fullscreenElement);
+    void toggleAppFullscreen(!document.fullscreenElement);
+  }, []);
+
+  const value = useMemo<StageContextValue>(
+    () => ({ gameId, phase, active, clockMs, play, finishCountdown, pause, toTitle, finish, toggleFullscreen, styleSlot, setStyleSlot }),
+    [gameId, phase, active, clockMs, play, finishCountdown, pause, toTitle, finish, toggleFullscreen, styleSlot],
+  );
+
+  return (
+    <StageContext.Provider value={value}>
+      <GameArena gameId={gameId} className="vt-stage">
+        {children}
+      </GameArena>
+    </StageContext.Provider>
+  );
+};

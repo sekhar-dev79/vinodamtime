@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import type { Battle2048State } from '@vinodam/game-battle-2048';
@@ -13,26 +13,17 @@ import type { SnakeLadderState } from '@vinodam/game-snake-and-ladder';
 import type { TicTacToeState } from '@vinodam/game-tic-tac-toe';
 import type { WordHuntState } from '@vinodam/game-word-hunt';
 import { emitWithAck } from '@vinodam/multiplayer';
-import type { GenericGameStateDto, RoomDto } from '@vinodam/shared-types';
-import { Badge, Button, Card, cn } from '@vinodam/ui';
-import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+import type { GameId, GenericGameStateDto, RoomDto } from '@vinodam/shared-types';
+import { Badge, Button, cn } from '@vinodam/ui';
 import { FullscreenGameButton } from '../components/FullscreenGameButton';
 import { GameResultsCard, type ResultStanding } from '../components/GameResultsCard';
 import { useAppStore } from '../state/useAppStore';
-import {
-  C4_THEME_IDS,
-  C4_THEME_OPTIONS,
-  C4_THEMES,
-  TTT_THEME_IDS,
-  TTT_THEME_OPTIONS,
-  TTT_THEMES,
-  type C4ThemeId,
-  type TttThemeId,
-} from './classicBoardThemes';
+import { GameArena } from '../stage/GameArena';
 import { Battle2048GameView } from './Battle2048GameView';
 import { CarromGameView } from './CarromGameView';
 import { CheckersGameView } from './CheckersGameView';
 import { ChessGameView } from './ChessGameView';
+import { ConnectFourBoard, TicTacToeBoard } from './ClassicBoards';
 import { LudoGameView } from './LudoGameView';
 import { MazeRaceGameView } from './MazeRaceGameView';
 import { QuizBattleGameView } from './QuizBattleGameView';
@@ -49,11 +40,22 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
   const setRoom = useAppStore((s) => s.setRoom);
   const pushToast = useAppStore((s) => s.pushToast);
 
-  const [tttThemeId, setTttThemeId] = useBoardTheme<TttThemeId>('vt_ttt_theme_v1', TTT_THEME_IDS, 'classic');
-  const [c4ThemeId, setC4ThemeId] = useBoardTheme<C4ThemeId>('vt_c4_theme_v1', C4_THEME_IDS, 'classic');
-  const cardCls = gameFullscreen
-    ? 'p-1.5 sm:p-3 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent'
-    : 'p-3 sm:p-5 flex flex-col items-center gap-3';
+  const cardCls = 'flex w-full flex-col items-center gap-3';
+
+  // Someone watching the match end should see the winning move before the result covers it
+  const completed = state.status === 'COMPLETED';
+  const wasLiveRef = useRef(!completed);
+  const [showResult, setShowResult] = useState(completed);
+  useEffect(() => {
+    if (!completed) {
+      wasLiveRef.current = true;
+      setShowResult(false);
+      return undefined;
+    }
+    const t = setTimeout(() => setShowResult(true), wasLiveRef.current ? 1600 : 0);
+    return () => clearTimeout(t);
+  }, [completed]);
+
   const sock = connectSocket();
   const myPlayerId = session?.playerId ?? '';
   const isHost = room.hostPlayerId === myPlayerId;
@@ -85,10 +87,10 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
     setGenericGameState(null);
   };
 
+  const iWon = state.winnerPlayerIds.includes(myPlayerId);
   const winnerNames = state.winnerPlayerIds.map((id) => playerName(id)).join(', ');
 
-  // IMMEDIATELY replace the finished game board with celebratory Results!
-  if (state.status === 'COMPLETED') {
+  if (completed && showResult) {
     const gameLabelMap: Record<string, string> = {
       'tic-tac-toe': 'Tic-Tac-Toe',
       'connect-four': 'Connect Four',
@@ -169,27 +171,28 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
     }
 
     return (
-      <div className="mx-auto max-w-2xl px-3 sm:px-4 py-6 sm:py-10">
+      <GameArena gameId={state.gameType as GameId} className="flex min-h-[100dvh] items-center justify-center px-3 py-6">
         <GameResultsCard
           gameName={gameName}
-          headline={state.isDraw ? "It's a Draw!" : `${winnerNames} Wins!`}
-          subtitle={state.isDraw ? 'Close match — rematch to break the tie!' : `Room ${room.roomCode} Champion`}
-          isDraw={state.isDraw}
+          headline={state.isDraw ? "It's a draw" : iWon ? 'You win!' : `${winnerNames} ${state.winnerPlayerIds.length > 1 ? 'win' : 'wins'}!`}
+          subtitle={`Room ${room.roomCode}`}
+          kind={state.isDraw ? 'draw' : iWon ? 'win' : state.playerOrder.includes(myPlayerId) ? 'loss' : 'done'}
           standings={standings}
           onPlayAgain={isHost ? handleRematch : undefined}
-          playAgainLabel="Play Again / Rematch"
+          playAgainLabel="Rematch"
           secondaryLinkTo={`/rooms/${room.roomCode}`}
-          secondaryLinkLabel="Back to Lobby"
+          secondaryLinkLabel="Back to lobby"
         />
-      </div>
+      </GameArena>
     );
   }
 
   return (
+    <GameArena gameId={state.gameType as GameId} className="min-h-[100dvh]">
     <div
       className={cn(
-        'mx-auto w-full space-y-3',
-        gameFullscreen ? 'min-h-[100dvh] max-w-2xl px-2 sm:px-4 pt-12 pb-4 flex flex-col justify-center' : 'max-w-2xl px-3 sm:px-4 py-4 sm:py-6',
+        'relative mx-auto flex min-h-[100dvh] w-full max-w-3xl flex-col gap-3 px-3 pb-4 sm:px-4',
+        gameFullscreen ? 'justify-center pt-12' : 'pt-4',
       )}
     >
       {gameFullscreen ? (
@@ -197,11 +200,13 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
           <FullscreenGameButton />
           <div className="flex justify-center">
             <Badge tone={isMyTurn ? 'primary' : 'neutral'}>
-              {isSimultaneous
-                ? 'Live Race!'
+              {completed
+                ? 'Game over'
+                : isSimultaneous
+                ? 'Live race!'
                 : isMyTurn
-                  ? 'Your Turn!'
-                  : `${playerName(state.currentTurnPlayerId)}'s Turn`}
+                  ? 'Your turn!'
+                  : `${playerName(state.currentTurnPlayerId)}'s turn`}
             </Badge>
           </div>
         </>
@@ -212,105 +217,43 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
           </Link>
           <div className="flex items-center gap-1.5">
             <Badge tone={isMyTurn ? 'primary' : 'neutral'}>
-              {isSimultaneous
-                ? 'Live Race!'
+              {completed
+                ? 'Game over'
+                : isSimultaneous
+                ? 'Live race!'
                 : isMyTurn
-                  ? 'Your Turn!'
-                  : `${playerName(state.currentTurnPlayerId)}'s Turn`}
+                  ? 'Your turn!'
+                  : `${playerName(state.currentTurnPlayerId)}'s turn`}
             </Badge>
             <FullscreenGameButton compact />
           </div>
         </div>
       )}
 
-      {state.gameType === 'tic-tac-toe' && (() => {
-        const s = state.state as unknown as TicTacToeState;
-        const pal = TTT_THEMES[tttThemeId];
-        return (
-          <Card className={cardCls}>
-            {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Tic-Tac-Toe</h1>}
-            <BoardThemePills options={TTT_THEME_OPTIONS} value={tttThemeId} onChange={setTttThemeId} compact label="Tic-Tac-Toe board style" />
-            <div
-              className="grid gap-2 w-full max-w-[340px]"
-              style={{ gridTemplateColumns: `repeat(${s.boardSize}, minmax(0, 1fr))` }}
-            >
-              {s.board.map((cell, idx) => {
-                const sym = cell ? s.symbols[cell] : '';
-                const winCell = s.winningLine?.includes(idx);
-                return (
-                  <button
-                    key={idx}
-                    type="button"
-                    disabled={!isMyTurn || cell !== null}
-                    onClick={() => sendAction({ cellIndex: idx })}
-                    style={{
-                      backgroundColor: winCell ? pal.winBg : pal.cellBg,
-                      borderColor: winCell ? pal.winBorder : pal.cellBorder,
-                      color: winCell ? pal.winText : sym === 'X' ? pal.xColor : pal.oColor,
-                    }}
-                    className="aspect-square flex items-center justify-center rounded-2xl border-2 text-4xl font-extrabold transition-all"
-                  >
-                    {sym}
-                  </button>
-                );
-              })}
-            </div>
-          </Card>
-        );
-      })()}
+      {state.gameType === 'tic-tac-toe' && (
+        <div className={cardCls}>
+          {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Tic-Tac-Toe</h1>}
+          <TicTacToeBoard
+            state={state.state as unknown as TicTacToeState}
+            canAct={isMyTurn}
+            onPlay={(cellIndex) => void sendAction({ cellIndex })}
+          />
+        </div>
+      )}
 
-      {state.gameType === 'connect-four' && (() => {
-        const s = state.state as unknown as ConnectFourState;
-        const pal = C4_THEMES[c4ThemeId];
-        return (
-          <Card className={cardCls}>
-            {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Connect Four</h1>}
-            <BoardThemePills options={C4_THEME_OPTIONS} value={c4ThemeId} onChange={setC4ThemeId} compact label="Connect Four board style" />
-            <div className="rounded-2xl p-2.5 sm:p-3 w-full max-w-[440px] shadow-lg" style={{ backgroundColor: pal.frameBg }}>
-              <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${s.cols}, minmax(0, 1fr))` }}>
-                {Array.from({ length: s.cols }, (_, c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    disabled={!isMyTurn}
-                    onClick={() => sendAction({ col: c })}
-                    style={{ backgroundColor: pal.btnBg }}
-                    className="mb-1 rounded-lg py-1 text-xs font-bold text-white hover:brightness-110 disabled:opacity-40"
-                    aria-label={`Drop disc in column ${c + 1}`}
-                  >
-                    ▼
-                  </button>
-                ))}
-                {s.grid.flatMap((row, rIdx) =>
-                  row.map((cell, cIdx) => {
-                    const isP0 = cell === s.playerOrder[0];
-                    const isWin = s.winningCells?.some(([wr, wc]) => wr === rIdx && wc === cIdx);
-                    return (
-                      <div
-                        key={`${rIdx}-${cIdx}`}
-                        style={{
-                          backgroundColor: cell === null ? pal.slotBg : isP0 ? pal.p0Bg : pal.p1Bg,
-                          color: cell === null ? 'transparent' : isP0 ? pal.p0Fg : pal.p1Fg,
-                        }}
-                        className={cn(
-                          'aspect-square flex items-center justify-center rounded-full border-2 text-xs font-extrabold',
-                          cell === null ? 'border-transparent' : 'border-white/75',
-                          isWin && 'ring-4 ring-emerald-400',
-                        )}
-                      >
-                        {cell === null ? '' : isP0 ? '●' : '▲'}
-                      </div>
-                    );
-                  }),
-                )}
-              </div>
-            </div>
-          </Card>
-        );
-      })()}
+      {state.gameType === 'connect-four' && (
+        <div className={cardCls}>
+          {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Connect Four</h1>}
+          <ConnectFourBoard
+            state={state.state as unknown as ConnectFourState}
+            canAct={isMyTurn}
+            onDrop={(col) => void sendAction({ col })}
+          />
+        </div>
+      )}
 
       {state.gameType === 'ludo' && (
-        <Card className={cardCls}>
+        <div className={cardCls}>
           {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Ludo</h1>}
           <LudoGameView
             state={state.state as unknown as LudoState}
@@ -319,11 +262,11 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
-        </Card>
+        </div>
       )}
 
       {state.gameType === 'snake-and-ladder' && (
-        <Card className={cardCls}>
+        <div className={cardCls}>
           {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Snake &amp; Ladder</h1>}
           <SnakeLadderGameView
             state={state.state as unknown as SnakeLadderState}
@@ -332,13 +275,13 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
-        </Card>
+        </div>
       )}
 
       {state.gameType === 'carrom' && (() => {
         const s = state.state as unknown as CarromState;
         return (
-          <Card className={cardCls}>
+          <div className={cardCls}>
             {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Carrom</h1>}
             <CarromGameView
               state={s}
@@ -347,12 +290,12 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
               canAct={isMyTurn}
               onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
             />
-          </Card>
+          </div>
         );
       })()}
 
       {state.gameType === 'word-hunt' && (
-        <Card className={cardCls}>
+        <div className={cardCls}>
           {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Word Hunt</h1>}
           <WordHuntGameView
             state={state.state as unknown as WordHuntState}
@@ -360,11 +303,11 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
-        </Card>
+        </div>
       )}
 
       {state.gameType === 'quiz-battle' && (
-        <Card className={cardCls}>
+        <div className={cardCls}>
           {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Quiz Battle</h1>}
           <QuizBattleGameView
             state={state.state as unknown as QuizBattleState}
@@ -373,11 +316,11 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             playerName={playerName}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
-        </Card>
+        </div>
       )}
 
       {state.gameType === 'maze-race' && (
-        <Card className={cardCls}>
+        <div className={cardCls}>
           {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Maze Race</h1>}
           <MazeRaceGameView
             state={state.state as unknown as MazeRaceState}
@@ -386,11 +329,11 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
-        </Card>
+        </div>
       )}
 
       {state.gameType === 'battle-2048' && (
-        <Card className={cardCls}>
+        <div className={cardCls}>
           {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">2048 Battle</h1>}
           <Battle2048GameView
             state={state.state as unknown as Battle2048State}
@@ -399,11 +342,11 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
-        </Card>
+        </div>
       )}
 
       {state.gameType === 'chess' && (
-        <Card className={cardCls}>
+        <div className={cardCls}>
           {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Chess</h1>}
           <ChessGameView
             state={state.state as unknown as ChessState}
@@ -412,11 +355,11 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
-        </Card>
+        </div>
       )}
 
       {state.gameType === 'checkers' && (
-        <Card className={cardCls}>
+        <div className={cardCls}>
           {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold">Checkers</h1>}
           <CheckersGameView
             state={state.state as unknown as CheckersState}
@@ -425,8 +368,9 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
-        </Card>
+        </div>
       )}
     </div>
+    </GameArena>
   );
 };

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
@@ -10,89 +10,22 @@ import {
   ShieldCheck,
   Sparkles,
   Users,
-  WifiOff,
 } from 'lucide-react';
 import { GAME_CATALOG } from '@vinodam/config';
-import type { GameCatalogItem } from '@vinodam/shared-types';
 import { Badge, Button, Card } from '@vinodam/ui';
-import { GameArtwork } from '../components/GameArtwork';
+import { GamePoster, PosterGrid } from '../components/GamePoster';
 import { useT } from '../lib/i18n';
+import { loadGameRecords, recentGameIds } from '../stage/records';
 import { useAppStore } from '../state/useAppStore';
-
-const GameCatalogCard: React.FC<{ game: GameCatalogItem }> = ({ game }) => {
-  const isAvailable = game.status === 'available';
-  return (
-    <Card className="group flex h-full flex-col overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
-      <div className="p-3 pb-0">
-        <GameArtwork gameId={game.id} className="h-28 w-full" />
-      </div>
-      <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h3 className="font-display text-lg font-bold leading-snug">{game.name}</h3>
-            {game.teluguName && (
-              <p className="text-xs font-medium text-[var(--vt-fg-muted)]">{game.teluguName}</p>
-            )}
-          </div>
-          {!isAvailable ? (
-            <Badge tone="warning">Coming Soon</Badge>
-          ) : game.offlineCapable ? (
-            <Badge tone="success">
-              <WifiOff className="h-3 w-3" /> Offline
-            </Badge>
-          ) : (
-            <Badge tone="primary">Online</Badge>
-          )}
-        </div>
-
-        <p className="mt-2 flex-1 text-sm text-[var(--vt-fg-muted)] leading-relaxed">
-          {game.shortDescription}
-        </p>
-
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[var(--vt-fg-muted)]">
-          <span className="inline-flex items-center gap-1 rounded-md bg-[var(--vt-surface-muted)] px-2 py-0.5 font-medium">
-            <Users className="h-3 w-3" /> {game.recommendedPlayers}
-          </span>
-          <span className="rounded-md bg-[var(--vt-surface-muted)] px-2 py-0.5 font-medium">
-            {game.approxDurationMinutes}
-          </span>
-        </div>
-
-        <div className="mt-4 flex gap-2">
-          {isAvailable ? (
-            <Link
-              to={
-                game.supportedModes.includes('online_private')
-                  ? `/rooms/create?game=${game.id}`
-                  : `/solo/${game.id}`
-              }
-              className="flex-1"
-            >
-              <Button variant="primary" size="sm" className="w-full">
-                Play
-              </Button>
-            </Link>
-          ) : (
-            <Button variant="secondary" size="sm" className="flex-1" disabled>
-              Coming Soon
-            </Button>
-          )}
-          <Link to={`/games/${game.id}`}>
-            <Button variant="outline" size="sm">
-              Rules
-            </Button>
-          </Link>
-        </div>
-      </div>
-    </Card>
-  );
-};
 
 export const HomePage: React.FC = () => {
   const { t } = useT();
   const installPrompt = useAppStore((s) => s.installPrompt);
   const setInstallPrompt = useAppStore((s) => s.setInstallPrompt);
   const reducedMotion = useAppStore((s) => s.preferences.reducedMotion);
+
+  const [records] = useState(loadGameRecords);
+  const recent = recentGameIds(records, 4).flatMap((id) => GAME_CATALOG.filter((g) => g.id === id));
 
   const partyTraditional = GAME_CATALOG.filter((g) => g.status === 'available' && (g.category === 'traditional' || g.category === 'party'));
   const strategyMind = GAME_CATALOG.filter((g) => g.status === 'available' && g.category === 'strategy');
@@ -211,6 +144,17 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
+      {recent.length > 0 && (
+        <section aria-labelledby="recent-heading">
+          <h2 id="recent-heading" className="mb-4 font-display text-2xl font-extrabold">Jump back in</h2>
+          <PosterGrid>
+            {recent.map((g) => (
+              <GamePoster key={g.id} game={g} record={records[g.id]} />
+            ))}
+          </PosterGrid>
+        </section>
+      )}
+
       {/* Party & Traditional */}
       <section aria-labelledby="party-heading">
         <div className="mb-4 flex items-end justify-between gap-2">
@@ -224,11 +168,11 @@ export const HomePage: React.FC = () => {
             See all ({GAME_CATALOG.length}) →
           </Link>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <PosterGrid>
           {partyTraditional.map((g) => (
-            <GameCatalogCard key={g.id} game={g} />
+            <GamePoster key={g.id} game={g} record={records[g.id]} showActions />
           ))}
-        </div>
+        </PosterGrid>
       </section>
 
       {/* Mind & Strategy */}
@@ -244,11 +188,11 @@ export const HomePage: React.FC = () => {
             Explore →
           </Link>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <PosterGrid>
           {strategyMind.map((g) => (
-            <GameCatalogCard key={g.id} game={g} />
+            <GamePoster key={g.id} game={g} record={records[g.id]} showActions />
           ))}
-        </div>
+        </PosterGrid>
       </section>
 
       {/* Logic Puzzles */}
@@ -264,11 +208,11 @@ export const HomePage: React.FC = () => {
             Solo Hub →
           </Link>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <PosterGrid>
           {logicPuzzles.map((g) => (
-            <GameCatalogCard key={g.id} game={g} />
+            <GamePoster key={g.id} game={g} record={records[g.id]} showActions />
           ))}
-        </div>
+        </PosterGrid>
       </section>
 
       {/* Brain, Word & Quick Reflex */}
@@ -284,11 +228,11 @@ export const HomePage: React.FC = () => {
             Offline Hub →
           </Link>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <PosterGrid>
           {brainQuick.map((g) => (
-            <GameCatalogCard key={g.id} game={g} />
+            <GamePoster key={g.id} game={g} record={records[g.id]} showActions />
           ))}
-        </div>
+        </PosterGrid>
       </section>
 
       {/* How It Works + Fair Play */}

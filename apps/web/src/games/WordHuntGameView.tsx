@@ -4,6 +4,7 @@ import { audioManager } from '@vinodam/audio';
 import { resolveStraightLineCells, type WordHuntAction, type WordHuntState } from '@vinodam/game-word-hunt';
 import { Badge, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+import { useOptionalStage } from '../stage/GameStage';
 import { useAppStore } from '../state/useAppStore';
 
 type WordThemeId = 'classic' | 'parchment' | 'midnight' | 'emerald' | 'rose';
@@ -139,6 +140,8 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
   const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [themeId, setThemeId] = useBoardTheme<WordThemeId>('vt_wordhunt_theme_v1', WORD_THEME_IDS, 'classic');
   const pal = WORD_THEMES[themeId];
+  const onStage = useOptionalStage() !== null;
+  const dragRef = useRef<{ from: number; to: number } | null>(null);
   const [startIdx, setStartIdx] = useState<number | null>(null);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const prevFoundRef = useRef(state.foundCount);
@@ -166,6 +169,64 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
     return new Set<number>(line ?? [startIdx]);
   }, [startIdx, hoverIdx, state.gridSize]);
 
+  const claim = (from: number, to: number) => {
+    const line = resolveStraightLineCells(state.gridSize, from, to) ?? [];
+    const text = line.map((i) => state.grid[i]).join('');
+    const reversed = line.slice().reverse().map((i) => state.grid[i]).join('');
+    if (!state.words.some((w) => !w.foundBy && (w.word === text || w.word === reversed))) audioManager.playSfx('error');
+    onAction({ type: 'claim_word', startIdx: from, endIdx: to });
+    setStartIdx(null);
+    setHoverIdx(null);
+  };
+
+  const cellFromPoint = (x: number, y: number): number | null => {
+    const cell = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-cell]');
+    return cell ? Number(cell.dataset.cell) : null;
+  };
+
+  // Swipes are rarely perfectly straight, so pull the end onto the nearest of the eight directions
+  const snapToLine = (from: number, to: number): number => {
+    const n = state.gridSize;
+    const r0 = Math.floor(from / n);
+    const c0 = from % n;
+    const dr = Math.floor(to / n) - r0;
+    const dc = (to % n) - c0;
+    const angle = Math.round(Math.atan2(dr, dc) / (Math.PI / 4)) * (Math.PI / 4);
+    const stepR = Math.round(Math.sin(angle));
+    const stepC = Math.round(Math.cos(angle));
+    let len = Math.max(Math.abs(dr), Math.abs(dc));
+    const inside = (v: number) => v >= 0 && v < n;
+    while (len > 0 && !(inside(r0 + stepR * len) && inside(c0 + stepC * len))) len--;
+    return (r0 + stepR * len) * n + c0 + stepC * len;
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    const idx = cellFromPoint(e.clientX, e.clientY);
+    if (idx === null || !canAct) return;
+    dragRef.current = { from: idx, to: idx };
+    // Touch captures the first cell by default, which would hide the cells passed over
+    (e.target as Element).releasePointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const idx = cellFromPoint(e.clientX, e.clientY);
+    if (idx === null) return;
+    const to = snapToLine(drag.from, idx);
+    if (to === drag.to) return;
+    drag.to = to;
+    setStartIdx(drag.from);
+    setHoverIdx(to);
+    audioManager.playSfx('step');
+  };
+  const onPointerUp = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (!drag) return;
+    if (drag.from !== drag.to) claim(drag.from, drag.to);
+    else handleCellTap(drag.from);
+  };
+
   const handleCellTap = (idx: number) => {
     if (!canAct || state.foundCount >= state.words.length) return;
     if (startIdx === null) {
@@ -180,9 +241,7 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
     }
     const line = resolveStraightLineCells(state.gridSize, startIdx, idx);
     if (line && line.length >= 2) {
-      onAction({ type: 'claim_word', startIdx, endIdx: idx });
-      setStartIdx(null);
-      setHoverIdx(null);
+      claim(startIdx, idx);
     } else {
       // Switch selection cleanly to the new cell
       setStartIdx(idx);
@@ -191,13 +250,15 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col items-center gap-3 w-full">
-      <div className="w-full max-w-[440px] flex items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-2">
-        <span className="text-xs sm:text-sm font-extrabold truncate">{state.lastEvent}</span>
-        <Badge tone={state.foundCount >= state.words.length ? 'success' : 'primary'}>
-          {state.foundCount}/{state.words.length}
-        </Badge>
-      </div>
+    <div className="vt-split">
+      {!onStage && (
+        <div className="w-full max-w-[var(--vt-board,440px)] flex items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-2">
+          <span className="text-xs sm:text-sm font-extrabold truncate">{state.lastEvent}</span>
+          <Badge tone={state.foundCount >= state.words.length ? 'success' : 'primary'}>
+            {state.foundCount}/{state.words.length}
+          </Badge>
+        </div>
+      )}
 
       <BoardThemePills
         options={WORD_THEME_OPTIONS}
@@ -209,7 +270,11 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
 
       {/* Letter / Grapheme Grid */}
       <div
-        className="grid gap-1 w-full max-w-[440px] rounded-2xl border-2 p-2 shadow-md select-none"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => { dragRef.current = null; setStartIdx(null); setHoverIdx(null); }}
+        className="vt-split-board vt-cq grid touch-none select-none gap-1 rounded-2xl border-2 p-2 shadow-2xl"
         style={{
           gridTemplateColumns: `repeat(${state.gridSize}, minmax(0, 1fr))`,
           backgroundColor: pal.frameBg,
@@ -224,7 +289,9 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
             <button
               key={idx}
               type="button"
-              onClick={() => handleCellTap(idx)}
+              data-cell={idx}
+              // Pointers are handled on the grid; a click without one comes from the keyboard
+              onClick={(e) => { if (e.detail === 0) handleCellTap(idx); }}
               onMouseEnter={() => { if (startIdx !== null) setHoverIdx(idx); }}
               style={{
                 backgroundColor: isStart ? pal.startBg : isPreview ? pal.previewBg : isFound ? pal.foundBg : pal.cellBg,
@@ -232,7 +299,7 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
                 color: isStart ? pal.startFg : isPreview ? pal.previewFg : isFound ? pal.foundFg : pal.cellFg,
               }}
               className={cn(
-                'aspect-square flex items-center justify-center rounded-lg border text-sm sm:text-base font-extrabold transition-all',
+                'aspect-square flex items-center justify-center rounded-lg border text-[5cqw] font-extrabold leading-none transition-colors duration-100',
                 isStart && 'scale-105',
               )}
             >
@@ -249,7 +316,7 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
       )}
 
       {/* Word Checklist */}
-      <div className="flex flex-wrap justify-center gap-1.5 w-full max-w-[440px]">
+      <div className="vt-split-side vt-words flex flex-wrap justify-center gap-1.5">
         {state.words.map((w) => (
           <span
             key={w.word}
@@ -271,7 +338,7 @@ export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
 
       {/* Live Scores */}
       {state.playerOrder.length > 1 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 w-full max-w-[440px]">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 w-full max-w-[var(--vt-board,440px)]">
           {state.playerOrder
             .slice()
             .sort((a, b) => (state.scores[b] ?? 0) - (state.scores[a] ?? 0))

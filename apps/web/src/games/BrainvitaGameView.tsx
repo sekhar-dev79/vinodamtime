@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Lightbulb, RotateCcw, Undo2 } from 'lucide-react';
+import { Lightbulb, Undo2 } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import {
   applyBrainvitaMove,
@@ -9,10 +9,11 @@ import {
   undoBrainvitaMove,
   type BrainvitaVariant,
 } from '@vinodam/game-brainvita';
-import { Badge, Button, cn } from '@vinodam/ui';
+import { Button, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
-import { GameResultsCard } from '../components/GameResultsCard';
-import { useAppStore } from '../state/useAppStore';
+import { GameScreen } from '../stage/GameScreen';
+import { StageOptions, useStage } from '../stage/GameStage';
+import { StageOption } from '../stage/StageOption';
 
 type MarbleColor = 'sky' | 'amber' | 'ruby' | 'pearl' | 'mint';
 type BrainvitaBoardId = 'emerald' | 'teak' | 'galaxy' | 'marble' | 'royal';
@@ -84,8 +85,14 @@ const MARBLE_STYLES: Record<MarbleColor, { label: string; grad: string; rimDark:
   mint: { label: 'Mint', grad: 'radial-gradient(circle at 32% 28%, #ECFDF5 0%, #34D399 48%, #047857 100%)', rimDark: '#A7F3D0', rimLight: '#065F46' },
 };
 
+const VARIANTS = [
+  { id: 'classic-english', label: 'Classic, 33' },
+  { id: 'european', label: 'European, 37' },
+  { id: 'mini-plus', label: 'Mini' },
+] as const satisfies ReadonlyArray<{ id: BrainvitaVariant; label: string }>;
+
 export const BrainvitaGameView: React.FC = () => {
-  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const stage = useStage();
   const [boardId, setBoardId] = useBoardTheme<BrainvitaBoardId>('vt_brainvita_board_v1', BRAINVITA_BOARD_IDS, 'emerald');
   const [variant, setVariant] = useState<BrainvitaVariant>('classic-english');
   const [marbleColor, setMarbleColor] = useState<MarbleColor>('sky');
@@ -108,7 +115,7 @@ export const BrainvitaGameView: React.FC = () => {
   };
 
   const handleTap = (idx: number) => {
-    audioManager.unlock();
+    if (!stage.active || state.completed) return;
     const cell = state.board[idx];
     if (selected !== null && validTargets.has(idx)) {
       const mv = legal.find((m) => m.from === selected && m.to === idx)!;
@@ -136,86 +143,64 @@ export const BrainvitaGameView: React.FC = () => {
     audioManager.playSfx('step');
   };
 
-  if (state.completed) {
-    const rating = getBrainvitaRating(state.marblesLeft);
-    return (
-      <GameResultsCard
-        gameName="Brainvita"
-        headline={rating.title}
-        subtitle={rating.subtitle}
-        isDraw={!state.won}
-        stats={[
-          { label: 'Marbles Left', value: state.marblesLeft },
-          { label: 'Moves', value: state.movesCount },
-        ]}
-        onPlayAgain={() => reset()}
-        secondaryLinkTo="/solo"
-        secondaryLinkLabel="All Solo Games"
-      />
-    );
-  }
-
+  const rating = state.completed ? getBrainvitaRating(state.marblesLeft) : null;
   const boardStyle = BRAINVITA_BOARDS[boardId];
   const marbleStyle = MARBLE_STYLES[marbleColor];
-  const isLocked = state.movesCount > 0 && !state.completed;
 
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full max-w-[420px] mx-auto">
-      {!gameFullscreen && (
+    <GameScreen
+      variant={VARIANTS.find((v) => v.id === variant)!.label}
+      status={state.completed ? 'No jumps left' : `${state.marblesLeft} marbles left`}
+      setup={
         <>
-          <div className="flex flex-wrap justify-center gap-1.5">
-            {([
-              ['classic-english', 'Classic (33)'],
-              ['european', 'European (37)'],
-              ['mini-plus', 'Mini Starter'],
-            ] as const).map(([id, label]) => (
-              <Button
-                key={id}
-                size="sm"
-                variant={variant === id ? 'primary' : 'outline'}
-                disabled={isLocked}
-                onClick={() => reset(id)}
-                title={isLocked ? 'Locked during active game — tap Reset to switch board' : undefined}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-          <BoardThemePills
-            options={BRAINVITA_BOARD_OPTIONS}
-            value={boardId}
-            onChange={setBoardId}
-            compact
-            label="Brainvita board style"
-          />
+          <StageOption label="Board" options={VARIANTS} value={variant} onChange={reset} />
+          <BoardThemePills options={BRAINVITA_BOARD_OPTIONS} value={boardId} onChange={setBoardId} label="Brainvita board style" />
         </>
-      )}
-
-      <div className="w-full flex items-center justify-between text-xs font-bold tabular-nums px-1">
-        <Badge tone="primary">Marbles: {state.marblesLeft}</Badge>
-        {!gameFullscreen && (
-          <div className="flex gap-1">
+      }
+      result={
+        rating
+          ? {
+              kind: state.won ? 'win' : 'done',
+              headline: rating.title,
+              subtitle: rating.subtitle,
+              score: { value: state.marblesLeft, label: `${state.marblesLeft} left`, better: 'low' },
+              stats: [
+                { label: 'Marbles left', value: state.marblesLeft },
+                { label: 'Moves', value: state.movesCount },
+              ],
+            }
+          : null
+      }
+      onRestart={() => reset()}
+    >
+      <StageOptions>
+        <div>
+          <p className="px-1 text-xs font-bold text-[var(--vt-fg-muted)]">
+            Marbles: <span className="text-white">{marbleStyle.label}</span>
+          </p>
+          <div role="group" aria-label="Marble colour" className="mt-1 flex gap-0.5">
             {(Object.keys(MARBLE_STYLES) as MarbleColor[]).map((m) => (
               <button
                 key={m}
                 type="button"
-                onClick={() => setMarbleColor(m)}
-                className={cn(
-                  'h-6 w-6 rounded-full border-2 transition-transform',
-                  marbleColor === m ? 'border-[var(--vt-fg)] scale-110' : 'border-transparent',
-                )}
-                style={{ background: MARBLE_STYLES[m].grad }}
+                aria-pressed={marbleColor === m}
                 aria-label={`${MARBLE_STYLES[m].label} marbles`}
-              />
+                onClick={() => setMarbleColor(m)}
+                className="inline-flex h-11 w-11 items-center justify-center"
+              >
+                <span
+                  className={cn('h-8 w-8 rounded-full border-2', marbleColor === m ? 'scale-110 border-white' : 'border-transparent')}
+                  style={{ background: MARBLE_STYLES[m].grad }}
+                />
+              </button>
             ))}
           </div>
-        )}
-        <Badge tone="neutral">Moves: {state.movesCount}</Badge>
-      </div>
-
+        </div>
+      </StageOptions>
+      <div className="vt-split">
       {/* Round Wooden / Royal / Midnight Brainvita Board */}
       <div
-        className="w-full aspect-square rounded-full p-5 sm:p-7 flex items-center justify-center shadow-2xl border-4 overflow-visible"
+        className="vt-split-board aspect-square rounded-full p-[7%] flex items-center justify-center shadow-2xl border-4 overflow-visible"
         style={{ background: boardStyle.bg, borderColor: boardStyle.border }}
       >
         <div
@@ -265,23 +250,23 @@ export const BrainvitaGameView: React.FC = () => {
         </div>
       </div>
 
-      {!gameFullscreen && (
-        <p className="text-xs text-[var(--vt-fg-muted)] text-center">
-          Jump one marble horizontally or vertically over another into an empty hole. Goal: leave just <strong>1 marble</strong>!
-        </p>
-      )}
-
-      <div className="flex gap-2">
-        <Button size="sm" variant="outline" onClick={() => { setState(undoBrainvitaMove(state)); setSelected(null); }} disabled={state.history.length === 0}>
-          <Undo2 className="h-4 w-4" /> Undo
-        </Button>
-        <Button size="sm" variant="secondary" onClick={handleHint}>
-          <Lightbulb className="h-4 w-4" /> Hint
-        </Button>
-        <Button size="sm" variant="ghost" onClick={() => reset()}>
-          <RotateCcw className="h-4 w-4" /> Reset
-        </Button>
+        <div className="vt-split-side flex justify-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              setState(undoBrainvitaMove(state));
+              setSelected(null);
+              setHintMove(null);
+            }}
+            disabled={state.history.length === 0}
+          >
+            <Undo2 className="h-4 w-4" /> Undo
+          </Button>
+          <Button variant="outline" onClick={handleHint}>
+            <Lightbulb className="h-4 w-4" /> Hint
+          </Button>
+        </div>
       </div>
-    </div>
+    </GameScreen>
   );
 };

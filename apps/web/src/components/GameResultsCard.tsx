@@ -1,8 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Handshake, PartyPopper, RotateCcw, Share2, Sparkles, Trophy } from 'lucide-react';
+import { Award, Flame, Handshake, RotateCcw, Share2, SlidersHorizontal, Swords, Trophy } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
-import { Badge, Button, Card, cn } from '@vinodam/ui';
+import { Button, Card, cn } from '@vinodam/ui';
 import { useAppStore } from '../state/useAppStore';
 
 export interface ResultStatItem {
@@ -21,28 +21,36 @@ export interface GameResultsCardProps {
   gameName: string;
   headline: string;
   subtitle?: string;
-  isDraw?: boolean;
+  /** How the match ended for the person looking at this screen */
+  kind?: 'win' | 'loss' | 'draw' | 'done';
+  newBest?: boolean;
+  /** Current winning streak, shown from the second win */
+  streak?: number;
+  /** Play confetti and fanfare on mount (the solo stage choreographs its own) */
+  celebrate?: boolean;
   stats?: ReadonlyArray<ResultStatItem>;
   standings?: ReadonlyArray<ResultStanding>;
   onPlayAgain?: () => void;
   playAgainLabel?: string;
+  onChangeSetup?: () => void;
   secondaryLinkTo?: string;
   secondaryLinkLabel?: string;
 }
 
-/**
- * Celebratory immediate game-over screen that replaces the game board the moment a match finishes.
- * Automatically triggers full-screen confetti celebration and fanfare SFX once per completion!
- */
+/** Game-over card: trophy for a win, handshake for a draw, and an honest rematch prompt for a loss. */
 export const GameResultsCard: React.FC<GameResultsCardProps> = ({
   gameName,
   headline,
   subtitle,
-  isDraw = false,
+  kind = 'win',
+  newBest = false,
+  streak = 0,
+  celebrate = true,
   stats = [],
   standings = [],
   onPlayAgain,
   playAgainLabel = 'Play Again',
+  onChangeSetup,
   secondaryLinkTo = '/games',
   secondaryLinkLabel = 'All Games',
 }) => {
@@ -51,12 +59,17 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
   const celebratedRef = useRef(false);
 
   useEffect(() => {
-    if (celebratedRef.current) return;
+    if (!celebrate || celebratedRef.current) return;
     celebratedRef.current = true;
-    triggerCelebration();
+    // Confetti in the face of whoever just lost is not a celebration
+    if (kind === 'win' || kind === 'done') triggerCelebration();
     audioManager.unlock();
-    audioManager.playSfx(isDraw ? 'complete' : 'winner');
-  }, [triggerCelebration, isDraw]);
+    audioManager.playSfx(kind === 'draw' ? 'complete' : kind === 'loss' ? 'defeat' : 'winner');
+  }, [celebrate, triggerCelebration, kind]);
+
+  const isDraw = kind === 'draw';
+  const isLoss = kind === 'loss';
+  const Emblem = isDraw ? Handshake : isLoss ? Swords : Trophy;
 
   const handleShare = async () => {
     const text = `🎉 ${gameName} on VinodamTime — ${headline}${subtitle ? ` (${subtitle})` : ''}! Play together at ${window.location.origin}`;
@@ -69,34 +82,34 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
   };
 
   return (
-    <Card className="relative overflow-hidden w-full max-w-lg mx-auto p-6 sm:p-8 text-center space-y-5 border-2 border-[var(--vt-gold)]/70 shadow-2xl vt-ball-pop">
-      {/* Soft radial celebratory glow behind trophy */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 h-56 w-56 rounded-full opacity-30 blur-2xl"
-        style={{ background: 'radial-gradient(circle, #FACC15 0%, var(--vt-primary) 55%, transparent 75%)' }}
-      />
-
-      <div className="relative space-y-2.5">
-        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500 shadow-[0_10px_28px_rgba(245,158,11,0.45)] ring-4 ring-white/80">
-          {isDraw ? (
-            <Handshake className="h-10 w-10 text-amber-950" />
-          ) : (
-            <Trophy className="h-10 w-10 text-amber-950" />
+    <Card className="relative w-full max-w-md mx-auto p-6 sm:p-8 text-center space-y-5 vt-ball-pop">
+      <div className="space-y-3">
+        <div
+          className={cn(
+            'mx-auto flex h-20 w-20 items-center justify-center rounded-full ring-4',
+            isLoss
+              ? 'bg-[var(--vt-surface-muted)] text-[var(--vt-fg-muted)] ring-[var(--vt-border)]'
+              : 'bg-gradient-to-b from-yellow-200 via-amber-400 to-orange-500 text-amber-950 ring-white/80 shadow-[0_10px_28px_rgba(245,158,11,0.45)]',
           )}
+        >
+          <Emblem className="h-10 w-10" />
         </div>
-
-        <div className="inline-flex items-center gap-1.5">
-          <Badge tone={isDraw ? 'warning' : 'success'}>
-            <Sparkles className="h-3 w-3" /> {gameName} Complete
-          </Badge>
-        </div>
-
-        <h1 className="vt-heading text-2xl sm:text-3xl font-extrabold leading-tight flex items-center justify-center gap-2">
-          <PartyPopper className="h-6 w-6 text-amber-500 shrink-0" />
-          <span>{headline}</span>
-        </h1>
+        <h1 className="vt-heading text-3xl sm:text-4xl font-extrabold leading-tight text-balance">{headline}</h1>
         {subtitle && <p className="text-sm font-medium text-[var(--vt-fg-muted)]">{subtitle}</p>}
+        {(newBest || streak > 1) && (
+          <p className="flex flex-wrap justify-center gap-2 text-sm font-extrabold">
+            {newBest && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--vt-primary)] px-3 py-1 text-[var(--vt-primary-fg)]">
+                <Trophy className="h-4 w-4" /> New personal best
+              </span>
+            )}
+            {streak > 1 && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--vt-accent)] px-3 py-1 text-[var(--vt-accent-fg)]">
+                <Flame className="h-4 w-4" /> {streak} wins in a row
+              </span>
+            )}
+          </p>
+        )}
       </div>
 
       {/* Stats Grid */}
@@ -104,7 +117,7 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
         <div className={cn('grid gap-2.5', stats.length === 1 ? 'grid-cols-1' : stats.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
           {stats.map((st) => (
             <div key={st.label} className="rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] p-3">
-              <span className="block text-[10px] font-bold uppercase tracking-wide text-[var(--vt-fg-muted)]">
+              <span className="block text-xs font-bold text-[var(--vt-fg-muted)]">
                 {st.label}
               </span>
               <span className="font-display text-lg sm:text-xl font-extrabold text-[var(--vt-primary)] tabular-nums">
@@ -118,8 +131,8 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
       {/* Ranked Leaderboard / Standings */}
       {standings.length > 0 && (
         <div className="space-y-2 text-left">
-          <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--vt-fg-muted)] text-center">
-            Final Standings
+          <p className="text-xs font-bold text-[var(--vt-fg-muted)] text-center">
+            Final standings
           </p>
           {standings.map((row, idx) => (
             <div
@@ -156,18 +169,25 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
       )}
 
       {/* Actions */}
-      <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+      <div className="space-y-2.5 pt-1">
         {onPlayAgain && (
-          <Button size="lg" variant="primary" onClick={onPlayAgain} className="flex-1 min-w-[140px]">
-            <RotateCcw className="h-4 w-4" /> {playAgainLabel}
+          <Button size="lg" variant="primary" autoFocus onClick={onPlayAgain} className="w-full">
+            <RotateCcw className="h-5 w-5" /> {playAgainLabel}
           </Button>
         )}
-        <Button size="lg" variant="outline" onClick={handleShare}>
-          <Share2 className="h-4 w-4" /> Share
-        </Button>
-        <Link to={secondaryLinkTo}>
-          <Button size="lg" variant="secondary">{secondaryLinkLabel}</Button>
-        </Link>
+        <div className="flex flex-wrap justify-center gap-2">
+          {onChangeSetup && (
+            <Button variant="secondary" onClick={onChangeSetup} className="flex-1">
+              <SlidersHorizontal className="h-4 w-4" /> New setup
+            </Button>
+          )}
+          <Button variant="secondary" onClick={handleShare} className="flex-1">
+            <Share2 className="h-4 w-4" /> Share
+          </Button>
+          <Link to={secondaryLinkTo} className="flex-1">
+            <Button variant="secondary" className="w-full">{secondaryLinkLabel}</Button>
+          </Link>
+        </div>
       </div>
     </Card>
   );

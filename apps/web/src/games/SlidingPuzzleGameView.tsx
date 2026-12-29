@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { RotateCcw } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import type { RandomSource } from '@vinodam/fairness';
 import { createSlidingPuzzleState, slideTile } from '@vinodam/game-sliding-puzzle';
-import { Badge, Button, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
-import { GameResultsCard } from '../components/GameResultsCard';
-import { useAppStore } from '../state/useAppStore';
+import { formatClock, GameScreen } from '../stage/GameScreen';
+import { useStage } from '../stage/GameStage';
+import { StageOption } from '../stage/StageOption';
 
 type SlidingThemeId = 'amber-wood' | 'ocean' | 'midnight' | 'sakura' | 'emerald';
 
@@ -95,133 +94,123 @@ const SLIDING_THEME_OPTIONS = SLIDING_THEME_IDS.map((id) => ({
   isDark: SLIDING_THEMES[id].isDark,
 }));
 
+const SIZES = [
+  { id: 3, label: '3×3' },
+  { id: 4, label: '4×4' },
+  { id: 5, label: '5×5' },
+];
+
 export const SlidingPuzzleGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
-  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const stage = useStage();
   const [themeId, setThemeId] = useBoardTheme<SlidingThemeId>('vt_sliding_theme_v1', SLIDING_THEME_IDS, 'amber-wood');
-  const [size, setSize] = useState<3 | 4 | 5>(4);
+  const [size, setSize] = useState(4);
   const [state, setState] = useState(() => createSlidingPuzzleState(4, rng));
-  const [elapsed, setElapsed] = useState(0);
+  const [finalMs, setFinalMs] = useState(0);
 
-  useEffect(() => {
-    if (state.solved || state.moves === 0) return undefined;
-    const t = setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [state.solved, state.moves]);
-
-  const reset = (sz: 3 | 4 | 5 = size) => {
+  const reset = (sz = size) => {
     setSize(sz);
-    setState(createSlidingPuzzleState(sz, rng));
-    setElapsed(0);
+    setState(createSlidingPuzzleState(sz as 3 | 4 | 5, rng));
   };
 
   const handleTap = (idx: number) => {
-    audioManager.unlock();
+    if (!stage.active || state.solved) return;
     const next = slideTile(state, idx);
-    if (next !== state) {
-      audioManager.playSfx(next.solved ? 'winner' : 'step');
-      setState(next);
-    }
+    if (next === state) return;
+    if (next.solved) setFinalMs(stage.clockMs());
+    audioManager.playSfx(next.solved ? 'winner' : 'step');
+    setState(next);
   };
 
-  if (state.solved) {
-    return (
-      <GameResultsCard
-        gameName="15-Puzzle"
-        headline="All Tiles Ordered!"
-        subtitle={`Solved ${size}×${size} sliding puzzle cleanly!`}
-        stats={[
-          { label: 'Moves', value: state.moves },
-          { label: 'Time', value: `${elapsed}s` },
-        ]}
-        onPlayAgain={() => reset()}
-        secondaryLinkTo="/solo"
-        secondaryLinkLabel="All Solo Games"
-      />
-    );
-  }
+  // An arrow pushes the tile on the far side of the gap in that direction
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const gap = state.tiles.indexOf(0);
+      const row = Math.floor(gap / size);
+      const col = gap % size;
+      const source: Record<string, number | false> = {
+        ArrowUp: row < size - 1 && gap + size,
+        ArrowDown: row > 0 && gap - size,
+        ArrowLeft: col < size - 1 && gap + 1,
+        ArrowRight: col > 0 && gap - 1,
+      };
+      if (!stage.active || !(e.key in source)) return;
+      e.preventDefault();
+      const idx = source[e.key];
+      if (typeof idx === 'number') handleTap(idx);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   const pal = SLIDING_THEMES[themeId];
-  const isLocked = state.moves > 0 && !state.solved;
+  const inPlace = state.tiles.filter((v, i) => v === i + 1).length;
+  const cell = 100 / size;
 
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full max-w-[380px] mx-auto">
-      {!gameFullscreen && (
+    <GameScreen
+      variant={`${size}×${size}`}
+      status={state.solved ? 'In order!' : `${state.moves} moves, ${inPlace} of ${size * size - 1} in place`}
+      setup={
         <>
-          <div className="flex flex-wrap justify-center gap-1.5">
-            {([
-              [3, '3×3 Easy'],
-              [4, '4×4 Classic'],
-              [5, '5×5 Master'],
-            ] as const).map(([sz, label]) => (
-              <Button
-                key={sz}
-                size="sm"
-                variant={size === sz ? 'primary' : 'outline'}
-                disabled={isLocked}
-                onClick={() => reset(sz)}
-                title={isLocked ? 'Locked during active game — tap Shuffle to change' : undefined}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-          <BoardThemePills
-            options={SLIDING_THEME_OPTIONS}
-            value={themeId}
-            onChange={setThemeId}
-            compact
-            label="15-Puzzle board style"
-          />
+          <StageOption label="Grid" options={SIZES} value={size} onChange={reset} />
+          <BoardThemePills options={SLIDING_THEME_OPTIONS} value={themeId} onChange={setThemeId} label="Sliding puzzle board style" />
         </>
-      )}
-
-      <div className="w-full flex items-center justify-between text-xs font-bold tabular-nums px-1">
-        <Badge tone="primary">Moves: {state.moves}</Badge>
-        <Badge tone="neutral">⏱ {elapsed}s</Badge>
-      </div>
-
-      <div
-        className="w-full aspect-square rounded-2xl p-2.5 shadow-xl"
-        style={{ backgroundColor: pal.frame }}
-      >
-        <div
-          className="grid h-full w-full gap-1.5"
-          style={{
-            gridTemplateColumns: `repeat(${size}, minmax(0, 1fr))`,
-            gridTemplateRows: `repeat(${size}, minmax(0, 1fr))`,
-          }}
-        >
-          {state.tiles.map((val, idx) => {
-            if (val === 0) return <div key={`empty-${idx}`} className="rounded-xl bg-black/35 shadow-inner" />;
-            const correctSpot = val === idx + 1;
-            return (
-              <button
-                key={val}
-                type="button"
-                onClick={() => handleTap(idx)}
-                style={{
-                  background: correctSpot ? pal.okBg : pal.tileBg,
-                  borderColor: correctSpot ? pal.okBorder : pal.tileBorder,
-                  color: correctSpot ? pal.okFg : pal.tileFg,
-                }}
-                className={cn(
-                  'flex items-center justify-center rounded-xl border-2 font-display font-extrabold tabular-nums shadow-md transition-transform active:scale-95',
-                  size === 5 ? 'text-xl' : size === 4 ? 'text-2xl' : 'text-3xl',
-                )}
-              >
-                {val}
-              </button>
-            );
-          })}
+      }
+      result={
+        state.solved
+          ? {
+              kind: 'done',
+              headline: 'All in order!',
+              score: { value: finalMs, label: formatClock(finalMs), better: 'low' },
+              stats: [
+                { label: 'Time', value: formatClock(finalMs) },
+                { label: 'Moves', value: state.moves },
+              ],
+            }
+          : null
+      }
+      onRestart={() => reset()}
+    >
+      <div className="vt-cq mx-auto w-full max-w-[var(--vt-board,380px)]">
+        <div className="aspect-square w-full rounded-2xl p-[2.5%] shadow-2xl" style={{ backgroundColor: pal.frame }}>
+          <div className="relative h-full w-full rounded-xl bg-black/35 shadow-inner">
+            {/* Tiles are placed by transform so each move glides instead of jumping */}
+            {state.tiles
+              .map((val, idx) => ({ val, idx }))
+              .filter(({ val }) => val !== 0)
+              .sort((a, b) => a.val - b.val)
+              .map(({ val, idx }) => {
+                const correctSpot = val === idx + 1;
+                return (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => handleTap(idx)}
+                    aria-label={`Tile ${val}, row ${Math.floor(idx / size) + 1}, column ${(idx % size) + 1}`}
+                    className="absolute left-0 top-0 p-[1%] transition-transform duration-150 ease-out focus-visible:z-10"
+                    style={{
+                      width: `${cell}%`,
+                      height: `${cell}%`,
+                      transform: `translate(${(idx % size) * 100}%, ${Math.floor(idx / size) * 100}%)`,
+                    }}
+                  >
+                    <span
+                      style={{
+                        background: correctSpot ? pal.okBg : pal.tileBg,
+                        borderColor: correctSpot ? pal.okBorder : pal.tileBorder,
+                        color: correctSpot ? pal.okFg : pal.tileFg,
+                        fontSize: `${38 / size}cqw`,
+                      }}
+                      className="flex h-full w-full items-center justify-center rounded-xl border-2 font-display font-extrabold leading-none tabular-nums shadow-md"
+                    >
+                      {val}
+                    </span>
+                  </button>
+                );
+              })}
+          </div>
         </div>
       </div>
-
-      {!gameFullscreen && (
-        <p className="text-[11px] text-[var(--vt-fg-muted)] text-center">
-          Tap any tile aligned with the empty slot to slide — highlighted tiles are in the right place!
-        </p>
-      )}
-      <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> Shuffle</Button>
-    </div>
+    </GameScreen>
   );
 };

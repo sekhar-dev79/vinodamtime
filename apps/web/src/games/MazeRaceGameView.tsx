@@ -12,6 +12,7 @@ import {
 } from '@vinodam/game-maze-race';
 import { Badge } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+import { useOptionalStage } from '../stage/GameStage';
 
 type MazeThemeId = 'paper' | 'blueprint' | 'forest' | 'midnight' | 'desert';
 
@@ -117,6 +118,7 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({
 }) => {
   const [themeId, setThemeId] = useBoardTheme<MazeThemeId>('vt_maze_theme_v1', MAZE_THEME_IDS, 'paper');
   const pal = MAZE_THEMES[themeId];
+  const onStage = useOptionalStage() !== null;
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -164,7 +166,7 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({
   }, [mySteps, state.winnerPlayerId]);
 
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full">
+    <div className="vt-split">
       <BoardThemePills
         options={MAZE_THEME_OPTIONS}
         value={themeId}
@@ -173,19 +175,21 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({
         label="Maze board style"
       />
 
-      <div className="w-full max-w-[420px] flex items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-2">
-        <span className="text-xs sm:text-sm font-extrabold truncate">
-          {state.winnerPlayerId ? `🏁 ${playerName(state.winnerPlayerId)} Won!` : 'Race to the green flag!'}
-        </span>
-        <Badge tone="primary">Steps: {mySteps}</Badge>
-      </div>
+      {!onStage && (
+        <div className="w-full max-w-[420px] flex items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-2">
+          <span className="text-xs sm:text-sm font-extrabold truncate">
+            {state.winnerPlayerId ? `🏁 ${playerName(state.winnerPlayerId)} Won!` : 'Race to the green flag!'}
+          </span>
+          <Badge tone="primary">Steps: {mySteps}</Badge>
+        </div>
+      )}
 
       {/* Crisp SVG Perfect Maze */}
       <div
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
         style={{ backgroundColor: pal.bg, borderColor: pal.border }}
-        className="w-full max-w-[420px] aspect-square rounded-2xl border-4 p-2 shadow-lg touch-none"
+        className="vt-split-board aspect-square touch-none rounded-2xl border-4 p-2 shadow-2xl"
       >
         <svg viewBox={`0 0 ${N * 10} ${N * 10}`} className="h-full w-full overflow-visible">
           {/* Start & Goal highlights */}
@@ -234,14 +238,14 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({
       </div>
 
       {/* One-thumb D-Pad for Mobile */}
-      {canAct && !state.winnerPlayerId && (
-        <div className="grid grid-cols-3 gap-2 w-48" aria-label="Maze controls">
+      {(onStage || canAct) && !state.winnerPlayerId && (
+        <div className="grid w-56 grid-cols-3 gap-2" role="group" aria-label="Maze controls">
           <div />
           <button
             type="button"
             aria-label="Move Up"
             onClick={() => onAction({ type: 'move', dir: 'U' })}
-            className="flex h-12 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95"
+            className="flex h-14 items-center justify-center rounded-2xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95"
           >
             <ArrowUp className="h-5 w-5" />
           </button>
@@ -250,7 +254,7 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({
             type="button"
             aria-label="Move Left"
             onClick={() => onAction({ type: 'move', dir: 'L' })}
-            className="flex h-12 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95"
+            className="flex h-14 items-center justify-center rounded-2xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95"
           >
             <ArrowLeft className="h-5 w-5" />
           </button>
@@ -258,7 +262,7 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({
             type="button"
             aria-label="Move Down"
             onClick={() => onAction({ type: 'move', dir: 'D' })}
-            className="flex h-12 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95"
+            className="flex h-14 items-center justify-center rounded-2xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95"
           >
             <ArrowDown className="h-5 w-5" />
           </button>
@@ -266,7 +270,7 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({
             type="button"
             aria-label="Move Right"
             onClick={() => onAction({ type: 'move', dir: 'R' })}
-            className="flex h-12 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95"
+            className="flex h-14 items-center justify-center rounded-2xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95"
           >
             <ArrowRight className="h-5 w-5" />
           </button>

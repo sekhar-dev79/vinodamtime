@@ -1,0 +1,251 @@
+import type { CSSProperties } from 'react';
+import type { AmbienceMood } from '@vinodam/audio';
+import type { GameId } from '@vinodam/shared-types';
+
+export type ParticleKind = 'embers' | 'fireflies' | 'dust' | 'stars' | 'petals' | 'bubbles' | 'sparks';
+export type PatternKind = 'beams' | 'checks' | 'grid' | 'dots' | 'rings' | 'weave' | 'none';
+
+export interface GameMood {
+  /** One line that sets the scene on the title screen */
+  scene: string;
+  /** Darkest edge, mid tone and light pool of the arena */
+  edge: string;
+  mid: string;
+  glow: string;
+  /** Main action colour, its pressed edge, and readable ink on top of it */
+  key: string;
+  keyEdge: string;
+  keyInk: string;
+  accent: string;
+  particles: ParticleKind;
+  particleColors: ReadonlyArray<string>;
+  pattern: PatternKind;
+  music: AmbienceMood;
+  howTo: ReadonlyArray<string>;
+  /** Vertical space (px) the HUD and controls around the board need; the board fills the rest */
+  reserve: number;
+  /** Fast games open with a 3-2-1 countdown */
+  countdown?: boolean;
+}
+
+// Raga-inspired scales give each arena its own emotional colour
+const MOHANAM = [0, 2, 4, 7, 9];
+const HAMSADHWANI = [0, 2, 4, 7, 11];
+const HINDOLAM = [0, 3, 5, 8, 10];
+const SHIVARANJANI = [0, 2, 3, 7, 9];
+const MAYAMALAVAGOWLA = [0, 1, 4, 5, 7, 8, 11];
+const KIRAVANI = [0, 2, 3, 5, 7, 8, 11];
+const DORIAN = [0, 2, 3, 5, 7, 9, 10];
+
+export const GAME_MOODS: Record<GameId, GameMood> = {
+  'jaldi-five': {
+    scene: 'Festival night. Marigolds, string lights, and one lucky ticket.',
+    edge: '#1C0709', mid: '#5A1220', glow: '#A8351F',
+    key: '#FFB52E', keyEdge: '#A45A06', keyInk: '#3A1503', accent: '#FF7A59',
+    particles: 'petals', particleColors: ['#FFB52E', '#FF7A2F', '#FFD978'], pattern: 'dots',
+    music: { root: 53, scale: MOHANAM, tempo: 96, voice: 'marimba', density: 0.5 },
+    howTo: ['Draw numbers one at a time, or let Auto call them for you.', 'Tap a number on your ticket once it has been called.', 'Complete patterns along the way. All 15 numbers is a Full House.'],
+    reserve: 330,
+  },
+  ludo: {
+    scene: 'The royal courtyard. Four armies, one throne.',
+    edge: '#0B0D26', mid: '#23286B', glow: '#4A4FB8',
+    key: '#FFC93C', keyEdge: '#9C6A00', keyInk: '#2B1D00', accent: '#FF6B6B',
+    particles: 'dust', particleColors: ['#FFE08A', '#C9CEFF'], pattern: 'weave',
+    music: { root: 52, scale: HAMSADHWANI, tempo: 92, voice: 'pluck', density: 0.42 },
+    howTo: ['Roll a 6 to bring a token out of its yard.', 'Land on a rival to send them home and roll again. Stars are safe.', 'Get every token to the centre first.'],
+    reserve: 316,
+  },
+  'snake-and-ladder': {
+    scene: 'Deep jungle, after dark. Something is moving in the vines.',
+    edge: '#03140C', mid: '#0D3B25', glow: '#1F6B3C',
+    key: '#B8F04A', keyEdge: '#4E7A0B', keyInk: '#142300', accent: '#FFB84D',
+    particles: 'fireflies', particleColors: ['#D9FF7A', '#FFF3A3'], pattern: 'none',
+    music: { root: 50, scale: MAYAMALAVAGOWLA, tempo: 80, voice: 'marimba', density: 0.4 },
+    howTo: ['Roll, then tap the glowing square to move there.', 'Ladders lift you up. Snakes slide you down.', 'First to square 100 wins.'],
+    reserve: 308,
+  },
+  carrom: {
+    scene: 'One warm lamp over a well-worn board. The room goes quiet.',
+    edge: '#120A05', mid: '#3B2110', glow: '#8A5423',
+    key: '#FFC46B', keyEdge: '#8F5512', keyInk: '#2C1703', accent: '#5EC6B5',
+    particles: 'dust', particleColors: ['#FFDFA8', '#FFC97A'], pattern: 'none',
+    music: { root: 50, scale: DORIAN, tempo: 70, voice: 'pluck', density: 0.34 },
+    howTo: ['Slide the striker along your line.', 'Pull back anywhere to aim the other way. Pull further for more power.', 'Pocket your coins, and cover the queen with one of your own.'],
+    reserve: 262,
+  },
+  chess: {
+    scene: 'A candlelit study. Take your time. Your opponent will.',
+    edge: '#0D0B0A', mid: '#2C2622', glow: '#6B5138',
+    key: '#E9C48A', keyEdge: '#87602A', keyInk: '#271A08', accent: '#8FB7D9',
+    particles: 'embers', particleColors: ['#FFC67A', '#FF9A4D'], pattern: 'checks',
+    music: { root: 45, scale: KIRAVANI, tempo: 56, voice: 'soft', density: 0.42 },
+    howTo: ['Tap a piece to see where it can go, then tap a square.', 'Castling, en passant and promotion are all supported.', 'Trap the enemy king to win.'],
+    reserve: 196,
+  },
+  checkers: {
+    scene: 'Corner table at the old tea house. Winner stays on.',
+    edge: '#160606', mid: '#4A1414', glow: '#8C2F22',
+    key: '#FF8F5A', keyEdge: '#98380F', keyInk: '#2B0C00', accent: '#F4D9A0',
+    particles: 'embers', particleColors: ['#FFB27A', '#FF7850'], pattern: 'checks',
+    music: { root: 48, scale: DORIAN, tempo: 78, voice: 'marimba', density: 0.36 },
+    howTo: ['Move diagonally forward, one dark square at a time.', 'If you can jump, you must. Chain jumps when you can.', 'Reach the far side to crown a king.'],
+    reserve: 170,
+  },
+  'tic-tac-toe': {
+    scene: 'Back bench, last period. The chalk is yours.',
+    edge: '#07150F', mid: '#1B3D30', glow: '#356B56',
+    key: '#FFE27A', keyEdge: '#937412', keyInk: '#2A2100', accent: '#FF9BB0',
+    particles: 'dust', particleColors: ['#FFFFFF', '#D5EADF'], pattern: 'grid',
+    music: { root: 57, scale: MOHANAM, tempo: 100, voice: 'pluck', density: 0.36 },
+    howTo: ['Take turns marking a square.', 'Get your marks in a row before your rival does.', 'Bigger boards need longer plans.'],
+    reserve: 130,
+  },
+  'connect-four': {
+    scene: 'Seaside arcade, coin in the slot. Drop to win.',
+    edge: '#050B24', mid: '#112A73', glow: '#2B5FD0',
+    key: '#FFD23F', keyEdge: '#9A7200', keyInk: '#2A1F00', accent: '#FF5D73',
+    particles: 'bubbles', particleColors: ['#FFD23F', '#FF5D73', '#8FB8FF'], pattern: 'dots',
+    music: { root: 55, scale: MOHANAM, tempo: 108, voice: 'marimba', density: 0.42 },
+    howTo: ['Tap a column to drop your disc.', 'Line up four across, down or diagonally.', 'On a keyboard, press 1 to 7.'],
+    reserve: 150,
+  },
+  'memory-match': {
+    scene: 'Moonlight on a deck of secrets. Remember what you saw.',
+    edge: '#120A26', mid: '#35205F', glow: '#6A3FA3',
+    key: '#FFB3DA', keyEdge: '#A34377', keyInk: '#37081F', accent: '#9FE8FF',
+    particles: 'stars', particleColors: ['#FFFFFF', '#E3CCFF'], pattern: 'none',
+    music: { root: 57, scale: SHIVARANJANI, tempo: 66, voice: 'bell', density: 0.4 },
+    howTo: ['Flip two cards at a time.', 'Matching pairs stay open.', 'Clear the table in as few moves as you can.'],
+    reserve: 130,
+  },
+  'number-rush': {
+    scene: 'Clock is running. Eyes up, fingers ready.',
+    edge: '#031519', mid: '#07434D', glow: '#0F8391',
+    key: '#5CF2D6', keyEdge: '#0C7A69', keyInk: '#00251F', accent: '#FFD166',
+    particles: 'sparks', particleColors: ['#5CF2D6', '#B5FFF1'], pattern: 'grid',
+    music: { root: 50, scale: HINDOLAM, tempo: 132, voice: 'pluck', density: 0.5, pulse: true },
+    howTo: ['Tap the numbers in order, starting at 1.', 'Wrong taps count as misses.', 'Beat your own best time.'],
+    reserve: 160, countdown: true,
+  },
+  'color-rush': {
+    scene: 'Neon signs that lie. Trust the ink, not the word.',
+    edge: '#19041B', mid: '#4C0F55', glow: '#96289B',
+    key: '#FF8AE2', keyEdge: '#9A2380', keyInk: '#33052A', accent: '#6EE7FF',
+    particles: 'bubbles', particleColors: ['#FF8AE2', '#6EE7FF', '#FFE66D'], pattern: 'beams',
+    music: { root: 52, scale: DORIAN, tempo: 124, voice: 'pluck', density: 0.5, pulse: true },
+    howTo: ['Look at the ink colour and shape.', 'Ignore what the word says.', 'Ten rounds. Stay sharp.'],
+    reserve: 260, countdown: true,
+  },
+  'reaction-battle': {
+    scene: 'Starting blocks. Silence. Wait for the green.',
+    edge: '#0C0C10', mid: '#2B2C36', glow: '#5C3440',
+    key: '#FF6B57', keyEdge: '#962113', keyInk: '#FFFFFF', accent: '#7CF0A5',
+    particles: 'sparks', particleColors: ['#FF9F8F', '#FFFFFF'], pattern: 'beams',
+    music: { root: 45, scale: HINDOLAM, tempo: 104, voice: 'soft', density: 0.16, pulse: true },
+    howTo: ['Tap to arm the light, then wait.', 'Hit it the instant it turns green.', 'Early taps are false starts. Five rounds.'],
+    reserve: 200,
+  },
+  'word-hunt': {
+    scene: 'A lost library. The words are hiding in plain sight.',
+    edge: '#04161A', mid: '#134450', glow: '#2F7F86',
+    key: '#FFD58A', keyEdge: '#93611A', keyInk: '#2B1B02', accent: '#8BE8C9',
+    particles: 'dust', particleColors: ['#FFE7B8', '#BFEFE5'], pattern: 'none',
+    music: { root: 53, scale: SHIVARANJANI, tempo: 72, voice: 'bell', density: 0.34 },
+    howTo: ['Swipe across a word from first letter to last.', 'Or tap the first letter, then the last.', 'Words run across, down and diagonally.'],
+    reserve: 250,
+  },
+  'quiz-battle': {
+    scene: 'Lights down. Spotlight up. This one is for the family name.',
+    edge: '#090825', mid: '#241F72', glow: '#5046C8',
+    key: '#FFD447', keyEdge: '#987100', keyInk: '#271C00', accent: '#7DE3FF',
+    particles: 'stars', particleColors: ['#FFE68A', '#C8C3FF'], pattern: 'beams',
+    music: { root: 48, scale: KIRAVANI, tempo: 88, voice: 'soft', density: 0.4, pulse: true },
+    howTo: ['Read the question and pick one answer.', 'Correct answers score points.', 'Every answer comes with a fact worth keeping.'],
+    reserve: 260,
+  },
+  'maze-race': {
+    scene: 'Torches lit. The stone walls have moved again.',
+    edge: '#0B0E13', mid: '#252F3D', glow: '#6E4B2C',
+    key: '#FFA94D', keyEdge: '#94500A', keyInk: '#2B1500', accent: '#7FD6FF',
+    particles: 'embers', particleColors: ['#FFB866', '#FF7E3D'], pattern: 'none',
+    music: { root: 45, scale: MAYAMALAVAGOWLA, tempo: 84, voice: 'soft', density: 0.4, pulse: true },
+    howTo: ['Swipe, use the arrow pad, or press arrow keys.', 'Find the flag in the far corner.', 'Fewer steps make a better run.'],
+    reserve: 330,
+  },
+  'battle-2048': {
+    scene: 'Dunes at sunset. Every merge burns a little brighter.',
+    edge: '#1F0C0B', mid: '#6B2A1B', glow: '#C96A2E',
+    key: '#FFD166', keyEdge: '#9C6A09', keyInk: '#2C1C00', accent: '#FF8C69',
+    particles: 'dust', particleColors: ['#FFD9A0', '#FFB37A'], pattern: 'none',
+    music: { root: 50, scale: HAMSADHWANI, tempo: 84, voice: 'bell', density: 0.36 },
+    howTo: ['Swipe or press arrow keys to slide every tile.', 'Equal tiles merge and double.', 'Reach your goal tile before the board fills up.'],
+    reserve: 330,
+  },
+  sudoku: {
+    scene: 'A raked garden at dawn. Nine rows, nine breaths.',
+    edge: '#0A1512', mid: '#1F3B34', glow: '#4B7A68',
+    key: '#CDE7B0', keyEdge: '#5F803B', keyInk: '#172508', accent: '#F2C6A0',
+    particles: 'petals', particleColors: ['#F7C9D4', '#FBE3E8'], pattern: 'rings',
+    music: { root: 53, scale: SHIVARANJANI, tempo: 50, voice: 'bell', density: 0.36 },
+    howTo: ['Fill every row, column and box with 1 to 9.', 'Use Notes to pencil in possibilities.', 'On a keyboard: arrows to move, digits to fill, N for notes.'],
+    reserve: 310,
+  },
+  brainvita: {
+    scene: 'Cool marble, polished stones. Leave only one.',
+    edge: '#06131A', mid: '#17384A', glow: '#3F7F95',
+    key: '#9FE3F2', keyEdge: '#2D7386', keyInk: '#04222B', accent: '#F6C177',
+    particles: 'dust', particleColors: ['#CFF3FA', '#FFFFFF'], pattern: 'rings',
+    music: { root: 50, scale: HINDOLAM, tempo: 58, voice: 'bell', density: 0.34 },
+    howTo: ['Jump one marble over another into an empty hole.', 'The jumped marble leaves the board.', 'Finish with a single marble.'],
+    reserve: 190,
+  },
+  minesweeper: {
+    scene: 'Night patrol. The ground is not as empty as it looks.',
+    edge: '#080D08', mid: '#24331F', glow: '#4F6B35',
+    key: '#B9E769', keyEdge: '#54781A', keyInk: '#172200', accent: '#FF7A6B',
+    particles: 'fireflies', particleColors: ['#CFF58A'], pattern: 'rings',
+    music: { root: 43, scale: HINDOLAM, tempo: 76, voice: 'soft', density: 0.24, pulse: true },
+    howTo: ['Dig to reveal. Numbers count the mines touching that square.', 'Switch to Flag, long-press, or right-click to mark a mine.', 'Your first dig is always safe.'],
+    reserve: 170,
+  },
+  'sliding-puzzle': {
+    scene: 'The clockmaker left this drawer half-solved.',
+    edge: '#120D16', mid: '#3A2A47', glow: '#7B5578',
+    key: '#FFC58F', keyEdge: '#98591F', keyInk: '#2C1503', accent: '#A9D8FF',
+    particles: 'dust', particleColors: ['#FFE0C2', '#E3CFF0'], pattern: 'weave',
+    music: { root: 52, scale: DORIAN, tempo: 68, voice: 'marimba', density: 0.34 },
+    howTo: ['Tap a tile next to the gap to slide it.', 'Arrow keys work too.', 'Put the numbers in order, gap last.'],
+    reserve: 170,
+  },
+};
+
+/**
+ * Re-maps the app-wide design tokens inside an arena, so every existing component
+ * (cards, badges, buttons, HUD text) takes on the mood of its game.
+ */
+export function moodCssVars(mood: GameMood): CSSProperties {
+  const tint = (pct: number) => `color-mix(in srgb, ${mood.mid} ${100 - pct}%, white ${pct}%)`;
+  return {
+    '--vt-bg': `color-mix(in srgb, ${mood.edge} 55%, ${mood.mid})`,
+    '--vt-surface': tint(7),
+    '--vt-surface-muted': tint(15),
+    '--vt-fg': '#FFFAF2',
+    '--vt-fg-muted': `color-mix(in srgb, ${mood.mid} 24%, white)`,
+    '--vt-border': tint(20),
+    '--vt-border-strong': tint(38),
+    '--vt-primary': mood.key,
+    '--vt-primary-fg': mood.keyInk,
+    '--vt-accent': mood.accent,
+    '--vt-accent-fg': '#16100A',
+    '--vt-ring': mood.key,
+    '--vt-btn-bg': `linear-gradient(180deg, color-mix(in srgb, ${mood.key} 80%, white) 0%, ${mood.key} 58%)`,
+    '--vt-shadow-btn': `0 4px 0 ${mood.keyEdge}, 0 10px 22px -8px rgba(0,0,0,0.6)`,
+    '--vt-shadow-btn-active': `0 1px 0 ${mood.keyEdge}`,
+    '--vt-shadow-card': '0 18px 40px -16px rgba(0,0,0,0.6)',
+    '--arena-edge': mood.edge,
+    '--arena-mid': mood.mid,
+    '--arena-glow': mood.glow,
+    '--vt-board': `max(248px, min(680px, calc(100dvh - ${mood.reserve}px)))`,
+  } as CSSProperties;
+}

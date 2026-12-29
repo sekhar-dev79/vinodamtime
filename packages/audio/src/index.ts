@@ -1,5 +1,8 @@
 import { getNumberAnnouncementText, getSpeechLangTag } from '@vinodam/localization';
 import type { Locale } from '@vinodam/shared-types';
+import { AmbienceEngine, type AmbienceMood } from './ambience.js';
+
+export type { AmbienceMood } from './ambience.js';
 
 export type SfxType =
   | 'draw'
@@ -19,7 +22,36 @@ export type SfxType =
   | 'wrong'
   | 'merge'
   | 'word'
-  | 'step';
+  | 'step'
+  | 'flip'
+  | 'tick'
+  | 'go'
+  | 'whoosh'
+  | 'boom'
+  | 'fanfare'
+  | 'defeat';
+
+/** Gameplay moments broadcast to visual effects & haptics (fires even when sound is muted) */
+export type GameFeelEvent = SfxType | 'carrom-hit' | 'carrom-pocket' | 'carrom-queen' | 'carrom-foul';
+
+/** Vibration patterns (ms) — only for moments that should be *felt*, never for routine taps */
+const HAPTICS: Partial<Record<GameFeelEvent, number | number[]>> = {
+  dice: 18,
+  capture: [24, 30, 36],
+  snake: [40, 30, 60],
+  ladder: [12, 24, 12, 24, 12],
+  correct: 14,
+  word: [12, 28, 18],
+  wrong: 46,
+  error: 28,
+  winner: [30, 40, 30, 40, 80],
+  boom: [90, 40, 130],
+  go: 22,
+  'carrom-hit': 10,
+  'carrom-pocket': [16, 24, 30],
+  'carrom-queen': [20, 24, 20, 24, 44],
+  'carrom-foul': 60,
+};
 
 /**
  * Serialized browser audio & TTS manager.
@@ -36,6 +68,54 @@ class VinodamAudioManager {
   private queue: Array<{ text: string; locale: Locale }> = [];
   private speaking = false;
   private noiseBuf: AudioBuffer | null = null;
+  private hapticsEnabled = true;
+  private listeners = new Set<(event: GameFeelEvent) => void>();
+  private ambience: AmbienceEngine | null = null;
+
+  /** Subscribe to gameplay moments, e.g. for screen shake. Returns an unsubscribe function. */
+  onGameFeel(listener: (event: GameFeelEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  setHapticsEnabled(enabled: boolean): void {
+    this.hapticsEnabled = enabled;
+  }
+
+  private feel(event: GameFeelEvent): void {
+    this.listeners.forEach((fn) => fn(event));
+    const pattern = HAPTICS[event];
+    if (!pattern || !this.hapticsEnabled || typeof navigator === 'undefined' || !navigator.vibrate) return;
+    try {
+      navigator.vibrate(pattern);
+    } catch {
+      // Vibration is optional polish
+    }
+  }
+
+  /** Start (or replace) the generative background music for a game mood */
+  startAmbience(mood: AmbienceMood): void {
+    this.stopAmbience();
+    if (this.volume <= 0) return;
+    this.unlock();
+    if (!this.ctx) return;
+    try {
+      this.ambience = new AmbienceEngine(this.ctx, mood, this.volume * 0.11);
+    } catch {
+      this.ambience = null;
+    }
+  }
+
+  stopAmbience(): void {
+    try {
+      this.ambience?.stop();
+    } catch {
+      // ignore
+    }
+    this.ambience = null;
+  }
 
   private getNoiseBuffer(): AudioBuffer | null {
     if (!this.ctx) return null;
@@ -88,6 +168,7 @@ class VinodamAudioManager {
   }
 
   playSfx(type: SfxType): void {
+    this.feel(type);
     if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
     try {
       if (!this.unlocked) this.unlock();
@@ -193,6 +274,35 @@ class VinodamAudioManager {
         case 'step':
           playTone(420, 0, 0.032, 'sine', 0.065);
           break;
+        case 'flip':
+          playTone(720, 0, 0.04, 'sine', 0.07);
+          playTone(960, 0.03, 0.05, 'triangle', 0.06);
+          break;
+        case 'tick':
+          playTone(560, 0, 0.09, 'triangle', 0.14);
+          break;
+        case 'go':
+          playTone(880, 0, 0.26, 'triangle', 0.18);
+          playTone(1318.5, 0.03, 0.32, 'sine', 0.12);
+          break;
+        case 'whoosh':
+          playTone(240, 0, 0.12, 'sine', 0.1);
+          playTone(420, 0.07, 0.14, 'sine', 0.09);
+          playTone(700, 0.15, 0.2, 'triangle', 0.09);
+          break;
+        case 'boom':
+          playTone(110, 0, 0.5, 'sawtooth', 0.2);
+          playTone(62, 0.02, 0.8, 'sine', 0.34);
+          playTone(180, 0.01, 0.16, 'square', 0.09);
+          break;
+        case 'fanfare':
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, i * 0.11, 0.2, 'triangle', 0.18));
+          [783.99, 1046.5, 1318.5].forEach((f) => playTone(f, 0.52, 0.9, 'triangle', 0.13));
+          playTone(261.63, 0.52, 0.9, 'sine', 0.18);
+          break;
+        case 'defeat':
+          [440, 392, 349.23, 293.66].forEach((f, i) => playTone(f, i * 0.17, 0.3, 'sine', 0.14));
+          break;
       }
     } catch {
       // Never break gameplay due to audio hardware errors
@@ -201,6 +311,7 @@ class VinodamAudioManager {
 
   /** Realistic turned-wood Carrom coin/striker clack (filtered transient + woody knock resonance!) */
   playCarromHit(intensity = 0.6): void {
+    this.feel('carrom-hit');
     if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
     try {
       if (!this.unlocked) this.unlock();
@@ -300,6 +411,7 @@ class VinodamAudioManager {
 
   /** Realistic 3-stage Carrom pocket drop: rim clack -> hollow well drop -> soft wooden tray rattle! */
   playCarromPocket(): void {
+    this.feel('carrom-pocket');
     if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
     try {
       if (!this.unlocked) this.unlock();
@@ -354,6 +466,7 @@ class VinodamAudioManager {
 
   /** Warm harmonic chime when pocketing or covering the Queen */
   playCarromQueen(): void {
+    this.feel('carrom-queen');
     if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
     try {
       if (!this.unlocked) this.unlock();
@@ -380,6 +493,7 @@ class VinodamAudioManager {
 
   /** Low muted foul thud when striker drops into pocket */
   playCarromFoul(): void {
+    this.feel('carrom-foul');
     if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
     try {
       if (!this.unlocked) this.unlock();
