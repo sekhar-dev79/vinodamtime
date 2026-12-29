@@ -26,7 +26,8 @@ import { Battle2048GameView } from './Battle2048GameView';
 import { CarromGameView } from './CarromGameView';
 import { CheckersGameView } from './CheckersGameView';
 import { ChessGameView } from './ChessGameView';
-import { ConnectFourBoard, TicTacToeBoard } from './ClassicBoards';
+import { ConnectFourGameView } from './ConnectFourGameView';
+import { TicTacToeGameView } from './TicTacToeGameView';
 import { LudoGameView } from './LudoGameView';
 import { MazeRaceGameView } from './MazeRaceGameView';
 import { QuizBattleGameView } from './QuizBattleGameView';
@@ -228,20 +229,24 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
 
       {state.gameType === 'tic-tac-toe' && (
         <div className={cardCls}>
-          <TicTacToeBoard
+          <TicTacToeGameView
             state={state.state as unknown as TicTacToeState}
             canAct={isMyTurn}
-            onPlay={(cellIndex) => void sendAction({ cellIndex })}
+            playerName={playerName}
+            myPlayerId={myPlayerId}
+            onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
         </div>
       )}
 
       {state.gameType === 'connect-four' && (
         <div className={cardCls}>
-          <ConnectFourBoard
+          <ConnectFourGameView
             state={state.state as unknown as ConnectFourState}
             canAct={isMyTurn}
-            onDrop={(col) => void sendAction({ col })}
+            playerName={playerName}
+            myPlayerId={myPlayerId}
+            onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
         </div>
       )}

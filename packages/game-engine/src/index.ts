@@ -122,3 +122,4 @@ export class GameRegistry {
     return Array.from(this.modules.values());
   }
 }
+export * from './rounds.js';

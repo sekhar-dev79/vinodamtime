@@ -15,6 +15,10 @@ export const TURN_TIME: MatchOption = {
   choices: [{ value: 0, label: 'No limit' }, { value: 20, label: '20 seconds' }, { value: 45, label: '45 seconds' }, { value: 90, label: '90 seconds' }],
 };
 
+const ROUNDS: MatchOption = {
+  key: 'rounds', label: 'Match', choices: [{ value: 3, label: 'Best of three' }, { value: 1, label: 'One round' }, { value: 5, label: 'Best of five' }],
+};
+
 /** What a host can change in the lobby, game by game */
 export const MATCH_OPTIONS: Partial<Record<GameId, ReadonlyArray<MatchOption>>> = {
   ludo: [
@@ -41,8 +45,18 @@ export const MATCH_OPTIONS: Partial<Record<GameId, ReadonlyArray<MatchOption>>> 
     TURN_TIME,
   ],
   chess: [TURN_TIME],
-  'tic-tac-toe': [TURN_TIME],
-  'connect-four': [TURN_TIME],
+  'tic-tac-toe': [
+    { key: 'variant', label: 'Rules', choices: [{ value: 'classic', label: 'Classic' }, { value: 'vanishing', label: 'Vanishing, you keep three marks' }, { value: 'ultimate', label: 'Ultimate, nine boards' }] },
+    { key: 'boardSize', label: 'Classic board', choices: [{ value: 3, label: '3×3' }, { value: 4, label: '4×4, four in a row' }, { value: 5, label: '5×5, four in a row' }] },
+    ROUNDS,
+    TURN_TIME,
+  ],
+  'connect-four': [
+    { key: 'variant', label: 'Rules', choices: [{ value: 'classic', label: 'Classic' }, { value: 'popout', label: 'Pop out' }] },
+    { key: 'connectLength', label: 'Line up', choices: [{ value: 4, label: 'Four' }, { value: 5, label: 'Five, on a wider board' }] },
+    ROUNDS,
+    TURN_TIME,
+  ],
   'word-hunt': [
     { key: 'category', label: 'Words about', choices: [{ value: 'mixed', label: 'Everything' }, { value: 'festivals', label: 'Festivals' }, { value: 'family', label: 'Family' }, { value: 'nature', label: 'Nature' }, { value: 'india', label: 'India' }] },
     { key: 'language', label: 'Language', choices: [{ value: 'en', label: 'English' }, { value: 'te', label: 'Telugu' }, { value: 'hi', label: 'Hindi' }] },

@@ -220,6 +220,9 @@ importers:
       '@vinodam/game-jaldi-five':
         specifier: workspace:*
         version: link:../../packages/games/jaldi-five
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../packages/game-engine
       '@vinodam/game-ludo':
         specifier: workspace:*
         version: link:../../packages/games/ludo

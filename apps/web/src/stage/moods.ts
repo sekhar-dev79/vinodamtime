@@ -98,8 +98,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFE27A', keyEdge: '#937412', keyInk: '#2A2100', accent: '#FF9BB0',
     particles: 'dust', particleColors: ['#FFFFFF', '#D5EADF'], pattern: 'grid',
     music: { root: 57, scale: MOHANAM, tempo: 100, voice: 'pluck', density: 0.36 },
-    howTo: ['Take turns marking a square.', 'Get your marks in a row before your rival does.', 'Bigger boards need longer plans.'],
-    reserve: 130,
+    howTo: ['Get your marks in a row before your rival does.', 'Vanishing: you only keep three marks, and the faded one goes next.', 'Ultimate: the square you pick decides which small board your rival plays in.'],
+    reserve: 330,
   },
   'connect-four': {
     scene: 'Seaside arcade, coin in the slot. Drop to win.',
@@ -107,8 +107,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFD23F', keyEdge: '#9A7200', keyInk: '#2A1F00', accent: '#FF5D73',
     particles: 'bubbles', particleColors: ['#FFD23F', '#FF5D73', '#8FB8FF'], pattern: 'dots',
     music: { root: 55, scale: MOHANAM, tempo: 108, voice: 'marimba', density: 0.42 },
-    howTo: ['Tap a column to drop your disc.', 'Line up four across, down or diagonally.', 'On a keyboard, press 1 to 7.'],
-    reserve: 150,
+    howTo: ['Slide along the top to aim, let go to drop.', 'Line up four across, down or diagonally.', 'Pop Out: you may also push one of your own discs out of the bottom row.'],
+    reserve: 390,
   },
   'memory-match': {
     scene: 'Moonlight on a deck of secrets. Remember what you saw.',

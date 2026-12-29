@@ -211,7 +211,8 @@ export class TurnGameService {
     const members = await this.store.listMemberships(game.roomCode);
     // Nobody is watching: leave the table exactly as it is
     if (!members.some((m) => m.isConnected && game.playerOrder.includes(m.playerId))) return null;
-    const pause = BOT_PAUSE_MS[game.gameType] ?? 1000;
+    // A finished round stays up long enough to be seen
+    const pause = game.genericState?.roundResult ? 2600 : BOT_PAUSE_MS[game.gameType] ?? 1000;
     if (isBot(turn)) return { why: 'bot', delay: pause };
     if (!members.find((m) => m.playerId === turn)?.isConnected) {
       // Wait once for someone who drops out, then keep the game moving until they return

@@ -1,238 +1,177 @@
 import { z } from 'zod';
-import type { RandomSource } from '@vinodam/fairness';
-import type { GameModule } from '@vinodam/game-engine';
+import { newRoundMatch, nextRound, settleRound, type GameModule, type RoundMatch } from '@vinodam/game-engine';
+import { searchTicTacToe } from './bot.js';
+
+export type TicTacToeVariant = 'classic' | 'vanishing' | 'ultimate';
 
 export const ticTacToeConfigSchema = z.object({
+  /**
+   * classic: fill the board. vanishing: you keep only as many marks as the board is wide, and the oldest fades.
+   * ultimate: nine small boards make one big one, and your square decides where your rival plays.
+   */
+  variant: z.enum(['classic', 'vanishing', 'ultimate']).default('classic'),
   boardSize: z.union([z.literal(3), z.literal(4), z.literal(5)]).default(3),
-  winLength: z.number().int().min(3).max(5).default(3),
+  /** 0 picks the usual length: three on 3x3, four on the bigger boards */
+  winLength: z.number().int().min(0).max(5).default(0),
   rounds: z.number().int().min(1).max(7).default(1),
-  turnTimerSeconds: z.number().int().min(0).max(120).default(0),
 });
-
 export type TicTacToeConfig = z.infer<typeof ticTacToeConfigSchema>;
 
-export interface TicTacToeState {
+export interface TicTacToeState extends RoundMatch {
+  variant: TicTacToeVariant;
+  /** In Ultimate: 81 cells, one small board after another */
   board: Array<string | null>;
   boardSize: number;
   winLength: number;
   playerOrder: [string, string];
   symbols: Record<string, 'X' | 'O'>;
   currentTurnPlayerId: string;
+  /** Cells of the winning line, or the three small boards in Ultimate */
   winningLine: number[] | null;
   winnerPlayerId: string | null;
   isDraw: boolean;
   moves: number;
+  lastCell: number | null;
+  /** Vanishing: filled cells, oldest first */
+  order: number[];
+  /** Ultimate: who won each small board, and the one that must be played in (null for any) */
+  localWinners: Array<string | null> | null;
+  nextBoard: number | null;
 }
 
-export interface TicTacToeAction {
-  cellIndex: number;
+export type TicTacToeAction = { cellIndex: number } | { next: true };
+
+/** Which small board a cell of Ultimate belongs to, and its place inside that board */
+export const localBoard = (cell: number) => Math.floor(cell / 9);
+export const ultimateLocal = (cell: number) => cell % 9;
+
+const cache = new Map<string, number[][]>();
+export function linesFor(size: number, len: number): number[][] {
+  const key = `${size}/${len}`;
+  const known = cache.get(key);
+  if (known) return known;
+  const lines: number[][] = [];
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]] as const) {
+    const er = r + dr * (len - 1);
+    const ec = c + dc * (len - 1);
+    if (er < size && ec >= 0 && ec < size) lines.push(Array.from({ length: len }, (_, k) => (r + dr * k) * size + c + dc * k));
+  }
+  cache.set(key, lines);
+  return lines;
+}
+export const LINES3 = linesFor(3, 3);
+
+export function findWinningLine(board: ReadonlyArray<string | null>, size: number, winLength: number): number[] | null {
+  return linesFor(size, winLength).find((l) => board[l[0]!] && board[l[0]!] !== 'draw' && l.every((c) => board[c] === board[l[0]!])) ?? null;
 }
 
-export function findWinningLine(
-  board: ReadonlyArray<string | null>,
-  size: number,
-  winLength: number,
-): number[] | null {
-  const dirs: ReadonlyArray<[number, number]> = [
-    [0, 1],
-    [1, 0],
-    [1, 1],
-    [1, -1],
-  ];
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      const start = board[r * size + c];
-      if (!start) continue;
-      for (const [dr, dc] of dirs) {
-        const line: number[] = [];
-        let ok = true;
-        for (let k = 0; k < winLength; k++) {
-          const nr = r + dr * k;
-          const nc = c + dc * k;
-          if (nr < 0 || nr >= size || nc < 0 || nc >= size) {
-            ok = false;
-            break;
-          }
-          const idx = nr * size + nc;
-          if (board[idx] !== start) {
-            ok = false;
-            break;
-          }
-          line.push(idx);
-        }
-        if (ok) return line;
-      }
-    }
-  }
-  return null;
+/** The mark that fades when this player moves next */
+export function fadingCell(state: TicTacToeState): number | null {
+  if (state.variant !== 'vanishing' || state.order.length < state.boardSize * 2) return null;
+  return state.order[0]!;
 }
 
-function minimax3(
-  board: Array<string | null>,
-  botId: string,
-  oppId: string,
-  isMax: boolean,
-  depth: number,
-): number {
-  const line = findWinningLine(board, 3, 3);
-  if (line) {
-    return board[line[0]!] === botId ? 10 - depth : depth - 10;
-  }
-  if (board.every((c) => c !== null)) return 0;
-
-  let best = isMax ? -Infinity : Infinity;
-  for (let i = 0; i < 9; i++) {
-    if (board[i] !== null) continue;
-    board[i] = isMax ? botId : oppId;
-    const score = minimax3(board, botId, oppId, !isMax, depth + 1);
-    board[i] = null;
-    best = isMax ? Math.max(best, score) : Math.min(best, score);
-  }
-  return best;
-}
-
-export function pickTicTacToeBotMove(
-  state: TicTacToeState,
-  botId: string,
-  difficulty: 'easy' | 'medium' | 'hard' | 'difficult',
-  rng: RandomSource,
-): number | null {
-  const empty = state.board
-    .map((v, i) => (v === null ? i : -1))
-    .filter((i) => i >= 0);
-  if (empty.length === 0) return null;
-  if (difficulty === 'easy') {
-    return empty[rng.int(0, empty.length)]!;
-  }
-  const oppId = state.playerOrder.find((id) => id !== botId) ?? 'opp';
-
-  // Immediate win or block check works for any board size
-  for (const idx of empty) {
-    const copy = state.board.slice();
-    copy[idx] = botId;
-    if (findWinningLine(copy, state.boardSize, state.winLength)) return idx;
-  }
-  for (const idx of empty) {
-    const copy = state.board.slice();
-    copy[idx] = oppId;
-    if (findWinningLine(copy, state.boardSize, state.winLength)) return idx;
-  }
-
-  // Hard plays optimal 70% of the time on 3x3; Difficult (Expert) plays 100% unbeatable minimax!
-  if ((difficulty === 'difficult' || (difficulty === 'hard' && rng.int(0, 10) < 7)) && state.boardSize === 3 && state.winLength === 3) {
-    let bestScore = -Infinity;
-    let bestMoves: number[] = [];
-    const copy = state.board.slice();
-    for (const idx of empty) {
-      copy[idx] = botId;
-      const score = minimax3(copy, botId, oppId, false, 0);
-      copy[idx] = null;
-      if (score > bestScore) {
-        bestScore = score;
-        bestMoves = [idx];
-      } else if (score === bestScore) {
-        bestMoves.push(idx);
-      }
-    }
-    return bestMoves[rng.int(0, bestMoves.length)]!;
-  }
-
-  // For Difficult on 4x4/5x5 or fallback: prefer center & corners strategically
-  if (difficulty === 'difficult' || difficulty === 'hard') {
-    const center = Math.floor(state.board.length / 2);
-    if (state.board[center] === null) return center;
-    const corners = [0, state.boardSize - 1, state.board.length - state.boardSize, state.board.length - 1].filter(
-      (i) => state.board[i] === null,
-    );
-    if (corners.length > 0) return corners[rng.int(0, corners.length)]!;
-  }
-
-  const center = Math.floor(state.board.length / 2);
-  if (state.board[center] === null) return center;
-  return empty[rng.int(0, empty.length)]!;
-}
+const emptyBoard = (variant: TicTacToeVariant, size: number) => ({
+  board: Array<string | null>(variant === 'ultimate' ? 81 : size * size).fill(null),
+  winningLine: null, moves: 0, lastCell: null, order: [],
+  localWinners: variant === 'ultimate' ? Array<string | null>(9).fill(null) : null, nextBoard: null,
+});
 
 export const ticTacToeModule: GameModule<TicTacToeConfig, TicTacToeState, TicTacToeAction> = {
   id: 'tic-tac-toe',
   name: 'Tic-Tac-Toe',
-  description: 'Classic 3×3 or custom 4×4/5×5 rounds with smart bots and pass-and-play.',
-  version: '1.0.0',
+  description: 'The classic, bigger boards, vanishing marks and Ultimate, over one round or a match.',
+  version: '2.0.0',
   supportedModes: ['online_private', 'solo', 'same_device', 'offline'],
   minPlayers: 2,
   maxPlayers: 2,
   offlineCapable: true,
   instructions: [
-    'Players take turns placing X and O on empty squares.',
-    'Connect the configured winning line length horizontally, vertically, or diagonally.',
-    'If all squares fill with no line, the round ends in a draw.',
+    'Take turns placing X and O on empty squares.',
+    'Get your marks in a row across, down or diagonally to win the round.',
+    'If the board fills with no line, the round is a draw.',
   ],
-  defaultConfig: { boardSize: 3, winLength: 3, rounds: 1, turnTimerSeconds: 0 },
+  defaultConfig: { variant: 'classic', boardSize: 3, winLength: 0, rounds: 1 },
   configSchema: ticTacToeConfigSchema,
   createInitialState(config, ctx) {
     const p0 = ctx.playerIds[0] ?? 'player-1';
-    const p1 = ctx.playerIds[1] ?? 'bot';
-    const winLength = Math.min(config.winLength, config.boardSize);
+    const p1 = ctx.playerIds[1] ?? 'Bot';
+    const variant = config.variant ?? 'classic';
+    const boardSize = variant === 'classic' ? config.boardSize : 3;
     return {
       state: {
-        board: Array<string | null>(config.boardSize * config.boardSize).fill(null),
-        boardSize: config.boardSize,
-        winLength,
-        playerOrder: [p0, p1],
-        symbols: { [p0]: 'X', [p1]: 'O' },
-        currentTurnPlayerId: p0,
-        winningLine: null,
-        winnerPlayerId: null,
-        isDraw: false,
-        moves: 0,
+        ...newRoundMatch(config.rounds, [p0, p1]), ...emptyBoard(variant, boardSize),
+        variant, boardSize, winLength: boardSize === 3 ? 3 : Math.min(config.winLength || 4, boardSize),
+        playerOrder: [p0, p1], symbols: { [p0]: 'X', [p1]: 'O' }, currentTurnPlayerId: p0, winnerPlayerId: null, isDraw: false,
       },
       currentTurnPlayerId: p0,
     };
   },
   validateAction(state, playerId, action) {
-    if (state.winnerPlayerId || state.isDraw) return { valid: false, reason: 'Game already ended.' };
-    if (state.currentTurnPlayerId !== playerId) return { valid: false, reason: 'Not your turn.' };
-    if (
-      !Number.isInteger(action.cellIndex) ||
-      action.cellIndex < 0 ||
-      action.cellIndex >= state.board.length
-    ) {
-      return { valid: false, reason: 'Invalid cell.' };
-    }
-    if (state.board[action.cellIndex] !== null) {
-      return { valid: false, reason: 'Cell is already occupied.' };
+    if (state.winnerPlayerId || state.isDraw) return { valid: false, reason: 'The game is over.' };
+    if (state.currentTurnPlayerId !== playerId) return { valid: false, reason: 'Wait for your turn.' };
+    if ('next' in action) return state.roundResult ? { valid: true } : { valid: false, reason: 'This round is still going.' };
+    if (state.roundResult) return { valid: false, reason: 'The next round is about to start.' };
+    const cell = action.cellIndex;
+    if (!Number.isInteger(cell) || cell < 0 || cell >= state.board.length) return { valid: false, reason: 'Invalid cell.' };
+    if (state.board[cell] !== null) return { valid: false, reason: 'That square is taken.' };
+    if (state.localWinners) {
+      if (state.localWinners[localBoard(cell)]) return { valid: false, reason: 'That small board is finished.' };
+      if (state.nextBoard !== null && localBoard(cell) !== state.nextBoard) return { valid: false, reason: 'Play in the lit board.' };
     }
     return { valid: true };
   },
   applyAction(state, playerId, action) {
-    const board = state.board.slice();
-    board[action.cellIndex] = playerId;
-    const winningLine = findWinningLine(board, state.boardSize, state.winLength);
-    const moves = state.moves + 1;
-    const isDraw = !winningLine && moves >= board.length;
-    const winnerPlayerId = winningLine ? playerId : null;
-    const nextTurn =
-      winnerPlayerId || isDraw
-        ? state.currentTurnPlayerId
-        : state.playerOrder.find((id) => id !== playerId) ?? playerId;
+    const rival = state.playerOrder.find((id) => id !== playerId)!;
+    const going = { winnerPlayerIds: [], isDraw: false, completed: false };
+    if ('next' in action) {
+      const state2 = { ...state, ...nextRound(state, playerId), ...emptyBoard(state.variant, state.boardSize), currentTurnPlayerId: playerId };
+      return { ...going, state: state2, currentTurnPlayerId: playerId };
+    }
 
+    const cell = action.cellIndex;
+    const board = state.board.slice();
+    board[cell] = playerId;
+    let { localWinners, nextBoard } = state;
+    let order = state.order;
+    let winningLine: number[] | null;
+    let full: boolean;
+    if (state.localWinners) {
+      const b = localBoard(cell);
+      const small = board.slice(b * 9, b * 9 + 9);
+      localWinners = state.localWinners.slice();
+      if (findWinningLine(small, 3, 3)) localWinners[b] = playerId;
+      else if (small.every(Boolean)) localWinners[b] = 'draw';
+      nextBoard = localWinners[ultimateLocal(cell)] ? null : ultimateLocal(cell);
+      winningLine = findWinningLine(localWinners, 3, 3);
+      full = localWinners.every(Boolean);
+    } else {
+      if (state.variant === 'vanishing') {
+        order = [...state.order, cell];
+        // Your oldest mark goes before the line is checked, so it can never be part of one
+        if (order.length > state.boardSize * 2) board[order[0]!] = null;
+        order = order.slice(-state.boardSize * 2);
+      }
+      winningLine = findWinningLine(board, state.boardSize, state.winLength);
+      full = state.variant === 'classic' && board.every(Boolean);
+    }
+    // Two careful players can circle for ever once marks vanish
+    const moves = state.moves + 1;
+    const roundOver = winningLine !== null || full || (state.variant === 'vanishing' && moves >= 60);
+    const base = { ...state, board, localWinners, nextBoard: roundOver ? null : nextBoard, order, winningLine, moves, lastCell: cell };
+    if (!roundOver) return { ...going, state: { ...base, currentTurnPlayerId: rival }, currentTurnPlayerId: rival };
+
+    const { match, over, championId, nextStarter } = settleRound(state, state.playerOrder, winningLine ? playerId : null);
+    if (!over) return { ...going, state: { ...base, ...match, currentTurnPlayerId: nextStarter }, currentTurnPlayerId: nextStarter };
     return {
-      state: {
-        ...state,
-        board,
-        moves,
-        winningLine,
-        winnerPlayerId,
-        isDraw,
-        currentTurnPlayerId: nextTurn,
-      },
-      winnerPlayerIds: winnerPlayerId ? [winnerPlayerId] : [],
-      isDraw,
-      completed: Boolean(winnerPlayerId || isDraw),
-      currentTurnPlayerId: winnerPlayerId || isDraw ? null : nextTurn,
+      state: { ...base, ...match, winnerPlayerId: championId, isDraw: championId === null },
+      winnerPlayerIds: championId ? [championId] : [], isDraw: championId === null, completed: true, currentTurnPlayerId: null,
     };
   },
   getBotAction(state, botId, difficulty, _config, rng) {
-    const cell = pickTicTacToeBotMove(state, botId, difficulty, rng);
+    if (state.winnerPlayerId || state.isDraw || state.currentTurnPlayerId !== botId) return null;
+    if (state.roundResult) return { next: true };
+    const cell = searchTicTacToe(state, botId, difficulty, rng);
     return cell === null ? null : { cellIndex: cell };
   },
 };

@@ -1,16 +1,21 @@
 import { z } from 'zod';
-import type { RandomSource } from '@vinodam/fairness';
-import type { GameModule } from '@vinodam/game-engine';
+import { newRoundMatch, nextRound, settleRound, type GameModule, type RoundMatch } from '@vinodam/game-engine';
+import { searchConnectFour } from './bot.js';
+
+export type { ConnectFourChoice } from './bot.js';
 
 export const connectFourConfigSchema = z.object({
+  /** Pop Out: instead of dropping, you may push one of your own discs out of the bottom row */
+  variant: z.enum(['classic', 'popout']).default('classic'),
   rows: z.number().int().min(5).max(8).default(6),
   cols: z.number().int().min(6).max(9).default(7),
   connectLength: z.number().int().min(3).max(5).default(4),
+  rounds: z.number().int().min(1).max(7).default(1),
 });
-
 export type ConnectFourConfig = z.infer<typeof connectFourConfigSchema>;
 
-export interface ConnectFourState {
+export interface ConnectFourState extends RoundMatch {
+  variant: ConnectFourConfig['variant'];
   rows: number;
   cols: number;
   connectLength: number;
@@ -20,198 +25,122 @@ export interface ConnectFourState {
   winningCells: Array<[number, number]> | null;
   winnerPlayerId: string | null;
   isDraw: boolean;
-  lastMove: { row: number; col: number } | null;
+  lastMove: { row: number; col: number; pop: boolean } | null;
+  moves: number;
 }
 
-export interface ConnectFourAction {
-  col: number;
-}
+export type ConnectFourAction = { col: number; pop?: true } | { next: true };
 
 export function findConnectFourWin(
-  grid: ReadonlyArray<ReadonlyArray<string | null>>,
-  rows: number,
-  cols: number,
-  len: number,
+  grid: ReadonlyArray<ReadonlyArray<string | null>>, rows: number, cols: number, len: number, only?: string,
 ): Array<[number, number]> | null {
-  const dirs: ReadonlyArray<[number, number]> = [
-    [0, 1],
-    [1, 0],
-    [1, 1],
-    [1, -1],
-  ];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const p = grid[r]?.[c];
-      if (!p) continue;
-      for (const [dr, dc] of dirs) {
-        const cells: Array<[number, number]> = [];
-        let ok = true;
-        for (let k = 0; k < len; k++) {
-          const nr = r + dr * k;
-          const nc = c + dc * k;
-          if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || grid[nr]?.[nc] !== p) {
-            ok = false;
-            break;
-          }
-          cells.push([nr, nc]);
-        }
-        if (ok) return cells;
-      }
+  // Every disc that belongs to a line of this player, so two lines at once both light up
+  const won = new Map<string, Map<number, [number, number]>>();
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const p = grid[r]![c];
+    if (!p || (only && p !== only)) continue;
+    for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]] as const) {
+      const cells = Array.from({ length: len }, (_, k): [number, number] => [r + dr * k, c + dc * k]);
+      if (!cells.every(([y, x]) => grid[y]?.[x] === p)) continue;
+      const mine = won.get(p) ?? new Map<number, [number, number]>();
+      for (const cell of cells) mine.set(cell[0] * cols + cell[1], cell);
+      won.set(p, mine);
     }
   }
-  return null;
+  const first = [...won.values()][0];
+  return first ? [...first.values()] : null;
 }
 
-function dropRow(grid: ReadonlyArray<ReadonlyArray<string | null>>, rows: number, col: number): number {
-  for (let r = rows - 1; r >= 0; r--) {
-    if (grid[r]?.[col] === null) return r;
-  }
+/** The row a disc would land in, or -1 if the column is full */
+export function dropRow(grid: ReadonlyArray<ReadonlyArray<string | null>>, col: number): number {
+  for (let r = grid.length - 1; r >= 0; r--) if (grid[r]![col] === null) return r;
   return -1;
 }
 
-export function pickConnectFourBotCol(
-  state: ConnectFourState,
-  botId: string,
-  difficulty: 'easy' | 'medium' | 'hard' | 'difficult',
-  rng: RandomSource,
-): number | null {
-  const validCols: number[] = [];
-  for (let c = 0; c < state.cols; c++) {
-    if (dropRow(state.grid, state.rows, c) >= 0) validCols.push(c);
-  }
-  if (validCols.length === 0) return null;
-  if (difficulty === 'easy') return validCols[rng.int(0, validCols.length)]!;
-
-  const oppId = state.playerOrder.find((id) => id !== botId) ?? 'opp';
-  // Win immediately
-  for (const col of validCols) {
-    const r = dropRow(state.grid, state.rows, col);
-    const clone = state.grid.map((row) => row.slice());
-    clone[r]![col] = botId;
-    if (findConnectFourWin(clone, state.rows, state.cols, state.connectLength)) return col;
-  }
-  // Block opponent immediate win
-  for (const col of validCols) {
-    const r = dropRow(state.grid, state.rows, col);
-    const clone = state.grid.map((row) => row.slice());
-    clone[r]![col] = oppId;
-    if (findConnectFourWin(clone, state.rows, state.cols, state.connectLength)) return col;
-  }
-  if (difficulty === 'hard' || difficulty === 'difficult') {
-    const safeCols = validCols.filter((col) => {
-      const r = dropRow(state.grid, state.rows, col);
-      if (r <= 0) return true;
-      const clone = state.grid.map((row) => row.slice());
-      clone[r]![col] = botId;
-      clone[r - 1]![col] = oppId;
-      return !findConnectFourWin(clone, state.rows, state.cols, state.connectLength);
-    });
-    const pool = safeCols.length > 0 ? safeCols : validCols;
-    const center = Math.floor(state.cols / 2);
-
-    // Difficult: score every safe column by double-threat creation + neighbor clustering + center control!
-    if (difficulty === 'difficult') {
-      let bestCol = pool[0]!;
-      let bestScore = -999;
-      for (const col of pool) {
-        const r = dropRow(state.grid, state.rows, col);
-        const clone = state.grid.map((row) => row.slice());
-        clone[r]![col] = botId;
-        let threats = 0;
-        for (let c2 = 0; c2 < state.cols; c2++) {
-          const r2 = dropRow(clone, state.rows, c2);
-          if (r2 < 0) continue;
-          const test = clone.map((row) => row.slice());
-          test[r2]![c2] = botId;
-          if (findConnectFourWin(test, state.rows, state.cols, state.connectLength)) threats++;
-        }
-        const score = threats * 35 + (state.cols - Math.abs(col - center)) * 4 + (r > 0 && state.grid[r - 1]?.[col] === botId ? 6 : 0);
-        if (score > bestScore) { bestScore = score; bestCol = col; }
-      }
-      return bestCol;
-    }
-
-    pool.sort((a, b) => Math.abs(a - center) - Math.abs(b - center));
-    return pool[0]!;
-  }
-  return validCols[rng.int(0, validCols.length)]!;
-}
+const emptyGrid = (rows: number, cols: number) => ({
+  grid: Array.from({ length: rows }, () => Array<string | null>(cols).fill(null)), winningCells: null, lastMove: null, moves: 0,
+});
 
 export const connectFourModule: GameModule<ConnectFourConfig, ConnectFourState, ConnectFourAction> = {
   id: 'connect-four',
   name: 'Connect Four',
-  description: 'Drop discs into columns to connect four horizontally, vertically, or diagonally.',
-  version: '1.0.0',
+  description: 'Drop discs to line up four, with Pop Out rules, bigger boards and matches over several rounds.',
+  version: '2.0.0',
   supportedModes: ['online_private', 'solo', 'same_device', 'offline'],
   minPlayers: 2,
   maxPlayers: 2,
   offlineCapable: true,
   instructions: [
-    'Tap a column to drop your disc into the lowest empty row.',
-    'Connect four discs of your color & symbol in a row to win.',
+    'Drop a disc into any column. It falls to the lowest free slot.',
+    'Line up four of your discs across, down or diagonally to win.',
   ],
-  defaultConfig: { rows: 6, cols: 7, connectLength: 4 },
+  defaultConfig: { variant: 'classic', rows: 6, cols: 7, connectLength: 4, rounds: 1 },
   configSchema: connectFourConfigSchema,
   createInitialState(config, ctx) {
     const p0 = ctx.playerIds[0] ?? 'player-1';
-    const p1 = ctx.playerIds[1] ?? 'bot';
+    const p1 = ctx.playerIds[1] ?? 'Bot';
+    // Five in a row needs the wider board, or neither side can ever get there
+    const cols = config.connectLength === 5 ? Math.max(9, config.cols) : config.cols;
     return {
       state: {
-        rows: config.rows,
-        cols: config.cols,
-        connectLength: config.connectLength,
-        grid: Array.from({ length: config.rows }, () => Array<string | null>(config.cols).fill(null)),
-        playerOrder: [p0, p1],
-        currentTurnPlayerId: p0,
-        winningCells: null,
-        winnerPlayerId: null,
-        isDraw: false,
-        lastMove: null,
+        ...newRoundMatch(config.rounds ?? 1, [p0, p1]), ...emptyGrid(config.rows, cols),
+        variant: config.variant ?? 'classic', rows: config.rows, cols, connectLength: config.connectLength,
+        playerOrder: [p0, p1], currentTurnPlayerId: p0, winnerPlayerId: null, isDraw: false,
       },
       currentTurnPlayerId: p0,
     };
   },
   validateAction(state, playerId, action) {
-    if (state.winnerPlayerId || state.isDraw) return { valid: false, reason: 'Game already ended.' };
-    if (state.currentTurnPlayerId !== playerId) return { valid: false, reason: 'Not your turn.' };
-    if (!Number.isInteger(action.col) || action.col < 0 || action.col >= state.cols) {
-      return { valid: false, reason: 'Invalid column.' };
+    if (state.winnerPlayerId || state.isDraw) return { valid: false, reason: 'The game is over.' };
+    if (state.currentTurnPlayerId !== playerId) return { valid: false, reason: 'Wait for your turn.' };
+    if ('next' in action) return state.roundResult ? { valid: true } : { valid: false, reason: 'This round is still going.' };
+    if (state.roundResult) return { valid: false, reason: 'The next round is about to start.' };
+    if (!Number.isInteger(action.col) || action.col < 0 || action.col >= state.cols) return { valid: false, reason: 'Invalid column.' };
+    if (action.pop) {
+      if (state.variant !== 'popout') return { valid: false, reason: 'Discs stay put in this game.' };
+      return state.grid[state.rows - 1]![action.col] === playerId ? { valid: true } : { valid: false, reason: 'You can only pop your own disc.' };
     }
-    if (dropRow(state.grid, state.rows, action.col) < 0) {
-      return { valid: false, reason: 'Column is full.' };
-    }
-    return { valid: true };
+    return dropRow(state.grid, action.col) < 0 ? { valid: false, reason: 'That column is full.' } : { valid: true };
   },
   applyAction(state, playerId, action) {
-    const r = dropRow(state.grid, state.rows, action.col);
+    const rival = state.playerOrder.find((id) => id !== playerId)!;
+    const going = { winnerPlayerIds: [], isDraw: false, completed: false };
+    if ('next' in action) {
+      return {
+        ...going, currentTurnPlayerId: playerId,
+        state: { ...state, ...nextRound(state, playerId), ...emptyGrid(state.rows, state.cols), currentTurnPlayerId: playerId },
+      };
+    }
+    const { col } = action;
     const grid = state.grid.map((row) => row.slice());
-    grid[r]![action.col] = playerId;
-    const winningCells = findConnectFourWin(grid, state.rows, state.cols, state.connectLength);
-    const boardFull = grid[0]!.every((cell) => cell !== null);
-    const isDraw = !winningCells && boardFull;
-    const winnerPlayerId = winningCells ? playerId : null;
-    const nextTurn =
-      winnerPlayerId || isDraw
-        ? state.currentTurnPlayerId
-        : state.playerOrder.find((id) => id !== playerId) ?? playerId;
+    const row = action.pop ? state.rows - 1 : dropRow(grid, col);
+    if (action.pop) {
+      for (let r = state.rows - 1; r > 0; r--) grid[r]![col] = grid[r - 1]![col]!;
+      grid[0]![col] = null;
+    } else grid[row]![col] = playerId;
+
+    // A pop can finish a line for either side. If it makes one for both, it counts for whoever popped.
+    const find = (id: string) => findConnectFourWin(grid, state.rows, state.cols, state.connectLength, id);
+    const mine = find(playerId);
+    const winningCells = mine ?? (action.pop ? find(rival) : null);
+    const roundWinner = mine ? playerId : winningCells ? rival : null;
+    const moves = state.moves + 1;
+    const full = grid[0]!.every((cell) => cell !== null);
+    // In Pop Out a full board only ends the round if the next player has nothing of their own to pop
+    const stuck = full && (state.variant === 'classic' || !grid[state.rows - 1]!.includes(rival));
+    const base = { ...state, grid, winningCells, lastMove: { row, col, pop: Boolean(action.pop) }, moves };
+    if (!roundWinner && !stuck && moves < state.rows * state.cols * 4) return { ...going, state: { ...base, currentTurnPlayerId: rival }, currentTurnPlayerId: rival };
+
+    const { match, over, championId, nextStarter } = settleRound(state, state.playerOrder, roundWinner);
+    if (!over) return { ...going, state: { ...base, ...match, currentTurnPlayerId: nextStarter }, currentTurnPlayerId: nextStarter };
     return {
-      state: {
-        ...state,
-        grid,
-        winningCells,
-        winnerPlayerId,
-        isDraw,
-        lastMove: { row: r, col: action.col },
-        currentTurnPlayerId: nextTurn,
-      },
-      winnerPlayerIds: winnerPlayerId ? [winnerPlayerId] : [],
-      isDraw,
-      completed: Boolean(winnerPlayerId || isDraw),
-      currentTurnPlayerId: winnerPlayerId || isDraw ? null : nextTurn,
+      state: { ...base, ...match, winnerPlayerId: championId, isDraw: championId === null },
+      winnerPlayerIds: championId ? [championId] : [], isDraw: championId === null, completed: true, currentTurnPlayerId: null,
     };
   },
   getBotAction(state, botId, difficulty, _config, rng) {
-    const col = pickConnectFourBotCol(state, botId, difficulty, rng);
-    return col === null ? null : { col };
+    if (state.winnerPlayerId || state.isDraw || state.currentTurnPlayerId !== botId) return null;
+    if (state.roundResult) return { next: true };
+    return searchConnectFour(state, botId, difficulty, rng);
   },
 };

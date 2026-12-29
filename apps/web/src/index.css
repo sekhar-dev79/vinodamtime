@@ -631,6 +631,7 @@ html[data-pattern='wood'] .vt-surface-pattern {
   .vt-stage .vt-duel > * { max-width: none; }
   .vt-stage .vt-duel > .vt-duel-board { width: var(--duel); align-self: center; }
   .vt-stage .vt-duel-note:empty { display: none; }
+  .vt-stage .vt-c4-pop { width: calc(100% - 56px); }
   .vt-stage .vt-duel-log { min-height: 0; overflow: hidden; }
   .vt-stage .vt-moves { display: grid; height: 100%; align-content: start; overflow-y: auto; }
 
@@ -1356,3 +1357,11 @@ html[data-large-text='true'] {
   75% { opacity: 1; }
   100% { transform: translateY(-120px); opacity: 0; }
 }
+
+/* Connect Four: discs fall behind the frame, bounce once, and slide down when one is popped from below */
+.vt-c4-disc { transition: transform 420ms cubic-bezier(0.5, 0, 0.85, 0.6); }
+.vt-c4-fall { animation: vtC4Fall var(--fall, 360ms) cubic-bezier(0.45, 0, 0.9, 0.55) both, vtC4Bounce 190ms var(--fall, 360ms) ease-out; }
+@keyframes vtC4Fall { from { transform: translateY(var(--from, -300px)); } to { transform: translateY(0); } }
+@keyframes vtC4Bounce { 45% { transform: translateY(-13px); } }
+.vt-c4-win { animation: vtC4Win 520ms ease-in-out infinite alternate; }
+@keyframes vtC4Win { from { stroke-opacity: 0.25; } to { stroke-opacity: 1; } }

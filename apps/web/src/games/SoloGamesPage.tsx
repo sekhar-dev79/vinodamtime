@@ -22,12 +22,11 @@ import {
 } from './solo/BoardGames';
 import {
   SoloColorRush,
-  SoloConnectFour,
   SoloMemoryMatch,
   SoloNumberRush,
   SoloReactionBattle,
-  SoloTicTacToe,
 } from './solo/QuickGames';
+import { SoloConnectFour, SoloTicTacToe } from './solo/SoloLineGames';
 import { SoloCheckers } from './solo/SoloCheckers';
 import { SoloSnakeLadder } from './solo/SoloSnakeLadder';
 import { SoloChess } from './solo/SoloChess';
