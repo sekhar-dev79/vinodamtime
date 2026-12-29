@@ -221,7 +221,9 @@ export const LudoRadialBoard: React.FC<LudoRadialBoardProps> = ({
           const fill = isStart
             ? ownerPal.bg
             : isTip
-              ? ownerPal.light
+              ? isDark
+                ? ownerPal.bg
+                : ownerPal.light
               : trackBg;
 
           return (
@@ -236,17 +238,17 @@ export const LudoRadialBoard: React.FC<LudoRadialBoardProps> = ({
                 height={cellH}
                 rx="6"
                 fill={fill}
-                stroke={gridLine}
-                strokeWidth="2.2"
+                stroke={isTip ? (isDark ? '#FFFFFF' : ownerPal.dark) : gridLine}
+                strokeWidth={isTip ? '3.5' : '2.2'}
               />
               {isTip && (
                 <text
                   x="0"
-                  y="7"
+                  y="8"
                   textAnchor="middle"
-                  fontSize={arms === 6 ? 24 : 18}
+                  fontSize={arms === 6 ? 26 : 20}
                   fontWeight="900"
-                  fill={ownerPal.bg}
+                  fill={isDark ? ownerPal.text : ownerPal.bg}
                 >
                   ↓
                 </text>
