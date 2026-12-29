@@ -54,18 +54,29 @@ export interface AvatarPreset {
 
 export const AVATAR_PRESETS: ReadonlyArray<AvatarPreset> = [
   { id: 'sakura-idol', label: 'Sakura', bg: '#DE3077', image: '/avatars/sakura-idol.webp', emoji: '🌸' },
+  { id: 'blaze-hero', label: 'Blaze', bg: '#EC4946', image: '/avatars/blaze-hero.webp', emoji: '🔥' },
   { id: 'cyber-pilot', label: 'Neo', bg: '#1F3B86', image: '/avatars/cyber-pilot.webp', emoji: '🚀' },
-  { id: 'spark-skater', label: 'Maya', bg: '#B5530A', image: '/avatars/spark-skater.webp', emoji: '⚡' },
+  { id: 'sun-priya', label: 'Priya', bg: '#E7590E', image: '/avatars/sun-priya.webp', emoji: '🌼' },
+  { id: 'aqua-gamer', label: 'Mika', bg: '#0E93B0', image: '/avatars/aqua-gamer.webp', emoji: '🎮' },
   { id: 'solar-ace', label: 'Surya', bg: '#D18233', image: '/avatars/solar-ace.webp', emoji: '☀️' },
-  { id: 'cloud-angel', label: 'Kira', bg: '#5920B5', image: '/avatars/cloud-angel.webp', emoji: '✨' },
-  { id: 'jade-monk', label: 'Ren', bg: '#0D946B', image: '/avatars/jade-monk.webp', emoji: '🍃' },
+  { id: 'moon-witch', label: 'Luna', bg: '#684293', image: '/avatars/moon-witch.webp', emoji: '🌙' },
+  { id: 'sky-mage', label: 'Aoi', bg: '#16A5E4', image: '/avatars/sky-mage.webp', emoji: '💨' },
+  { id: 'lotus-dancer', label: 'Ananya', bg: '#BB1D5B', image: '/avatars/lotus-dancer.webp', emoji: '🪷' },
+  { id: 'flame-knight', label: 'Arjun', bg: '#9D1738', image: '/avatars/flame-knight.webp', emoji: '🛡️' },
   { id: 'star-archer', label: 'Hana', bg: '#2965E7', image: '/avatars/star-archer.webp', emoji: '⭐' },
+  { id: 'jade-monk', label: 'Ren', bg: '#0D946B', image: '/avatars/jade-monk.webp', emoji: '🍃' },
+  { id: 'ruby-chef', label: 'Mei', bg: '#DB2A27', image: '/avatars/ruby-chef.webp', emoji: '🎀' },
   { id: 'storm-ninja', label: 'Kaito', bg: '#35319E', image: '/avatars/storm-ninja.webp', emoji: '🌀' },
+  { id: 'spark-skater', label: 'Maya', bg: '#B5530A', image: '/avatars/spark-skater.webp', emoji: '⚡' },
+  { id: 'mint-archer', label: 'Sora', bg: '#19756E', image: '/avatars/mint-archer.webp', emoji: '🪶' },
+  { id: 'cloud-angel', label: 'Kira', bg: '#5920B5', image: '/avatars/cloud-angel.webp', emoji: '✨' },
+  { id: 'thunder-kid', label: 'Haru', bg: '#7A3DE9', image: '/avatars/thunder-kid.webp', emoji: '🎧' },
   { id: 'leaf-druid', label: 'Tara', bg: '#1B7E3D', image: '/avatars/leaf-druid.webp', emoji: '🌿' },
   { id: 'shadow-ronin', label: 'Riku', bg: '#354252', image: '/avatars/shadow-ronin.webp', emoji: '⚔️' },
-  { id: 'thunder-kid', label: 'Haru', bg: '#7A3DE9', image: '/avatars/thunder-kid.webp', emoji: '🎧' },
+  { id: 'peach-painter', label: 'Yumi', bg: '#9D164A', image: '/avatars/peach-painter.webp', emoji: '🎨' },
   { id: 'frost-prince', label: 'Yuki', bg: '#0A6A9E', image: '/avatars/frost-prince.webp', emoji: '❄️' },
   { id: 'grandpa-sensei', label: 'Sensei', bg: '#C4410D', image: '/avatars/grandpa-sensei.webp', emoji: '👓' },
+  { id: 'dadi-warm', label: 'Dadi', bg: '#175E58', image: '/avatars/dadi-warm.webp', emoji: '🌺' },
 ];
 
 /** Seamlessly upgrades legacy animal/object avatar IDs already saved in sessions/rooms to anime characters. */

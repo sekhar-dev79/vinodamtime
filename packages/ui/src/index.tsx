@@ -252,7 +252,7 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({ value, onChange }) =
   const resolvedValue = resolveAvatarPreset(value).id;
   return (
     <div
-      className="grid grid-cols-3 sm:grid-cols-5 gap-2.5"
+      className="grid grid-cols-4 sm:grid-cols-6 gap-2"
       role="radiogroup"
       aria-label="Choose an anime character avatar"
     >
@@ -267,14 +267,14 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({ value, onChange }) =
             aria-label={a.label}
             onClick={() => onChange(a.id)}
             className={cn(
-              'relative flex flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2 transition-all hover:scale-[1.03] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]',
+              'relative flex flex-col items-center justify-center gap-1 rounded-2xl border-2 p-1.5 sm:p-2 transition-all hover:scale-[1.03] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)]',
               selected
                 ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/12 shadow-sm'
                 : 'border-[var(--vt-border)] bg-[var(--vt-surface)] hover:border-[var(--vt-border-strong)]',
             )}
           >
             <span
-              className="flex h-14 w-14 overflow-hidden items-center justify-center rounded-full shadow-sm ring-2 ring-white/70"
+              className="flex h-12 w-12 sm:h-14 sm:w-14 overflow-hidden items-center justify-center rounded-full shadow-sm ring-2 ring-white/70"
               style={{ backgroundColor: a.bg }}
             >
               <img
