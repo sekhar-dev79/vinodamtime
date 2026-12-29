@@ -1036,7 +1036,31 @@ html[data-large-text='true'] {
   border-radius: 14px;
   filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.55));
 }
-.vt-slider { position: relative; height: 46px; border-radius: 23px; background: rgba(0, 0, 0, 0.38); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55); overflow: hidden; }
+/* The slider is as long as the base line, so the thumb sits right under the striker */
+.vt-slider-row { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.vt-slider-step {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 64px;
+  height: 46px;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 23px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.3);
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.vt-slider-step:active:not(:disabled) { background: rgba(255, 255, 255, 0.2); }
+.vt-slider-step:disabled { opacity: 0.4; }
+.vt-slider-step:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+.vt-slider-step svg { width: 22px; height: 22px; }
+.vt-carrom-worth { display: flex; justify-content: center; gap: 14px; margin-top: 4px; font-weight: 800; color: #fff; }
+.vt-carrom-worth li { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.vt-carrom-worth span { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.7); }
+.vt-slider { flex: 0 0 auto; width: calc(55% + 46px); position: relative; height: 46px; border-radius: 23px; background: rgba(0, 0, 0, 0.38); box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55); overflow: hidden; }
 .vt-slider::before {
   content: '';
   position: absolute;
@@ -1063,19 +1087,19 @@ html[data-large-text='true'] {
   width: 46px;
   height: 46px;
   border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.9);
+  border: 0;
   background: var(--thumb);
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6);
 }
 .vt-slider input::-moz-range-thumb {
-  width: 40px;
-  height: 40px;
+  box-sizing: border-box;
+  width: 46px;
+  height: 46px;
   border-radius: 50%;
-  border: 3px solid rgba(255, 255, 255, 0.9);
+  border: 0;
   background: var(--thumb);
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.6);
 }
-.vt-slider-power { position: absolute; left: 0; bottom: 0; height: 6px; border-radius: 3px; }
 .vt-board-toast {
   position: absolute;
   left: 50%;

@@ -14,7 +14,7 @@ export type CarromSide = 'white' | 'black';
 export const carromConfigSchema = z.object({
   gameStyle: z.enum(['classic', 'freestyle', 'disc-pool']).default('classic'),
   /** Points needed in freestyle */
-  targetScore: z.number().int().min(50).max(300).default(120),
+  targetScore: z.number().int().min(50).max(300).default(160),
   boardSpeed: z.enum(['slow', 'normal', 'fast']).default('normal'),
 });
 export type CarromConfig = z.infer<typeof carromConfigSchema>;
@@ -61,9 +61,6 @@ export interface CarromAction extends CarromShot {
   type: 'shoot';
 }
 
-/** Classic rules only allow a forward stroke; the arcade styles let you shoot any way you like */
-export const allowsBackShot = (style: CarromGameStyle): boolean => style !== 'classic';
-
 const otherSide = (s: CarromSide): CarromSide => (s === 'white' ? 'black' : 'white');
 
 /** Puts a coin back on (or right next to) the centre spot */
@@ -97,12 +94,13 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
   offlineCapable: true,
   instructions: [
     'Slide the striker along your line with the bar under the board.',
-    'Pull back anywhere on the board to aim. Pull further for a harder shot, then let go.',
+    'Pull back from the striker, or anywhere on the board, to aim. Pull further for a harder shot, then let go.',
+    'Aim all the way round: to hit a coin behind your line, pull up the board and the striker shoots back.',
     'Pocket all nine of your coins. Pocketing one gives you another shot.',
     'After your first coin you may take the queen, but your very next shot must cover her with one of your coins.',
     'Pocketing the striker costs you a coin and your turn. Never sink the last coin while the queen is still out.',
   ],
-  defaultConfig: { gameStyle: 'classic', targetScore: 120, boardSpeed: 'normal' },
+  defaultConfig: { gameStyle: 'classic', targetScore: 160, boardSpeed: 'normal' },
   configSchema: carromConfigSchema,
 
   createInitialState(config, ctx) {
@@ -120,7 +118,7 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
         sides: byPlayer((i): CarromSide => (i % 2 === 0 ? 'white' : 'black')),
         gameStyle,
         boardSpeed: config.boardSpeed ?? 'normal',
-        targetScore: config.targetScore ?? 120,
+        targetScore: config.targetScore ?? 160,
         coins: createInitialCarromRack(gameStyle !== 'disc-pool'),
         scores: byPlayer(() => 0),
         dues: byPlayer(() => 0),
@@ -129,7 +127,7 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
         queenPendingCoverBy: null,
         lastEvent:
           gameStyle === 'freestyle'
-            ? `White 20, black 10, queen 50. First to ${config.targetScore ?? 120} wins.`
+            ? `White 20, black 10, queen 50. First to ${config.targetScore ?? 160} wins.`
             : 'Break the rack.',
         shotsCount: 0,
         winnerPlayerId: null,
@@ -149,9 +147,6 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
     if (action.power < 0 || action.power > 1) return { valid: false, reason: 'That shot is not valid.' };
     if (!isLegalBaseline(state.coins, state.seats[playerId]!, action.baselineX)) {
       return { valid: false, reason: 'The striker cannot stand there.' };
-    }
-    if (!allowsBackShot(state.gameStyle) && Math.sin(action.angleRad) > 0.0001) {
-      return { valid: false, reason: 'Classic rules only allow a forward shot.' };
     }
     return { valid: true };
   },
@@ -308,7 +303,7 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
     const completed = winners.length > 0;
     if (completed) {
       tone = 'win';
-      text = 'Board cleared!';
+      text = state.gameStyle === 'freestyle' && left('white') + left('black') > 0 ? `${scores[winners[0]!]} points wins it!` : 'Board cleared!';
     }
     const order = state.playerOrder;
     const nextTurn = completed || again ? playerId : order[(order.indexOf(playerId) + 1) % order.length]!;
@@ -370,7 +365,6 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
       difficulty as 'easy' | 'medium' | 'hard' | 'difficult',
       rng,
     );
-    // Shots at coins level with the base line bank off the far cushion, so a bot never plays backwards
-    return { type: 'shoot', ...shot, angleRad: Math.sin(shot.angleRad) > 0 && !allowsBackShot(state.gameStyle) ? -shot.angleRad : shot.angleRad };
+    return { type: 'shoot', ...shot };
   },
 };

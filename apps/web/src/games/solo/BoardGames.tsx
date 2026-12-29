@@ -233,7 +233,7 @@ export const SoloCarrom: React.FC = () => {
       variant={`${styleLabel}, ${mode === 'bot' ? botLevelLabel(difficulty) : 'pass and play'}`}
       sameDevice={mode === 'local'}
       myTurn={mode === 'bot' && !isBotTurn && !animating}
-      status={animating ? 'Shot in play' : state.winnerPlayerId ? 'Board cleared' : isBotTurn ? `${turn}'s shot` : mode === 'bot' ? 'Your shot' : `${turn}'s shot`}
+      status={animating ? 'Shot in play' : state.winnerPlayerId ? 'Match over' : isBotTurn ? `${turn}'s shot` : mode === 'bot' ? 'Your shot' : `${turn}'s shot`}
       setup={
         <>
           <StageOption label="Rules" options={CARROM_STYLES} value={gameStyle} onChange={(st) => reset({ st })} />

@@ -316,12 +316,14 @@ export interface CarromAimPreview {
   /** Where the striker's centre is when it first touches something, in the shooter's view */
   hitX: number;
   hitY: number;
-  hitKind: 'coin' | 'wall';
+  hitKind: 'coin' | 'wall' | 'pocket';
   coinId?: string;
   /** Direction the struck coin leaves in, in the shooter's view */
   deflectDir?: [number, number];
   /** How full the contact is: 1 head-on, 0 a graze */
   fullness?: number;
+  /** After a cushion: where the striker rebounds to, up to the next thing it touches */
+  rebound?: { x: number; y: number; into: 'coin' | 'wall' | 'pocket' };
 }
 
 /** First thing a moving disc touches along a straight line */
@@ -344,13 +346,29 @@ function castDisc(
     const b = fx * dx + fy * dy;
     const q = b * b - (fx * fx + fy * fy - reach * reach);
     if (q < 0) continue;
-    const hit = -b - Math.sqrt(q);
-    if (hit > 0.01 && hit < t) {
+    // A disc resting right against the coin still hits it when it moves that way
+    if (b >= -1e-6) continue;
+    const hit = Math.max(0, -b - Math.sqrt(q));
+    if (hit < t) {
       t = hit;
       id = c.id;
     }
   }
   return { t: Math.max(0, t), id };
+}
+
+/** How far along a line a disc gets before its centre is over a pocket, if that happens within `t` */
+function pocketOnWay(x: number, y: number, dx: number, dy: number, t: number): number | null {
+  for (const [px, py] of CARROM_POCKETS) {
+    const fx = x - px;
+    const fy = y - py;
+    const b = fx * dx + fy * dy;
+    const q = b * b - (fx * fx + fy * fy - CARROM_POCKET_RADIUS * CARROM_POCKET_RADIUS);
+    if (q <= 0 || b >= 0) continue;
+    const at = -b - Math.sqrt(q);
+    if (at < t) return Math.max(0, at);
+  }
+  return null;
 }
 
 export function predictCarromAim(
@@ -363,10 +381,27 @@ export function predictCarromAim(
   const dx = Math.cos(angleRad);
   const dy = Math.sin(angleRad);
   const { t, id } = castDisc(seen, baselineX, CARROM_BASELINE_Y, dx, dy, CARROM_STRIKER_RADIUS, CARROM_COIN_RADIUS);
+  const drop = pocketOnWay(baselineX, CARROM_BASELINE_Y, dx, dy, t);
+  if (drop !== null) return { hitX: baselineX + dx * drop, hitY: CARROM_BASELINE_Y + dy * drop, hitKind: 'pocket' };
   const hitX = baselineX + dx * t;
   const hitY = CARROM_BASELINE_Y + dy * t;
   const coin = seen.find((c) => c.id === id);
-  if (!coin) return { hitX, hitY, hitKind: 'wall' };
+  if (!coin) {
+    // Same losses as the simulation, so the drawn rebound is the one that will be played
+    const lo = CARROM_FRAME + CARROM_STRIKER_RADIUS + 0.001;
+    const hi = CARROM_BOARD_SIZE - lo;
+    const offX = hitX <= lo || hitX >= hi;
+    const offY = hitY <= lo || hitY >= hi;
+    let bx = dx * (offX ? -CUSHION_BOUNCE : 1) * (offY ? CUSHION_GRIP : 1);
+    let by = dy * (offY ? -CUSHION_BOUNCE : 1) * (offX ? CUSHION_GRIP : 1);
+    const len = Math.hypot(bx, by) || 1;
+    bx /= len;
+    by /= len;
+    const next = castDisc(seen, hitX, hitY, bx, by, CARROM_STRIKER_RADIUS, CARROM_COIN_RADIUS);
+    const sink = pocketOnWay(hitX, hitY, bx, by, next.t);
+    const go = sink ?? next.t;
+    return { hitX, hitY, hitKind: 'wall', rebound: { x: hitX + bx * go, y: hitY + by * go, into: sink !== null ? 'pocket' : next.id ? 'coin' : 'wall' } };
+  }
   const nx = coin.x - hitX;
   const ny = coin.y - hitY;
   const len = Math.hypot(nx, ny) || 1;

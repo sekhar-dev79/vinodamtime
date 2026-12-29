@@ -1,6 +1,6 @@
 import type { RandomSource } from '@vinodam/fairness';
 import {
-  boardToSeat, CARROM_BASELINE_MAX, CARROM_BASELINE_MIN, CARROM_BASELINE_Y, CARROM_COIN_RADIUS, CARROM_POCKETS,
+  boardToSeat, CARROM_BASELINE_MAX, CARROM_BASELINE_MIN, CARROM_BASELINE_Y, CARROM_COIN_RADIUS, CARROM_FRAME, CARROM_POCKETS,
   CARROM_STRIKER_RADIUS, isLaneClear, isLegalBaseline, nearestLegalBaseline, simulateCarromShot,
   type CarromDisc, type CarromSeat, type CarromShot,
 } from './physics.js';
@@ -17,9 +17,9 @@ export interface CarromBotBrief {
 }
 
 const LEVELS = {
-  easy: { wobble: 0.2, tries: 0 },
-  medium: { wobble: 0.085, tries: 4 },
-  hard: { wobble: 0.034, tries: 12 },
+  easy: { wobble: 0.25, tries: 0 },
+  medium: { wobble: 0.125, tries: 4 },
+  hard: { wobble: 0.044, tries: 12 },
   difficult: { wobble: 0.004, tries: 40 },
 } as const;
 
@@ -49,6 +49,7 @@ export function planCarromShot(brief: CarromBotBrief, difficulty: keyof typeof L
     return shaky({ baselineX: x, angleRad: Math.atan2(50 - CARROM_BASELINE_Y, 50 - x), power: 0.8 + rng.int(0, 15) / 100 });
   }
 
+  const reach = CARROM_FRAME + CARROM_STRIKER_RADIUS;
   const ideas: Idea[] = [];
   for (const coin of seen) {
     const worth = brief.worth(coin);
@@ -63,7 +64,8 @@ export function planCarromShot(brief: CarromBotBrief, difficulty: keyof typeof L
       const contact = CARROM_COIN_RADIUS + CARROM_STRIKER_RADIUS;
       const gx = coin.x - ux * contact;
       const gy = coin.y - uy * contact;
-      if (gy > CARROM_BASELINE_Y - 1) continue;
+      // The striker has to fit where it would meet the coin; behind its own line is fine
+      if (gx < reach || gx > 100 - reach || gy < reach || gy > 100 - reach) continue;
       for (let x = CARROM_BASELINE_MIN; x <= CARROM_BASELINE_MAX; x += 2.75) {
         const dx = gx - x;
         const dy = gy - CARROM_BASELINE_Y;
@@ -94,7 +96,7 @@ export function planCarromShot(brief: CarromBotBrief, difficulty: keyof typeof L
     const pool = wanted.length > 0 ? wanted : seen;
     const coin = pool[rng.int(0, pool.length)];
     const x = nearestLegalBaseline(coins, seat, CARROM_BASELINE_MIN + rng.int(0, 56));
-    const bank = rng.int(0, 3) === 0 || !coin || coin.y > CARROM_BASELINE_Y - 4;
+    const bank = rng.int(0, 3) === 0 || !coin;
     const ty = coin ? (bank ? -coin.y : coin.y) : 50;
     distinct.push({ baselineX: x, angleRad: Math.atan2(ty - CARROM_BASELINE_Y, (coin?.x ?? 50) - x), power: 0.45 + rng.int(0, 45) / 100, promise: 0 });
   }

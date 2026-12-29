@@ -10,7 +10,7 @@ See full specification in [JALDI_FIVE_SPECIFICATION.md](./JALDI_FIVE_SPECIFICATI
 ### Board games, solo and online
 
 - **Ludo**: four tokens each, safe stars, captures, an extra roll for a six, a capture or a token home. Three sixes in a row lose the turn. Rules: Classic, Quick, Master (adds blockades, and home stays shut until you capture), and two against two.
-- **Carrom**: Classic (nine coins and a covered queen, fouls and dues), Free style (points), Disc pool (your own colour, no queen).
+- **Carrom**: Classic (nine coins and a covered queen, fouls and dues), Free style (first to 160 points: queen 50, white 20, black 10), Disc pool (your own colour, no queen). The striker may be shot in any direction in every style, also back at coins behind the base line.
 - **Snake and Ladder**: three boards, with a choice of what happens when a roll passes 100, what it takes to start, and whether a six rolls again.
 - **Chess**: full rules, including castling, en passant, promotion to any piece, stalemate, repetition, the fifty-move rule, too little material, resigning and draw offers.
 - **Checkers**: American and Russian. Captures must be taken unless the option is off.

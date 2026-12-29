@@ -71,7 +71,7 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFC46B', keyEdge: '#8F5512', keyInk: '#2C1703', accent: '#5EC6B5',
     particles: 'dust', particleColors: ['#FFDFA8', '#FFC97A'], pattern: 'none',
     music: { root: 50, scale: DORIAN, tempo: 70, voice: 'pluck', density: 0.34 },
-    howTo: ['Move the striker with the slider under the board.', 'Pull back anywhere on the board to aim. Pull further for more power, then let go.', 'Pocket your nine coins. Take the queen, then cover her with your next shot.'],
+    howTo: ['Move the striker with the slider under the board.', 'Pull back from the striker to aim, all the way round. Pull up to hit a coin behind your line. Let go to shoot.', 'Pocket your nine coins. Take the queen, then cover her with your next shot.'],
     reserve: 326,
   },
   chess: {

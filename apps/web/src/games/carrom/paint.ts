@@ -267,8 +267,7 @@ export function paintCoin(kind: CarromCoinKind, coin: CoinSkin, darkBoard: boole
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
-  const pal =
-    kind === 'queen' ? coin.queen : kind === 'white' ? (darkBoard ? ['#FFFFFF', '#FEF3C7', '#F59E0B', '#B45309'] : coin.white) : darkBoard ? ['#94A3B8', '#475569', '#38BDF8', '#020617'] : coin.black;
+  const pal = coin[kind];
   const c = size / 2;
   const disc = (y: number, radius: number, fill: string | CanvasGradient) => {
     ctx.beginPath();
@@ -282,8 +281,10 @@ export function paintCoin(kind: CarromCoinKind, coin: CoinSkin, darkBoard: boole
   face.addColorStop(0.7, pal[1]!);
   face.addColorStop(1, pal[2]!);
   disc(0, r * 0.98, face);
-  ctx.strokeStyle = darkBoard && kind === 'black' ? '#7DD3FC' : pal[3]!;
-  ctx.lineWidth = Math.max(1, r * 0.07);
+  // Dark coins get a light rim on dark boards, so they never sink into the surface
+  const lit = darkBoard && kind === 'black';
+  ctx.strokeStyle = lit ? 'rgba(226, 232, 240, 0.9)' : pal[3]!;
+  ctx.lineWidth = Math.max(1, r * (lit ? 0.12 : 0.07));
   ctx.stroke();
   const groove = kind === 'black' ? 'rgba(255,255,255,' : 'rgba(60,30,8,';
   for (const [ratio, alpha] of [[0.74, 0.3], [0.68, 0.14], [0.4, 0.28], [0.34, 0.12]] as const) {

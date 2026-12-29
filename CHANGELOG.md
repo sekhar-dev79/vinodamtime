@@ -23,3 +23,12 @@
 - Moves in Maze Race and 2048 show at once online instead of waiting for the server.
 - Fixed: changing a second rule in the lobby failed; "Rematch" left the host on an empty page; an online match could follow other rules than the lobby showed.
 - The first page downloads about 40% less code. The games load in the background, and after one visit solo games open without a connection.
+
+### Carrom aiming
+
+- The striker can be aimed all the way round in every style, also straight back at coins behind the base line. Classic used to refuse those shots, in solo games and online.
+- Take hold of the striker itself or pull anywhere on the board; full power is always within reach, also near the edge of the screen. Bringing the finger back cancels the shot.
+- The slider is as long as the base line, shows your striker, and has buttons for fine steps.
+- The aim line follows the rebound off a cushion and turns red when the striker is heading for a pocket.
+- Free style shows what each coin is worth and is played to 160 points instead of 120. Bots also play coins behind their line.
+- The chosen coin set now shows on dark boards too.

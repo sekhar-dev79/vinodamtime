@@ -320,12 +320,14 @@ export const STRIKER_SKINS: ReadonlyArray<{
   core: string;
   ring: string;
   emblem: string;
+  /** Colour of the streak it leaves, as red, green, blue */
+  trail: string;
 }> = [
-  { id: 'ocean-pearl', label: 'Ocean Pearl', outer: '#075985', mid: '#0284C7', core: '#E0F2FE', ring: '#FFFFFF', emblem: '#0369A1' },
-  { id: 'ivory-gold', label: 'Ivory Gold', outer: '#B45309', mid: '#FDE68A', core: '#FFFBEB', ring: '#D97706', emblem: '#92400E' },
-  { id: 'ruby-star', label: 'Ruby Star', outer: '#7F1D1D', mid: '#DC2626', core: '#FEE2E2', ring: '#FDE047', emblem: '#991B1B' },
-  { id: 'jade-disc', label: 'Jade Disc', outer: '#064E3B', mid: '#10B981', core: '#D1FAE5', ring: '#F0FDF4', emblem: '#065F46' },
-  { id: 'obsidian-pro', label: 'Obsidian Pro', outer: '#020617', mid: '#334155', core: '#0F172A', ring: '#22D3EE', emblem: '#67E8F9' },
+  { id: 'ocean-pearl', label: 'Ocean Pearl', outer: '#075985', mid: '#0284C7', core: '#E0F2FE', ring: '#FFFFFF', emblem: '#0369A1', trail: '56, 189, 248' },
+  { id: 'ivory-gold', label: 'Ivory Gold', outer: '#B45309', mid: '#FDE68A', core: '#FFFBEB', ring: '#D97706', emblem: '#92400E', trail: '251, 191, 36' },
+  { id: 'ruby-star', label: 'Ruby Star', outer: '#7F1D1D', mid: '#DC2626', core: '#FEE2E2', ring: '#FDE047', emblem: '#991B1B', trail: '248, 82, 62' },
+  { id: 'jade-disc', label: 'Jade Disc', outer: '#064E3B', mid: '#10B981', core: '#D1FAE5', ring: '#F0FDF4', emblem: '#065F46', trail: '52, 211, 153' },
+  { id: 'obsidian-pro', label: 'Obsidian Pro', outer: '#020617', mid: '#334155', core: '#0F172A', ring: '#22D3EE', emblem: '#67E8F9', trail: '34, 211, 238' },
 ];
 
 export const COIN_SKINS: ReadonlyArray<{

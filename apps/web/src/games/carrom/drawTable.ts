@@ -1,5 +1,5 @@
 import {
-  boardToSeat, CARROM_BASELINE_Y, CARROM_COIN_RADIUS, CARROM_POCKET_RADIUS, CARROM_POCKETS, CARROM_STRIKER_RADIUS, predictCarromAim, seatToBoard,
+  boardToSeat, CARROM_BASELINE_Y, CARROM_COIN_RADIUS, CARROM_FRAME, CARROM_POCKET_RADIUS, CARROM_POCKETS, CARROM_STRIKER_RADIUS, predictCarromAim, seatToBoard,
   type CarromDisc, type CarromSeat,
 } from '@vinodam/game-carrom';
 
@@ -26,6 +26,13 @@ export interface Drop {
   born: number;
 }
 
+/** Where the striker just was, for the streak behind a moving one */
+export interface TrailPoint {
+  x: number;
+  y: number;
+  born: number;
+}
+
 export interface TableScene {
   /** Coins in board coordinates; `scale` grows a coin that is being put back */
   coins: ReadonlyArray<{ kind: CarromDisc['kind']; x: number; y: number; hidden: boolean; scale?: number }>;
@@ -34,6 +41,9 @@ export interface TableScene {
   turn: number;
   puffs: ReadonlyArray<Puff>;
   drops: ReadonlyArray<Drop>;
+  trail: ReadonlyArray<TrailPoint>;
+  /** Red, green and blue of the streak, as in "255, 200, 80" */
+  trailColor: string;
   aim: { seat: CarromSeat; baselineX: number; angleRad: number; power: number; coins: ReadonlyArray<CarromDisc>; guide: 'full' | 'short' | 'off' } | null;
   /** The striker may be placed or aimed now */
   ready: boolean;
@@ -42,7 +52,8 @@ export interface TableScene {
 
 export const DROP_MS = 230;
 export const PUFF_MS = 420;
-export const powerColor = (p: number) => (p > 0.75 ? '#FF5A4E' : p > 0.42 ? '#FFB020' : '#4ADE80');
+export const TRAIL_MS = 170;
+const powerColor = (p: number) => (p > 0.75 ? '#FF5A4E' : p > 0.42 ? '#FFB020' : '#4ADE80');
 
 export function drawTable(ctx: CanvasRenderingContext2D, S: number, sprites: Sprites, scene: TableScene): void {
   const u = S / 100;
@@ -77,6 +88,23 @@ export function drawTable(ctx: CanvasRenderingContext2D, S: number, sprites: Spr
     ctx.globalAlpha = 1 - t * 0.75;
     stamp(sprites[d.sprite], fx + (px - fx) * Math.min(1, t * 1.6), fy + (py - fy) * Math.min(1, t * 1.6), 1 - t * 0.45);
     ctx.globalAlpha = 1;
+  }
+
+  // A streak that thins out behind the striker; a slow one leaves next to nothing
+  ctx.fillStyle = `rgba(${scene.trailColor}, 0.13)`;
+  for (let i = 1; i < scene.trail.length; i++) {
+    const a = scene.trail[i - 1]!;
+    const b = scene.trail[i]!;
+    if (b.born - a.born > 90) continue;
+    const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 0.6);
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      const life = 1 - (scene.now - a.born - (b.born - a.born) * t) / TRAIL_MS;
+      if (life <= 0) continue;
+      ctx.beginPath();
+      ctx.arc(...at(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t), CARROM_STRIKER_RADIUS * 0.92 * life * u, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   ctx.fillStyle = 'rgba(20, 8, 0, 0.34)';
@@ -149,21 +177,51 @@ function drawAim(ctx: CanvasRenderingContext2D, u: number, at: (x: number, y: nu
   ctx.strokeStyle = color;
   ctx.lineWidth = 1.5 * u;
   ctx.stroke();
-  line([sx, sy], p(start[0] - dx * (4 + power * 13), start[1] - dy * (4 + power * 13)), color, 1.1);
-
-  if (guide === 'off') {
-    line([sx, sy], p(start[0] + dx * 12, start[1] + dy * 12), 'rgba(255,255,255,0.9)', 0.55);
-    return;
+  // Beads on the pulled side, an arrow on the side the striker will go
+  for (let i = 0; i < 4; i++) {
+    const [bx, by] = p(start[0] - dx * (9.6 + i * (1.2 + power * 1.8)), start[1] - dy * (9.6 + i * (1.2 + power * 1.8)));
+    ctx.beginPath();
+    ctx.arc(bx, by, (0.75 - i * 0.12) * u, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.95 - i * 0.2;
+    ctx.fill();
   }
+  ctx.globalAlpha = 1;
+
   const hit = predictCarromAim(coins, seat, baselineX, angleRad);
-  line([sx, sy], p(hit.hitX, hit.hitY), 'rgba(0,0,0,0.4)', 1.1);
-  line([sx, sy], p(hit.hitX, hit.hitY), 'rgba(255,255,255,0.95)', 0.5);
+  const scratch = hit.hitKind === 'pocket';
   const [gx, gy] = p(hit.hitX, hit.hitY);
+  if (guide !== 'off') {
+    line([sx, sy], [gx, gy], 'rgba(0,0,0,0.42)', 1.15);
+    line([sx, sy], [gx, gy], scratch ? '#FF6B5E' : 'rgba(255,255,255,0.96)', 0.5);
+  }
+  // Close to its target the arrow draws in, so it never covers what will be hit
+  const gap = guide === 'off' ? Infinity : Math.hypot(hit.hitX - start[0], hit.hitY - start[1]);
+  const tip = Math.min(9.5 + power * 9, gap - CARROM_STRIKER_RADIUS - 2.8);
+  if (tip > CARROM_STRIKER_RADIUS) {
+    const wing = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(...p(start[0] + dx * (tip + 2.6), start[1] + dy * (tip + 2.6)));
+    ctx.lineTo(...p(start[0] + dx * tip - dy * wing, start[1] + dy * tip + dx * wing));
+    ctx.lineTo(...p(start[0] + dx * (tip + 0.7), start[1] + dy * (tip + 0.7)));
+    ctx.lineTo(...p(start[0] + dx * tip + dy * wing, start[1] + dy * tip - dx * wing));
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.lineWidth = 0.35 * u;
+    ctx.stroke();
+    ctx.fill();
+  }
+  if (guide === 'off') return;
+
   ctx.beginPath();
   ctx.arc(gx, gy, CARROM_STRIKER_RADIUS * u, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.fillStyle = scratch ? 'rgba(255,80,66,0.35)' : 'rgba(255,255,255,0.2)';
   ctx.fill();
-  ctx.strokeStyle = '#fff';
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+  ctx.lineWidth = 0.95 * u;
+  ctx.stroke();
+  ctx.strokeStyle = scratch ? '#FF6B5E' : '#fff';
   ctx.lineWidth = 0.45 * u;
   ctx.stroke();
 
@@ -171,7 +229,10 @@ function drawAim(ctx: CanvasRenderingContext2D, u: number, at: (x: number, y: nu
     const target = coins.find((c) => c.id === hit.coinId)!;
     const [cx, cy] = boardToSeat(seat, target.x, target.y);
     const [nx, ny] = hit.deflectDir;
-    const reach = guide === 'short' ? 9 : 10 + 26 * (hit.fullness ?? 0);
+    // The coin stops at the cushion, and so does its line
+    const edge = CARROM_FRAME + CARROM_COIN_RADIUS;
+    const room = (from: number, step: number) => (step > 1e-6 ? (100 - edge - from) / step : step < -1e-6 ? (edge - from) / step : Infinity);
+    const reach = Math.max(0, Math.min(guide === 'short' ? 9 : 10 + 26 * (hit.fullness ?? 0), room(cx, nx), room(cy, ny)));
     // Would it drop? Light the pocket up when the line runs into one
     const pocket = guide === 'full' ? CARROM_POCKETS.find(([px, py]) => {
       const along = (px - cx) * nx + (py - cy) * ny;
@@ -196,9 +257,17 @@ function drawAim(ctx: CanvasRenderingContext2D, u: number, at: (x: number, y: nu
       const ry = dy - ny * along * lost;
       line([gx, gy], p(hit.hitX + rx * 12, hit.hitY + ry * 12), 'rgba(255,255,255,0.6)', 0.35, [1.2, 1.2]);
     }
-  } else if (guide === 'full') {
-    const flipX = hit.hitX < 8 || hit.hitX > 92;
-    const flipY = hit.hitY < 8 || hit.hitY > 92;
-    line([gx, gy], p(hit.hitX + (flipX ? -dx : dx) * 18, hit.hitY + (flipY ? -dy : dy) * 18), 'rgba(255,255,255,0.6)', 0.4, [1.4, 1.4]);
+  } else if (guide === 'full' && hit.rebound) {
+    // Off the cushion and on to the next thing in the way
+    const end = p(hit.rebound.x, hit.rebound.y);
+    line([gx, gy], end, 'rgba(0,0,0,0.3)', 0.8);
+    line([gx, gy], end, hit.rebound.into === 'pocket' ? '#FF6B5E' : 'rgba(255,255,255,0.8)', 0.4, [1.4, 1.4]);
+    if (hit.rebound.into === 'coin') {
+      ctx.beginPath();
+      ctx.arc(...end, CARROM_STRIKER_RADIUS * u, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = 0.35 * u;
+      ctx.stroke();
+    }
   }
 }

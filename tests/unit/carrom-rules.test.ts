@@ -53,6 +53,41 @@ describe('Carrom physics', () => {
     }
   });
 
+  it('matches the aim line behind the base line and off a cushion', () => {
+    for (let i = 0; i < 24; i++) {
+      const target = coin('w0', 'white', 24 + i * 2.2, 88 + (i % 5));
+      const baselineX = nearestLegalBaseline([target], 0, 34 + i * 1.3);
+      const angleRad = Math.atan2(target.y - 81.6, target.x - baselineX);
+      const aim = predictCarromAim([target], 0, baselineX, angleRad);
+      expect(aim.coinId).toBe('w0');
+      const sim = simulateCarromShot([target], 0, { baselineX, angleRad, power: 0.6 }, { recordFrames: true });
+      expect(sim.frames.some((f) => f.events.some((e) => e.kind === 'hit'))).toBe(true);
+    }
+    for (let deg = 0; deg < 360; deg += 15) {
+      const angleRad = ((deg + 4) * Math.PI) / 180;
+      const aim = predictCarromAim([], 0, 50, angleRad);
+      const { frames } = simulateCarromShot([], 0, { baselineX: 50, angleRad, power: 0.7 }, { recordFrames: true });
+      if (aim.hitKind === 'pocket') {
+        const end = frames.find((f) => f.events.some((e) => e.kind === 'foul' || e.kind === 'wall'))!;
+        expect(end.events[0]!.kind, `at ${deg}`).toBe('foul');
+        continue;
+      }
+      const wall = frames.findIndex((f) => f.events.some((e) => e.kind === 'wall'));
+      const [ax, ay] = frames[wall]!.striker;
+      const [bx, by] = frames[wall + 2]!.striker;
+      const rx = aim.rebound!.x - aim.hitX;
+      const ry = aim.rebound!.y - aim.hitY;
+      const len = Math.hypot(rx, ry) * Math.hypot(bx - ax, by - ay);
+      if (len > 20) expect((rx * (bx - ax) + ry * (by - ay)) / len, `at ${deg}`).toBeGreaterThan(0.999);
+    }
+  });
+
+  it('still hits a coin the striker rests against', () => {
+    const touching = coin('w0', 'white', 50, 87.1);
+    expect(predictCarromAim([touching], 0, 50, Math.PI / 2).coinId).toBe('w0');
+    expect(predictCarromAim([touching], 0, 50, -Math.PI / 2).hitKind).toBe('wall');
+  });
+
   it('plays the same from every seat', () => {
     const shot = { baselineX: 42, angleRad: -1.4, power: 0.8 };
     const base = simulateCarromShot([coin('w0', 'white', 45, 40)], 0, shot);
@@ -67,7 +102,7 @@ describe('Carrom physics', () => {
 
   it('never creates energy or lets discs overlap', () => {
     for (let i = 0; i < 12; i++) {
-      const { coins } = simulateCarromShot(createInitialCarromRack(), 0, { baselineX: 35 + i * 2.5, angleRad: Math.atan2(-31.6, 15 - i * 2.5), power: 1 }, { friction: CARROM_FRICTION.fast });
+      const { coins } = simulateCarromShot(createInitialCarromRack(), 0, { baselineX: 35 + i * 2.5, angleRad: Math.atan2(-31.6, 15 - i * 2.5) + (i % 3 === 2 ? Math.PI : 0), power: 1 }, { friction: CARROM_FRICTION.fast });
       const live = coins.filter((c) => !c.pocketed);
       for (const a of live) {
         expect(a.x).toBeGreaterThan(6.7);
@@ -142,12 +177,35 @@ describe('Carrom rules', () => {
     expect(won.boardPoints).toBe(5);
   });
 
-  it('allows back shots only outside classic rules', () => {
-    const back: CarromAction = { type: 'shoot', baselineX: 50, angleRad: 1.2, power: 0.5 };
-    const classic = start(2);
-    expect(carromModule.validateAction(classic.state, 'p1', back, classic.config).valid).toBe(false);
-    const free = start(2, { gameStyle: 'freestyle' });
-    expect(carromModule.validateAction(free.state, 'p1', back, free.config).valid).toBe(true);
+  it('lets the striker go any way round in every style', () => {
+    for (const gameStyle of ['classic', 'freestyle', 'disc-pool'] as const) {
+      const { state, config } = start(2, { gameStyle });
+      for (let deg = 0; deg < 360; deg += 5) {
+        const shot: CarromAction = { type: 'shoot', baselineX: 50, angleRad: (deg * Math.PI) / 180, power: 0.6 };
+        expect(carromModule.validateAction(state, 'p1', shot, config).valid, `${gameStyle} at ${deg}`).toBe(true);
+      }
+    }
+  });
+
+  it('pockets a coin lying behind the base line', () => {
+    const { state } = start(2);
+    // Between the line and the near cushion, on the way to the bottom right pocket
+    const target = coin('w0', 'white', 82, 90.2);
+    const x = 60;
+    const hits = [];
+    for (let deg = 5; deg < 60; deg += 0.25) {
+      const after = play(layout(state, [target, coin('w1', 'white', 50, 30), coin('b0', 'black', 40, 30)]), { type: 'shoot', baselineX: x, angleRad: (deg * Math.PI) / 180, power: 0.35 });
+      if (after.lastShot!.pocketed.includes('white') && !after.lastShot!.strikerPocketed) hits.push(deg);
+    }
+    expect(hits.length).toBeGreaterThan(0);
+  });
+
+  it('has bots that go for a coin behind their own line', () => {
+    const { state, config } = start(2);
+    const board = layout(state, [coin('w0', 'white', 82, 90.2), coin('w1', 'white', 18, 90.2), coin('b0', 'black', 50, 12)], { currentTurnPlayerId: 'p1', queenOwner: 'p2' });
+    const angles = Array.from({ length: 12 }, (_, i) => carromModule.getBotAction!(board, 'p1', 'difficult', config, seededRng(i + 1))!);
+    for (const a of angles) expect(carromModule.validateAction(board, 'p1', a, config).valid).toBe(true);
+    expect(angles.some((a) => Math.sin(a.angleRad) > 0)).toBe(true);
   });
 
   it.each([

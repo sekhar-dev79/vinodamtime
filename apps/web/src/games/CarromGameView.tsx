@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bot, Crown } from 'lucide-react';
+import { Bot, ChevronLeft, ChevronRight, Crown } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import {
-  allowsBackShot, CARROM_BASELINE_MAX, CARROM_BASELINE_MIN, CARROM_BASELINE_Y, CARROM_FRICTION, CARROM_FRAMES_PER_SECOND,
+  CARROM_BASELINE_MAX, CARROM_BASELINE_MIN, CARROM_BASELINE_Y, CARROM_FRICTION, CARROM_FRAMES_PER_SECOND,
   FREESTYLE_POINTS, nearestLegalBaseline, seatToBoard, simulateCarromShot,
   type CarromAction, type CarromSeat, type CarromShotFrame, type CarromState,
 } from '@vinodam/game-carrom';
@@ -10,7 +10,7 @@ import { Button, cn } from '@vinodam/ui';
 import { useBoardTheme } from '../components/BoardThemePills';
 import { StageOptions } from '../stage/GameStage';
 import { StageOption } from '../stage/StageOption';
-import { DROP_MS, drawTable, powerColor, PUFF_MS, type Drop, type Puff, type Sprites, type TableScene } from './carrom/drawTable';
+import { DROP_MS, drawTable, PUFF_MS, TRAIL_MS, type Drop, type Puff, type Sprites, type TableScene, type TrailPoint } from './carrom/drawTable';
 import { paintBoard, paintCoin, paintStriker } from './carrom/paint';
 import { BOARD_SKINS, COIN_SKINS, STRIKER_SKINS } from './carrom/skins';
 
@@ -33,6 +33,10 @@ const GUIDES: ReadonlyArray<{ id: Guide; label: string }> = [
 /** Pull distance in board widths: below the first nothing fires, the second is full power */
 const PULL_MIN = 3;
 const PULL_FULL = 36;
+/** A touch this close to the striker takes hold of it, so finger, striker and aim stay in one line */
+const GRAB = 9;
+/** A finger that has not moved this far is a tap, not a pull */
+const TAP = 2;
 
 interface Aim {
   angle: number;
@@ -81,6 +85,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
   const live = useRef<{ coins: TableScene['coins']; striker: TableScene['striker']; aim: TableScene['aim'] } | null>(null);
   const puffs = useRef<Puff[]>([]);
   const drops = useRef<Drop[]>([]);
+  const trail = useRef<TrailPoint[]>([]);
   const turnAngle = useRef(seatTurn(viewSeat));
 
   const sprites = useMemo<Sprites | null>(() => {
@@ -94,6 +99,9 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
       striker: paintStriker(strikerSkin, size),
     };
   }, [size, boardSkin, coinSkin, strikerSkin]);
+
+  /** The slider knob is the striker itself */
+  const thumb = useMemo(() => `url(${paintStriker(strikerSkin, 1600).toDataURL()}) center / 130% no-repeat`, [strikerSkin]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -115,6 +123,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
     const now = performance.now();
     puffs.current = puffs.current.filter((p) => now - p.born < PUFF_MS);
     drops.current = drops.current.filter((d) => now - d.born < DROP_MS);
+    trail.current = trail.current.filter((p) => now - p.born < TRAIL_MS);
     const l = live.current;
     const [sx, sy] = seatToBoard(turnSeat, strikerX, CARROM_BASELINE_Y);
     drawTable(ctx, sprites.board.width, sprites, {
@@ -124,6 +133,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
       turn: turnAngle.current,
       puffs: puffs.current,
       drops: drops.current,
+      trail: trail.current,
+      trailColor: strikerSkin.trail,
       ready: ready && !l,
       now,
     });
@@ -188,7 +199,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
         mineRef.current = false;
 
         const sim = simulateCarromShot(before.coins, seat, shot, { friction: CARROM_FRICTION[next.boardSpeed], recordFrames: true });
-        await playShot(sim.frames, before.coins, animate, live, puffs, drops);
+        await playShot(sim.frames, before.coins, animate, live, puffs, drops, trail);
         if (!alive()) return;
 
         const settled = next.coins.map((c) => ({ kind: c.kind, x: c.x, y: c.y, hidden: c.pocketed, id: c.id }));
@@ -270,11 +281,6 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
     return () => clearTimeout(t);
   }, [sent]);
 
-  const backShots = allowsBackShot(shown.gameStyle);
-  const legalAngle = useCallback(
-    (angle: number) => (backShots || Math.sin(angle) <= 0 ? angle : Math.cos(angle) >= 0 ? 0 : -Math.PI),
-    [backShots],
-  );
   const shoot = (a: Aim) => {
     mineRef.current = true;
     setSent(true);
@@ -282,8 +288,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
     onAction({ type: 'shoot', baselineX: strikerX, angleRad: a.angle, power: a.power });
   };
 
-  /* --- Pull back anywhere on the board; the striker goes the other way --- */
-  const pull = useRef<{ id: number; x: number; y: number } | null>(null);
+  /* --- Pull back from the striker or anywhere on the board, in any direction; the striker goes the other way --- */
+  const pull = useRef<{ id: number; x: number; y: number; downX: number; downY: number; moved: boolean } | null>(null);
   const boardPoint = (e: React.PointerEvent) => {
     const box = canvasRef.current!.getBoundingClientRect();
     return { x: ((e.clientX - box.left) / box.width) * 100, y: ((e.clientY - box.top) / box.height) * 100 };
@@ -291,17 +297,27 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!ready || pull.current || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    pull.current = { id: e.pointerId, ...boardPoint(e) };
+    const p = boardPoint(e);
+    const held = Math.hypot(p.x - strikerX, p.y - CARROM_BASELINE_Y) < GRAB;
+    pull.current = { id: e.pointerId, x: held ? strikerX : p.x, y: held ? CARROM_BASELINE_Y : p.y, downX: p.x, downY: p.y, moved: false };
   };
   const readPull = (e: React.PointerEvent): Aim | null => {
     const start = pull.current;
     if (!start || start.id !== e.pointerId) return null;
     const p = boardPoint(e);
+    if (!start.moved && Math.hypot(p.x - start.downX, p.y - start.downY) < TAP) return null;
+    start.moved = true;
     const dx = start.x - p.x;
     const dy = start.y - p.y;
     const d = Math.hypot(dx, dy);
     if (d < PULL_MIN) return null;
-    return { angle: legalAngle(Math.atan2(dy, dx)), power: Math.min(1, (d - PULL_MIN) / (PULL_FULL - PULL_MIN)) };
+    // Where the screen ends early in this direction, full power comes sooner
+    const box = canvasRef.current!.getBoundingClientRect();
+    const unit = box.width / 100;
+    const room = (from: number, step: number, end: number) => (step > 0 ? (end - from) / step : step < 0 ? -from / step : Infinity);
+    const toEdge = Math.min(room(box.left + start.x * unit, -dx / d, window.innerWidth), room(box.top + start.y * unit, -dy / d, window.innerHeight)) / unit;
+    const full = Math.max(14, Math.min(PULL_FULL, toEdge * 0.9));
+    return { angle: Math.atan2(dy, dx), power: Math.min(1, (d - PULL_MIN) / (full - PULL_MIN)) };
   };
   const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (pull.current?.id === e.pointerId) setAim(readPull(e));
@@ -314,6 +330,49 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
     else setAim(null);
   };
 
+  /** One small step along the line, past any coin in the way */
+  const strikerXRef = useRef(strikerX);
+  strikerXRef.current = strikerX;
+  const nudge = (step: number) => {
+    const from = strikerXRef.current;
+    for (let to = from + step; to > CARROM_BASELINE_MIN - 1 && to < CARROM_BASELINE_MAX + 1; to += step) {
+      const spot = nearestLegalBaseline(shown.coins, turnSeat, to);
+      if ((spot - from) * step > 0) {
+        strikerXRef.current = spot;
+        setSlide(spot);
+        return;
+      }
+    }
+  };
+  const nudgeRef = useRef(nudge);
+  nudgeRef.current = nudge;
+  const hold = useRef<ReturnType<typeof setTimeout>>();
+  const letGo = () => clearTimeout(hold.current);
+  useEffect(() => letGo, [ready]);
+  const nudgeButton = (step: number, label: string, icon: React.ReactNode) => (
+    <button
+      type="button"
+      className="vt-slider-step"
+      aria-label={label}
+      disabled={!ready}
+      onPointerDown={() => {
+        const again = (wait: number) => {
+          nudgeRef.current(step);
+          hold.current = setTimeout(() => again(55), wait);
+        };
+        letGo();
+        again(320);
+      }}
+      onPointerUp={letGo}
+      onPointerLeave={letGo}
+      onPointerCancel={letGo}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={(e) => e.detail === 0 && nudge(step)}
+    >
+      {icon}
+    </button>
+  );
+
   /* --- Keyboard: left and right slide, A and D aim, W and S set power, Space shoots --- */
   useEffect(() => {
     if (!ready) return undefined;
@@ -322,9 +381,9 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
       const cur = aim ?? { angle: -Math.PI / 2, power: 0.5 };
       const fine = e.shiftKey ? 0.2 : 1;
       const key = e.key.toLowerCase();
-      if (key === 'a' || key === 'd') setAim({ ...cur, angle: legalAngle(cur.angle + (key === 'a' ? -1 : 1) * 0.03 * fine) });
+      if (key === 'a' || key === 'd') setAim({ ...cur, angle: cur.angle + (key === 'a' ? -1 : 1) * 0.03 * fine });
       else if (key === 'w' || key === 's') setAim({ ...cur, power: Math.max(0.05, Math.min(1, cur.power + (key === 'w' ? 0.04 : -0.04) * fine)) });
-      else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(e.target instanceof HTMLInputElement)) setSlide((x) => Math.max(CARROM_BASELINE_MIN, Math.min(CARROM_BASELINE_MAX, x + (e.key === 'ArrowLeft' ? -1 : 1) * fine)));
+      else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !(e.target instanceof HTMLInputElement)) nudge((e.key === 'ArrowLeft' ? -1 : 1) * fine);
       else if (e.key === 'Escape' && aim) setAim(null);
       else if (e.key === ' ' && aim && !pull.current && !(e.target instanceof HTMLButtonElement)) shoot(aim);
       else return;
@@ -376,7 +435,10 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
             )
           )}
         </div>
-        <span className={cn('vt-heading shrink-0 pr-2 font-extrabold tabular-nums text-white', compact ? 'text-base' : 'text-2xl')}>{score}</span>
+        <span className={cn('vt-heading shrink-0 pr-2 font-extrabold tabular-nums text-white', compact ? 'text-base' : 'text-2xl')}>
+          {score}
+          {free && !compact && <span className="text-sm text-white/70">/{shown.targetScore}</span>}
+        </span>
       </div>
     );
   };
@@ -387,7 +449,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
     .sort((a, b) => ((state.seats[a]! - viewSeat + 4) % 4) - ((state.seats[b]! - viewSeat + 4) % 4));
 
   const note = over
-    ? `${playerName(shown.winnerPlayerId!)} cleared the board`
+    ? `${playerName(shown.winnerPlayerId!)} ${playerName(shown.winnerPlayerId!) === 'You' ? 'win' : 'wins'}`
     : aim && ready
       ? `Power ${Math.round(aim.power * 100)}%. Let go to shoot.`
       : ready
@@ -460,34 +522,46 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
             }}
             className={cn('vt-carrom-board', ready && 'cursor-grab active:cursor-grabbing')}
             role="img"
-            aria-label="Carrom board. Pull back to aim, release to shoot. On a keyboard use A and D to aim, W and S for power, Space to shoot."
+            aria-label="Carrom board. Pull back in any direction to aim, release to shoot. On a keyboard use A and D to aim, W and S for power, Space to shoot."
           />
-          {toast && (
+          {toast && !aim && (
             <p key={toast.tick} className="vt-board-toast" data-tone={toast.tone} role="status">
               {toast.text}
             </p>
           )}
         </div>
-        <div className={cn('vt-slider', !ready && 'vt-slider-off')} style={{ '--thumb': `radial-gradient(circle at 36% 30%, ${strikerSkin.core}, ${strikerSkin.mid} 55%, ${strikerSkin.outer})` } as React.CSSProperties}>
-          <input
-            type="range"
-            min={CARROM_BASELINE_MIN}
-            max={CARROM_BASELINE_MAX}
-            step={0.25}
-            value={slide}
-            disabled={!ready}
-            onChange={(e) => setSlide(Number(e.target.value))}
-            onPointerUp={() => setSlide(strikerX)}
-            aria-label="Striker position"
-          />
-          {aim && ready && <span className="vt-slider-power" style={{ width: `${aim.power * 100}%`, background: powerColor(aim.power) }} />}
+        <div className="vt-slider-row">
+          {nudgeButton(-0.5, 'Striker a little left', <ChevronLeft aria-hidden="true" />)}
+          <div className={cn('vt-slider', !ready && 'vt-slider-off')} style={{ '--thumb': thumb } as React.CSSProperties}>
+            <input
+              type="range"
+              min={CARROM_BASELINE_MIN}
+              max={CARROM_BASELINE_MAX}
+              step={0.25}
+              value={slide}
+              disabled={!ready}
+              onChange={(e) => setSlide(Number(e.target.value))}
+              onPointerUp={() => setSlide(strikerX)}
+              aria-label="Striker position"
+            />
+          </div>
+          {nudgeButton(0.5, 'Striker a little right', <ChevronRight aria-hidden="true" />)}
         </div>
       </div>
 
-      <p className="vt-table-note" role="status">
-        {note}
-      </p>
-      {free && !over && <span className="sr-only">{`White ${FREESTYLE_POINTS.white}, black ${FREESTYLE_POINTS.black}, queen ${FREESTYLE_POINTS.queen}`}</span>}
+      <div className="vt-table-note">
+        <p role="status">{note}</p>
+        {free && !over && (
+          <ul className="vt-carrom-worth" aria-label="Coin values">
+            {(['queen', 'white', 'black'] as const).map((kind) => (
+              <li key={kind}>
+                <span style={{ background: `radial-gradient(circle at 35% 30%, ${coinSkin[kind][0]}, ${coinSkin[kind][1]} 65%, ${coinSkin[kind][2]})` }} role="img" aria-label={kind} />
+                {FREESTYLE_POINTS[kind]}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 };
@@ -500,6 +574,7 @@ async function playShot(
   live: React.MutableRefObject<{ coins: TableScene['coins']; striker: TableScene['striker']; aim: TableScene['aim'] } | null>,
   puffs: React.MutableRefObject<Puff[]>,
   drops: React.MutableRefObject<Drop[]>,
+  trail: React.MutableRefObject<TrailPoint[]>,
 ): Promise<void> {
   let heard = -1;
   const mix = (a: [number, number, boolean], b: [number, number, boolean], t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -517,6 +592,7 @@ async function playShot(
       aim: null,
     };
     const now = performance.now();
+    if (live.current.striker) trail.current.push({ ...live.current.striker, born: now });
     for (; heard < i; heard++) {
       const f = frames[heard + 1]!;
       const prev = frames[Math.max(0, heard)]!;
