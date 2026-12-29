@@ -62,8 +62,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#B8F04A', keyEdge: '#4E7A0B', keyInk: '#142300', accent: '#FFB84D',
     particles: 'fireflies', particleColors: ['#D9FF7A', '#FFF3A3'], pattern: 'none',
     music: { root: 50, scale: MAYAMALAVAGOWLA, tempo: 80, voice: 'marimba', density: 0.4 },
-    howTo: ['Roll, then tap the glowing square to move there.', 'Ladders lift you up. Snakes slide you down.', 'First to square 100 wins.'],
-    reserve: 308,
+    howTo: ['Tap your dice when it glows. Your pawn walks the squares by itself.', 'Stop at the foot of a ladder to climb it. Stop on a snake\u2019s head and you slide to its tail.', 'A six rolls again, but three sixes in a row lose the turn. First to square 100 wins.'],
+    reserve: 318,
   },
   carrom: {
     scene: 'One warm lamp over a well-worn board. The room goes quiet.',
@@ -80,8 +80,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#E9C48A', keyEdge: '#87602A', keyInk: '#271A08', accent: '#8FB7D9',
     particles: 'embers', particleColors: ['#FFC67A', '#FF9A4D'], pattern: 'checks',
     music: { root: 45, scale: KIRAVANI, tempo: 56, voice: 'soft', density: 0.42 },
-    howTo: ['Tap a piece to see where it can go, then tap a square.', 'Castling, en passant and promotion are all supported.', 'Trap the enemy king to win.'],
-    reserve: 196,
+    howTo: ['Drag a piece, or tap it and then tap a dot. Orange rings are captures.', 'Trap the enemy king to win. Castling, en passant and promotion all work.', 'It is a draw by stalemate, by the same position three times, or after fifty moves with no capture or pawn move.'],
+    reserve: 336,
   },
   checkers: {
     scene: 'Corner table at the old tea house. Winner stays on.',
@@ -89,8 +89,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FF8F5A', keyEdge: '#98380F', keyInk: '#2B0C00', accent: '#F4D9A0',
     particles: 'embers', particleColors: ['#FFB27A', '#FF7850'], pattern: 'checks',
     music: { root: 48, scale: DORIAN, tempo: 78, voice: 'marimba', density: 0.36 },
-    howTo: ['Move diagonally forward, one dark square at a time.', 'If you can jump, you must. Chain jumps when you can.', 'Reach the far side to crown a king.'],
-    reserve: 170,
+    howTo: ['Drag a piece, or tap it and then tap a dot. Men go forward, kings go both ways.', 'If you can jump, you must. The same piece keeps jumping while it can.', 'Reach the far row to be crowned. Take every piece, or leave your rival stuck, to win.'],
+    reserve: 330,
   },
   'tic-tac-toe': {
     scene: 'Back bench, last period. The chalk is yours.',

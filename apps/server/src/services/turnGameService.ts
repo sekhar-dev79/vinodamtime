@@ -161,7 +161,10 @@ export class TurnGameService {
     const rng = createNodeCsprng();
     const res = mod.applyAction(game.genericState ?? {}, playerId, action, game.config, rng);
     const updated = await this.save(game, res);
-    await this.schedule(updated);
+    // Talking to the other player (a draw offer, say) while it is someone's move does not restart their clock
+    const running = this.turns.get(gameId);
+    const aside = running?.why === 'clock' && res.currentTurnPlayerId === game.currentTurnPlayerId && /^(offer|answer)-/.test(String(action.type));
+    await this.schedule(updated, aside ? running!.endsAt : null);
     return { raw: updated, dto: this.toDto(updated, playerId) };
   }
 
@@ -219,8 +222,9 @@ export class TurnGameService {
   }
 
   /** Line up the next move that nobody will make by hand: a bot's, or one for a player who is away or out of time */
-  async schedule(game: GameRecord): Promise<void> {
+  async schedule(game: GameRecord, endsAt: number | null = null): Promise<void> {
     const wait = await this.waitingFor(game);
+    if (wait && endsAt !== null) wait.delay = Math.max(0, endsAt - Date.now());
     this.clearTurn(game.gameId);
     if (!wait) return;
     const timer = setTimeout(() => void this.standIn(game.gameId, game.stateVersion, game.currentTurnPlayerId!).catch(() => {}), wait.delay);

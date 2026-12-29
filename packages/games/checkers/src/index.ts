@@ -1,12 +1,13 @@
 import { z } from 'zod';
 import type { GameModule } from '@vinodam/game-engine';
+import { checkersBalance, chooseCheckersStep } from './bot.js';
+import { legalSteps, playStep, type CheckersRules, type Position } from './rules.js';
 
 export type CheckersColor = 'r' | 'b';
 export interface CheckersPiece {
   color: CheckersColor;
   king: boolean;
 }
-
 export interface CheckersMove {
   from: number;
   to: number;
@@ -14,237 +15,174 @@ export interface CheckersMove {
 }
 
 export const checkersConfigSchema = z.object({
+  /** American checkers (English draughts), or Russian draughts with flying kings and men that take backwards */
+  variant: z.enum(['american', 'russian']).default('american'),
   mandatoryCapture: z.boolean().default(true),
 });
 export type CheckersConfig = z.infer<typeof checkersConfigSchema>;
 
 export interface CheckersState {
+  variant: CheckersConfig['variant'];
+  mandatoryCapture: boolean;
   playerOrder: string[];
   colors: Record<string, CheckersColor>;
   board: Array<CheckersPiece | null>; // 64 squares (dark squares: (r+c)%2 === 1)
   turn: CheckersColor;
   currentTurnPlayerId: string;
-  forcedPieceSq: number | null; // mid multi-jump chain!
+  /** The piece that has to go on capturing */
+  forcedPieceSq: number | null;
+  /** Pieces it has jumped so far; they come off together when it lands for good */
+  jumped: number[];
   winnerPlayerId: string | null;
+  isDraw: boolean;
   statusText: string;
   lastMove: { from: number; to: number } | null;
+  crowned: boolean;
+  /** Counts single steps, so every jump of a chain is animated */
   movesCount: number;
+  /** Full turns played */
+  turns: number;
+  /** Turns since a man moved or anything was taken */
+  quietTurns: number;
+  positions: string[];
+  drawOfferBy: string | null;
+  lastOffer: Record<string, number>;
 }
 
-export type CheckersAction = { type: 'move'; from: number; to: number };
+export type CheckersAction =
+  | { type: 'move'; from: number; to: number }
+  | { type: 'resign' }
+  | { type: 'offer-draw' }
+  | { type: 'answer-draw'; accept: boolean };
 
-const opp = (c: CheckersColor): CheckersColor => (c === 'r' ? 'b' : 'r');
+const colorName = (c: CheckersColor) => (c === 'r' ? 'Red' : 'Black');
+const other = (c: CheckersColor): CheckersColor => (c === 'r' ? 'b' : 'r');
+const rulesOf = (s: Pick<CheckersState, 'variant' | 'mandatoryCapture'>): CheckersRules => ({ flying: s.variant === 'russian', mandatory: s.mandatoryCapture });
+const toPosition = (s: CheckersState): Position => ({
+  b: Int8Array.from(s.board, (p) => (p ? (p.color === 'r' ? 1 : -1) * (p.king ? 2 : 1) : 0)),
+  side: s.turn === 'r' ? 1 : -1, forced: s.forcedPieceSq ?? -1, jumped: s.jumped,
+});
+const toBoard = (b: Int8Array): CheckersState['board'] =>
+  Array.from(b, (v) => (v ? { color: v > 0 ? 'r' as const : 'b' as const, king: Math.abs(v) === 2 } : null));
+const keyOf = (p: Position) => `${p.b.join('')}${p.side}`;
 
-function createInitialBoard(): Array<CheckersPiece | null> {
-  const b: Array<CheckersPiece | null> = Array(64).fill(null);
-  for (let r = 0; r < 8; r++) {
-    for (let c = 0; c < 8; c++) {
-      if ((r + c) % 2 === 1) {
-        if (r < 3) b[r * 8 + c] = { color: 'b', king: false };
-        else if (r > 4) b[r * 8 + c] = { color: 'r', king: false };
-      }
-    }
-  }
-  return b;
-}
+export const getLegalCheckersMoves = (state: CheckersState): CheckersMove[] =>
+  legalSteps(toPosition(state), rulesOf(state)).map((s) => ({ from: s.from, to: s.to, capturedSq: s.over < 0 ? null : s.over }));
 
-function getPieceMoves(board: ReadonlyArray<CheckersPiece | null>, sq: number): { simple: CheckersMove[]; captures: CheckersMove[] } {
-  const p = board[sq];
-  if (!p) return { simple: [], captures: [] };
-  const r = Math.floor(sq / 8);
-  const c = sq % 8;
-  const rowDirs = p.king ? [-1, 1] : p.color === 'r' ? [-1] : [1];
-  const simple: CheckersMove[] = [];
-  const captures: CheckersMove[] = [];
-  for (const dr of rowDirs) {
-    for (const dc of [-1, 1]) {
-      const nr = r + dr;
-      const nc = c + dc;
-      if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) continue;
-      const adj = nr * 8 + nc;
-      const adjPiece = board[adj];
-      if (!adjPiece) {
-        simple.push({ from: sq, to: adj, capturedSq: null });
-      } else if (adjPiece.color === opp(p.color)) {
-        const jr = r + dr * 2;
-        const jc = c + dc * 2;
-        if (jr >= 0 && jr < 8 && jc >= 0 && jc < 8) {
-          const jSq = jr * 8 + jc;
-          if (!board[jSq]) captures.push({ from: sq, to: jSq, capturedSq: adj });
-        }
-      }
-    }
-  }
-  return { simple, captures };
-}
-
-export function getLegalCheckersMoves(
-  state: Pick<CheckersState, 'board' | 'turn' | 'forcedPieceSq'>,
-  mandatoryCapture = true,
-): CheckersMove[] {
-  if (state.forcedPieceSq !== null) {
-    return getPieceMoves(state.board, state.forcedPieceSq).captures;
-  }
-  const simple: CheckersMove[] = [];
-  const captures: CheckersMove[] = [];
-  for (let sq = 0; sq < 64; sq++) {
-    const p = state.board[sq];
-    if (!p || p.color !== state.turn) continue;
-    const pm = getPieceMoves(state.board, sq);
-    simple.push(...pm.simple);
-    captures.push(...pm.captures);
-  }
-  if (mandatoryCapture && captures.length > 0) return captures;
-  return [...captures, ...simple];
-}
+/** How the game stands for one side, in hundredths of a man */
+export const checkersStanding = (state: CheckersState, color: CheckersColor) =>
+  checkersBalance(toPosition(state), color === 'r' ? 1 : -1, state.variant === 'russian');
 
 export const checkersModule: GameModule<CheckersConfig, CheckersState, CheckersAction> = {
   id: 'checkers',
   name: 'Checkers',
-  description: 'Classic 8×8 Draughts with mandatory jumps, multi-jump chains & king promotion.',
-  version: '1.0.0',
+  description: 'Draughts with compulsory jumps, long capture chains and kings, by American or Russian rules.',
+  version: '2.0.0',
   supportedModes: ['online_private', 'solo', 'same_device', 'offline'],
   minPlayers: 1,
   maxPlayers: 2,
   offlineCapable: true,
   instructions: [
-    'Move diagonally forward across dark squares. Red moves first.',
-    'Jump over an opponent piece to capture it. Multi-jumps continue with the same piece!',
-    'Reach the far row to crown a King — Kings move and capture both forward and backward.',
-    'Win by capturing all opponent pieces or blocking all legal moves.',
+    'Move diagonally forward on the dark squares. Red goes first.',
+    'Jump a rival piece to take it. If you can jump, you must, and the same piece keeps jumping while it can.',
+    'Reach the far row to be crowned. Kings move both ways.',
+    'Take every rival piece, or leave them without a move, to win.',
   ],
-  defaultConfig: { mandatoryCapture: true },
+  defaultConfig: { variant: 'american', mandatoryCapture: true },
   configSchema: checkersConfigSchema,
-  createInitialState(_config, ctx) {
-    const players = ctx.playerIds.slice(0, 2);
-    if (players.length === 1) players.push('Bot');
-    const p1 = players[0]!;
-    const p2 = players[1]!;
+  createInitialState(config, ctx) {
+    const p1 = ctx.playerIds[0]!;
+    const p2 = ctx.playerIds[1] ?? 'Bot';
+    const board = Array.from({ length: 64 }, (_, sq): CheckersPiece | null => {
+      const r = sq >> 3;
+      if ((r + sq) % 2 === 0 || r === 3 || r === 4) return null;
+      return { color: r < 3 ? 'b' : 'r', king: false };
+    });
     return {
       state: {
-        playerOrder: [p1, p2],
-        colors: { [p1]: 'r', [p2]: 'b' },
-        board: createInitialBoard(),
-        turn: 'r',
-        currentTurnPlayerId: p1,
-        forcedPieceSq: null,
-        winnerPlayerId: null,
-        statusText: 'Red to move.',
-        lastMove: null,
-        movesCount: 0,
+        variant: config.variant ?? 'american', mandatoryCapture: config.mandatoryCapture,
+        playerOrder: [p1, p2], colors: { [p1]: 'r', [p2]: 'b' }, board, turn: 'r', currentTurnPlayerId: p1,
+        forcedPieceSq: null, jumped: [], winnerPlayerId: null, isDraw: false, statusText: 'Red to move',
+        lastMove: null, crowned: false, movesCount: 0, turns: 0, quietTurns: 0, positions: [], drawOfferBy: null, lastOffer: {},
       },
       currentTurnPlayerId: p1,
     };
   },
-  validateAction(state, playerId, action, config) {
-    if (state.winnerPlayerId) return { valid: false, reason: 'Game already finished.' };
+  validateAction(state, playerId, action) {
+    if (state.winnerPlayerId || state.isDraw) return { valid: false, reason: 'The game is over.' };
+    if (!state.playerOrder.includes(playerId)) return { valid: false, reason: 'You are watching this game.' };
+    if (action.type === 'resign') return { valid: true };
+    if (action.type === 'offer-draw') {
+      if (state.drawOfferBy) return { valid: false, reason: 'A draw offer is already waiting.' };
+      return state.lastOffer[playerId] === Math.floor(state.turns / 2) ? { valid: false, reason: 'You can offer a draw again on your next move.' } : { valid: true };
+    }
+    if (action.type === 'answer-draw') {
+      return state.drawOfferBy && state.drawOfferBy !== playerId ? { valid: true } : { valid: false, reason: 'There is no draw offer to answer.' };
+    }
     if (state.currentTurnPlayerId !== playerId) return { valid: false, reason: 'Wait for your turn.' };
     if (action.type !== 'move') return { valid: false, reason: 'Invalid action.' };
-    const legal = getLegalCheckersMoves(state, config.mandatoryCapture);
-    return legal.some((m) => m.from === action.from && m.to === action.to)
-      ? { valid: true }
-      : { valid: false, reason: 'Illegal move — check mandatory capture or diagonal rule.' };
+    const legal = getLegalCheckersMoves(state);
+    if (legal.some((m) => m.from === action.from && m.to === action.to)) return { valid: true };
+    return { valid: false, reason: legal[0]?.capturedSq != null ? 'You have a jump to make first.' : 'That piece cannot go there.' };
   },
-  applyAction(state, playerId, action, config) {
-    const legal = getLegalCheckersMoves(state, config.mandatoryCapture);
-    const mv = legal.find((m) => m.from === action.from && m.to === action.to)!;
-    const board = state.board.slice();
-    const piece = { ...board[mv.from]! };
-    board[mv.from] = null;
-    if (mv.capturedSq !== null) board[mv.capturedSq] = null;
-
-    const toRow = Math.floor(mv.to / 8);
-    let crowned = false;
-    if (!piece.king && ((piece.color === 'r' && toRow === 0) || (piece.color === 'b' && toRow === 7))) {
-      piece.king = true;
-      crowned = true;
+  applyAction(state, playerId, action) {
+    const rival = state.playerOrder.find((id) => id !== playerId)!;
+    const same = { winnerPlayerIds: [], isDraw: false, completed: false, currentTurnPlayerId: state.currentTurnPlayerId };
+    if (action.type === 'resign') {
+      return {
+        state: { ...state, winnerPlayerId: rival, drawOfferBy: null, statusText: `${colorName(state.colors[playerId]!)} resigned` },
+        winnerPlayerIds: [rival], isDraw: false, completed: true, currentTurnPlayerId: null,
+      };
     }
-    board[mv.to] = piece;
-
-    // Multi-jump check (ends if piece was just crowned in standard rules)
-    if (mv.capturedSq !== null && !crowned) {
-      const moreCaps = getPieceMoves(board, mv.to).captures;
-      if (moreCaps.length > 0) {
-        return {
-          state: {
-            ...state,
-            board,
-            forcedPieceSq: mv.to,
-            lastMove: { from: mv.from, to: mv.to },
-            movesCount: state.movesCount + 1,
-            statusText: `Jump chain! ${piece.color === 'r' ? 'Red' : 'Black'} must jump again!`,
-          },
-          winnerPlayerIds: [],
-          isDraw: false,
-          completed: false,
-          currentTurnPlayerId: playerId,
-        };
-      }
+    if (action.type === 'offer-draw') {
+      return { ...same, state: { ...state, drawOfferBy: playerId, lastOffer: { ...state.lastOffer, [playerId]: Math.floor(state.turns / 2) } } };
+    }
+    if (action.type === 'answer-draw') {
+      if (!action.accept) return { ...same, state: { ...state, drawOfferBy: null } };
+      return {
+        state: { ...state, drawOfferBy: null, isDraw: true, statusText: 'Draw by agreement' },
+        winnerPlayerIds: [], isDraw: true, completed: true, currentTurnPlayerId: null,
+      };
     }
 
-    const nextTurn = opp(state.turn);
-    const nextPlayerId = state.playerOrder.find((id) => state.colors[id] === nextTurn)!;
-    const oppPieces = board.filter((p) => p && p.color === nextTurn).length;
-    const nextLegal = getLegalCheckersMoves({ board, turn: nextTurn, forcedPieceSq: null }, config.mandatoryCapture);
-
-    const won = oppPieces === 0 || nextLegal.length === 0;
+    const rules = rulesOf(state);
+    const pos = toPosition(state);
+    const step = legalSteps(pos, rules).find((s) => s.from === action.from && s.to === action.to)!;
+    const wasMan = !state.board[step.from]!.king;
+    const { next, crowned } = playStep(pos, step, rules);
+    const base = {
+      ...state, board: toBoard(next.b), lastMove: { from: step.from, to: step.to }, crowned, movesCount: state.movesCount + 1,
+      drawOfferBy: state.drawOfferBy === rival ? null : state.drawOfferBy,
+    };
+    if (next.forced >= 0) {
+      return { ...same, currentTurnPlayerId: playerId, state: { ...base, forcedPieceSq: next.forced, jumped: [...next.jumped], statusText: `${colorName(state.turn)} jumps again` } };
+    }
+    const turn = other(state.turn);
+    const irreversible = wasMan || step.over >= 0;
+    const quietTurns = irreversible ? 0 : state.quietTurns + 1;
+    const key = keyOf(next);
+    const positions = [...(irreversible ? [] : state.positions), key];
+    const won = legalSteps(next, rules).length === 0;
+    // Forty moves each in American checkers; fifteen king moves each in Russian draughts
+    const limit = rules.flying ? 30 : 80;
+    const drawBecause = won ? null
+      : positions.filter((k) => k === key).length >= 3 ? 'Draw: the same position came up three times'
+      : quietTurns >= limit ? `Draw: ${limit / 2} moves each with nothing taken`
+      : null;
+    const wiped = !next.b.some((v) => v * next.side > 0);
+    const over = won || drawBecause !== null;
     return {
       state: {
-        ...state,
-        board,
-        turn: nextTurn,
-        currentTurnPlayerId: won ? playerId : nextPlayerId,
-        forcedPieceSq: null,
-        winnerPlayerId: won ? playerId : null,
-        lastMove: { from: mv.from, to: mv.to },
-        movesCount: state.movesCount + 1,
-        statusText: won
-          ? `🏆 ${state.turn === 'r' ? 'Red' : 'Black'} wins Checkers!`
-          : crowned
-            ? `👑 King crowned! ${nextTurn === 'r' ? 'Red' : 'Black'} to move.`
-            : `${nextTurn === 'r' ? 'Red' : 'Black'} to move.`,
+        ...base, turn, currentTurnPlayerId: over ? playerId : rival, forcedPieceSq: null, jumped: [],
+        winnerPlayerId: won ? playerId : null, isDraw: drawBecause !== null, turns: state.turns + 1, quietTurns, positions,
+        statusText: won ? (wiped ? `${colorName(turn)} has no pieces left` : `${colorName(turn)} has no move left`) : (drawBecause ?? `${colorName(turn)} to move`),
       },
-      winnerPlayerIds: won ? [playerId] : [],
-      isDraw: false,
-      completed: won,
-      currentTurnPlayerId: won ? null : nextPlayerId,
+      winnerPlayerIds: won ? [playerId] : [], isDraw: drawBecause !== null, completed: over, currentTurnPlayerId: over ? null : rival,
     };
   },
-  getBotAction(state, botId, difficulty, config, rng) {
-    if (state.winnerPlayerId || state.currentTurnPlayerId !== botId) return null;
-    const legal = getLegalCheckersMoves(state, config.mandatoryCapture);
-    if (legal.length === 0) return null;
-    if (difficulty === 'easy') {
-      const m = legal[rng.int(0, legal.length)]!;
-      return { type: 'move', from: m.from, to: m.to };
-    }
-    let bestScore = -9999;
-    let best: CheckersMove[] = [];
-    for (const m of legal) {
-      const board = state.board.slice();
-      const piece = { ...board[m.from]! };
-      board[m.from] = null;
-      if (m.capturedSq !== null) board[m.capturedSq] = null;
-      const tr = Math.floor(m.to / 8);
-      let s = 0;
-      if (m.capturedSq !== null) s += 150;
-      if (!piece.king && ((piece.color === 'r' && tr === 0) || (piece.color === 'b' && tr === 7))) {
-        piece.king = true;
-        s += 120;
-      }
-      board[m.to] = piece;
-      // Reward advancement & center control; penalize hanging pieces on hard/difficult
-      s += piece.color === 'r' ? (7 - tr) * 6 : tr * 6;
-      const tc = m.to % 8;
-      if (tc >= 2 && tc <= 5) s += 8;
-      if (difficulty === 'hard' || difficulty === 'difficult') {
-        const oppLegal = getLegalCheckersMoves({ board, turn: opp(piece.color), forcedPieceSq: null }, true);
-        if (oppLegal.some((om) => om.capturedSq === m.to)) s -= difficulty === 'difficult' ? 140 : 80;
-      }
-      if (s > bestScore) { bestScore = s; best = [m]; }
-      else if (s === bestScore) best.push(m);
-    }
-    const chosen = best[rng.int(0, best.length)] ?? legal[0]!;
-    return { type: 'move', from: chosen.from, to: chosen.to };
+  getBotAction(state, botId, difficulty, _config, rng) {
+    if (state.winnerPlayerId || state.isDraw || state.currentTurnPlayerId !== botId) return null;
+    const step = chooseCheckersStep(toPosition(state), rulesOf(state), difficulty, rng, (next) => state.positions.includes(keyOf(next)));
+    return step && { type: 'move', from: step.from, to: step.to };
   },
 };

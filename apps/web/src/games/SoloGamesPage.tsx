@@ -15,12 +15,9 @@ import { SudokuGameView } from './SudokuGameView';
 import {
   SoloBattle2048,
   SoloCarrom,
-  SoloCheckers,
-  SoloChess,
   SoloLudo,
   SoloMazeRace,
   SoloQuizBattle,
-  SoloSnakeLadder,
   SoloWordHunt,
 } from './solo/BoardGames';
 import {
@@ -31,6 +28,9 @@ import {
   SoloReactionBattle,
   SoloTicTacToe,
 } from './solo/QuickGames';
+import { SoloCheckers } from './solo/SoloCheckers';
+import { SoloSnakeLadder } from './solo/SoloSnakeLadder';
+import { SoloChess } from './solo/SoloChess';
 import { browserRng } from './solo/shared';
 
 const SOLO_GAMES: Record<GameId, React.FC> = {

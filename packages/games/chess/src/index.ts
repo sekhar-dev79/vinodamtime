@@ -1,6 +1,8 @@
 import { z } from 'zod';
-import type { RandomSource } from '@vinodam/fairness';
 import type { GameModule } from '@vinodam/game-engine';
+import { chooseChessMove } from './bot.js';
+
+export { chessBalance, chooseChessMove, perft, type ChessLevel } from './bot.js';
 
 export type ChessColor = 'w' | 'b';
 export type ChessPieceKind = 'p' | 'n' | 'b' | 'r' | 'q' | 'k';
@@ -45,67 +47,26 @@ export interface ChessState {
   lastMove: { from: number; to: number } | null;
   capturedByWhite: ChessPieceKind[];
   capturedByBlack: ChessPieceKind[];
-  history: string[]; // SAN-like move notation
+  history: string[]; // standard algebraic notation
+  /** Every position since the last capture or pawn move, to spot a threefold repetition */
+  positions: string[];
+  drawOfferBy: string | null;
+  /** Move number of each player's last offer: one offer per move, so nobody can nag */
+  lastOffer: Record<string, number>;
 }
 
-export type ChessAction = { type: 'move'; from: number; to: number; promotion?: ChessPromoKind };
+export type ChessAction =
+  | { type: 'move'; from: number; to: number; promotion?: ChessPromoKind }
+  /** Give up, or run out of time. Either way the player who sends it loses. */
+  | { type: 'resign'; onTime?: boolean }
+  | { type: 'offer-draw' }
+  | { type: 'answer-draw'; accept: boolean };
 
 const FILES = 'abcdefgh';
 export const sqToCoord = (sq: number): [number, number] => [Math.floor(sq / 8), sq % 8];
 export const coordToSq = (r: number, c: number): number => r * 8 + c;
 export const sqLabel = (sq: number): string => `${FILES[sq % 8]}${8 - Math.floor(sq / 8)}`;
 const oppColor = (c: ChessColor): ChessColor => (c === 'w' ? 'b' : 'w');
-
-const PIECE_VALUES: Record<ChessPieceKind, number> = {
-  p: 100,
-  n: 320,
-  b: 330,
-  r: 500,
-  q: 900,
-  k: 20000,
-};
-
-// Lightweight piece-square bonuses (white perspective; flipped for black)
-const PST_PAWN = [
-   0,  0,  0,  0,  0,  0,  0,  0,
-  50, 50, 50, 50, 50, 50, 50, 50,
-  10, 10, 20, 30, 30, 20, 10, 10,
-   5,  5, 10, 25, 25, 10,  5,  5,
-   0,  0,  0, 20, 20,  0,  0,  0,
-   5, -5,-10,  0,  0,-10, -5,  5,
-   5, 10, 10,-20,-20, 10, 10,  5,
-   0,  0,  0,  0,  0,  0,  0,  0,
-];
-const PST_KNIGHT = [
- -50,-40,-30,-30,-30,-30,-40,-50,
- -40,-20,  0,  0,  0,  0,-20,-40,
- -30,  0, 10, 15, 15, 10,  0,-30,
- -30,  5, 15, 20, 20, 15,  5,-30,
- -30,  0, 15, 20, 20, 15,  0,-30,
- -30,  5, 10, 15, 15, 10,  5,-30,
- -40,-20,  0,  5,  5,  0,-20,-40,
- -50,-40,-30,-30,-30,-30,-40,-50,
-];
-const PST_BISHOP = [
- -20,-10,-10,-10,-10,-10,-10,-20,
- -10,  0,  0,  0,  0,  0,  0,-10,
- -10,  0,  5, 10, 10,  5,  0,-10,
- -10,  5,  5, 10, 10,  5,  5,-10,
- -10,  0, 10, 10, 10, 10,  0,-10,
- -10, 10, 10, 10, 10, 10, 10,-10,
- -10,  5,  0,  0,  0,  0,  5,-10,
- -20,-10,-10,-10,-10,-10,-10,-20,
-];
-const PST_KING_MID = [
- -30,-40,-40,-50,-50,-40,-40,-30,
- -30,-40,-40,-50,-50,-40,-40,-30,
- -30,-40,-40,-50,-50,-40,-40,-30,
- -30,-40,-40,-50,-50,-40,-40,-30,
- -20,-30,-30,-40,-40,-30,-30,-20,
- -10,-20,-20,-20,-20,-20,-20,-10,
-  20, 20,  0,  0,  0,  0, 20, 20,
-  20, 30, 10,  0,  0, 10, 30, 20,
-];
 
 function createInitialBoard(): Array<ChessPiece | null> {
   const b: Array<ChessPiece | null> = Array(64).fill(null);
@@ -383,93 +344,42 @@ function isInsufficientMaterial(board: ReadonlyArray<ChessPiece | null>): boolea
   const pieces = board.filter((p): p is ChessPiece => p !== null);
   if (pieces.length === 2) return true; // K vs K
   if (pieces.length === 3 && pieces.some((p) => p.kind === 'b' || p.kind === 'n')) return true;
-  if (pieces.length === 4) {
-    const bishops = pieces.map((p, i) => ({ p, i })).filter((x) => x.p.kind === 'b');
-    if (bishops.length === 2 && bishops[0]!.p.color !== bishops[1]!.p.color) {
-      return true;
-    }
-  }
+  // Bishops that all stand on one colour can never give mate, however many there are
+  const squares = board.flatMap((p, i) => (p && p.kind !== 'k' ? [{ kind: p.kind, shade: (Math.floor(i / 8) + i) % 2 }] : []));
+  if (squares.every((x) => x.kind === 'b' && x.shade === squares[0]!.shade)) return true;
   return false;
 }
 
-function evalBoard(board: ReadonlyArray<ChessPiece | null>): number {
-  let score = 0;
-  for (let sq = 0; sq < 64; sq++) {
-    const p = board[sq];
-    if (!p) continue;
-    const idx = p.color === 'w' ? sq : (7 - Math.floor(sq / 8)) * 8 + (sq % 8);
-    let val = PIECE_VALUES[p.kind];
-    if (p.kind === 'p') val += PST_PAWN[idx]!;
-    else if (p.kind === 'n') val += PST_KNIGHT[idx]!;
-    else if (p.kind === 'b') val += PST_BISHOP[idx]!;
-    else if (p.kind === 'k') val += PST_KING_MID[idx]!;
-    score += p.color === 'w' ? val : -val;
-  }
-  return score;
+/** Two positions are the same when pieces, side to move, castling and en passant rights all match */
+function positionKey(s: Pick<ChessState, 'board' | 'turn' | 'castling' | 'enPassantTarget'>): string {
+  const pieces = s.board.map((p) => (p ? (p.color === 'w' ? p.kind.toUpperCase() : p.kind) : '.')).join('');
+  const c = s.castling;
+  // An en passant square only matters if a pawn can really take there
+  const ep = s.enPassantTarget !== null && getLegalChessMoves(s).some((m) => m.to === s.enPassantTarget && s.board[m.from]!.kind === 'p') ? s.enPassantTarget : '-';
+  return `${pieces}${s.turn}${+c.wK}${+c.wQ}${+c.bK}${+c.bQ}${ep}`;
 }
 
-function minimax(
-  board: ReadonlyArray<ChessPiece | null>,
-  turn: ChessColor,
-  castling: ChessCastlingRights,
-  ep: number | null,
-  depth: number,
-  alpha: number,
-  beta: number,
-): number {
-  const moves = generatePseudoMoves(board, turn, castling, ep).filter((mv) => {
-    const { nextBoard } = applyRawMove(board, castling, ep, mv);
-    return !isKingInCheck(nextBoard, turn);
-  });
-
-  if (moves.length === 0) {
-    if (isKingInCheck(board, turn)) return turn === 'w' ? -90000 - depth : 90000 + depth;
-    return 0; // stalemate
-  }
-  if (depth === 0) return evalBoard(board);
-
-  // Move ordering: captures & promotions first for fast alpha-beta pruning
-  moves.sort((a, b) => {
-    const ca = board[a.to] ? PIECE_VALUES[board[a.to]!.kind] : 0;
-    const cb = board[b.to] ? PIECE_VALUES[board[b.to]!.kind] : 0;
-    const pa = a.promotion ? 800 : 0;
-    const pb = b.promotion ? 800 : 0;
-    return cb + pb - (ca + pa);
-  });
-
-  const maxing = turn === 'w';
-  let best = maxing ? -Infinity : Infinity;
-  for (const mv of moves) {
-    // Only explore queen promotion inside search for speed
-    if (mv.promotion && mv.promotion !== 'q') continue;
-    const { nextBoard, nextCastling, nextEp } = applyRawMove(board, castling, ep, mv);
-    const val = minimax(nextBoard, oppColor(turn), nextCastling, nextEp, depth - 1, alpha, beta);
-    if (maxing) {
-      if (val > best) best = val;
-      if (best > alpha) alpha = best;
-    } else {
-      if (val < best) best = val;
-      if (best < beta) beta = best;
-    }
-    if (beta <= alpha) break;
-  }
-  return best;
+/** Standard algebraic notation, with the file or rank added when two pieces could make the move */
+function moveNote(state: ChessState, move: ChessMove, captured: boolean, castle: 'K' | 'Q' | null, suffix: string): string {
+  if (castle) return `${castle === 'K' ? 'O-O' : 'O-O-O'}${suffix}`;
+  const kind = state.board[move.from]!.kind;
+  const to = `${captured ? 'x' : ''}${sqLabel(move.to)}`;
+  if (kind === 'p') return `${captured ? FILES[move.from % 8] : ''}${to}${move.promotion ? `=${move.promotion.toUpperCase()}` : ''}${suffix}`;
+  const twins = getLegalChessMoves(state).filter((m) => m.to === move.to && m.from !== move.from && state.board[m.from]!.kind === kind);
+  const sameFile = twins.some((m) => m.from % 8 === move.from % 8);
+  const sameRank = twins.some((m) => Math.floor(m.from / 8) === Math.floor(move.from / 8));
+  const from = sqLabel(move.from);
+  const which = twins.length === 0 ? '' : !sameFile ? from[0] : !sameRank ? from[1] : from;
+  return `${kind.toUpperCase()}${which}${to}${suffix}`;
 }
 
-function formatMoveNote(piece: ChessPiece, move: ChessMove, captured: ChessPieceKind | null, castle: 'K' | 'Q' | null, check: boolean, mate: boolean): string {
-  if (castle === 'K') return `O-O${mate ? '#' : check ? '+' : ''}`;
-  if (castle === 'Q') return `O-O-O${mate ? '#' : check ? '+' : ''}`;
-  const sym = piece.kind === 'p' ? '' : piece.kind.toUpperCase();
-  const cap = captured ? (piece.kind === 'p' ? `${FILES[move.from % 8]}x` : 'x') : '';
-  const promo = move.promotion ? `=${move.promotion.toUpperCase()}` : '';
-  return `${sym}${cap}${sqLabel(move.to)}${promo}${mate ? '#' : check ? '+' : ''}`;
-}
+const colorName = (c: ChessColor) => (c === 'w' ? 'White' : 'Black');
 
 export const chessModule: GameModule<ChessConfig, ChessState, ChessAction> = {
   id: 'chess',
   name: 'Chess',
   description: 'Classic strategy with legal move highlights, castling, en passant, promotion & smart AI.',
-  version: '1.0.0',
+  version: '2.0.0',
   supportedModes: ['online_private', 'solo', 'same_device', 'offline'],
   minPlayers: 1,
   maxPlayers: 2,
@@ -506,117 +416,117 @@ export const chessModule: GameModule<ChessConfig, ChessState, ChessAction> = {
         capturedByWhite: [],
         capturedByBlack: [],
         history: [],
+        positions: [],
+        drawOfferBy: null,
+        lastOffer: {},
       },
       currentTurnPlayerId: p1,
     };
   },
   validateAction(state, playerId, action) {
-    if (state.winnerPlayerId || state.isDraw) return { valid: false, reason: 'Game already ended.' };
+    if (state.winnerPlayerId || state.isDraw) return { valid: false, reason: 'The game is over.' };
+    if (!state.playerOrder.includes(playerId)) return { valid: false, reason: 'You are watching this game.' };
+    if (action.type === 'resign') return { valid: true };
+    if (action.type === 'offer-draw') {
+      if (state.drawOfferBy) return { valid: false, reason: 'A draw offer is already waiting.' };
+      return state.lastOffer[playerId] === state.fullMoveNumber ? { valid: false, reason: 'You can offer a draw again on your next move.' } : { valid: true };
+    }
+    if (action.type === 'answer-draw') {
+      return state.drawOfferBy && state.drawOfferBy !== playerId ? { valid: true } : { valid: false, reason: 'There is no draw offer to answer.' };
+    }
     if (state.currentTurnPlayerId !== playerId) return { valid: false, reason: 'Wait for your turn.' };
     if (action.type !== 'move') return { valid: false, reason: 'Invalid chess action.' };
-    const legal = getLegalChessMoves(state);
-    const match = legal.some(
+    const ok = getLegalChessMoves(state).some(
       (m) => m.from === action.from && m.to === action.to && (!m.promotion || m.promotion === (action.promotion ?? 'q')),
     );
-    return match ? { valid: true } : { valid: false, reason: 'Illegal chess move.' };
+    if (ok) return { valid: true };
+    return { valid: false, reason: state.inCheck ? 'You are in check. Move the king, block, or take the attacker.' : 'That piece cannot go there.' };
   },
   applyAction(state, playerId, action) {
-    const piece = state.board[action.from]!;
-    const { nextBoard, nextCastling, nextEp, capturedKind, isCastle } = applyRawMove(
-      state.board,
-      state.castling,
-      state.enPassantTarget,
-      { from: action.from, to: action.to, promotion: action.promotion },
-    );
-
-    const nextTurn = oppColor(state.turn);
-    const nextPlayerId = state.playerOrder.find((id) => state.colors[id] === nextTurn)!;
-    const nextCheck = isKingInCheck(nextBoard, nextTurn);
-    const nextLegal = getLegalChessMoves({
-      board: nextBoard,
-      turn: nextTurn,
-      castling: nextCastling,
-      enPassantTarget: nextEp,
-    });
-
-    const halfMoveClock = piece.kind === 'p' || capturedKind ? 0 : state.halfMoveClock + 1;
-    let winnerPlayerId: string | null = null;
-    let isDraw = false;
-    let statusText = nextCheck ? `${nextTurn === 'w' ? 'White' : 'Black'} is in check!` : `${nextTurn === 'w' ? 'White' : 'Black'} to move.`;
-    let mate = false;
-
-    if (nextLegal.length === 0) {
-      if (nextCheck) {
-        winnerPlayerId = playerId;
-        mate = true;
-        statusText = `Checkmate! ${state.turn === 'w' ? 'White' : 'Black'} wins!`;
-      } else {
-        isDraw = true;
-        statusText = 'Stalemate — Draw!';
+    const other = state.playerOrder.find((id) => id !== playerId)!;
+    const same = { winnerPlayerIds: [], isDraw: false, completed: false, currentTurnPlayerId: state.currentTurnPlayerId };
+    if (action.type === 'resign') {
+      const rival = state.colors[other]!;
+      // On time, a player whose rival has only a king left cannot lose
+      if (action.onTime && state.board.every((p) => !p || p.color !== rival || p.kind === 'k')) {
+        const statusText = `Draw: ${colorName(state.colors[playerId]!)} ran out of time, but ${colorName(rival)} has only a king`;
+        return { state: { ...state, isDraw: true, drawOfferBy: null, statusText }, winnerPlayerIds: [], isDraw: true, completed: true, currentTurnPlayerId: null };
       }
-    } else if (halfMoveClock >= 100) {
-      isDraw = true;
-      statusText = 'Draw by 50-move rule.';
-    } else if (isInsufficientMaterial(nextBoard)) {
-      isDraw = true;
-      statusText = 'Draw — insufficient material.';
+      const statusText = `${colorName(state.colors[playerId]!)} ${action.onTime ? 'ran out of time' : 'resigned'}`;
+      return {
+        state: { ...state, winnerPlayerId: other, drawOfferBy: null, statusText },
+        winnerPlayerIds: [other], isDraw: false, completed: true, currentTurnPlayerId: null,
+      };
+    }
+    if (action.type === 'offer-draw') {
+      return { ...same, state: { ...state, drawOfferBy: playerId, lastOffer: { ...state.lastOffer, [playerId]: state.fullMoveNumber } } };
+    }
+    if (action.type === 'answer-draw') {
+      if (!action.accept) return { ...same, state: { ...state, drawOfferBy: null } };
+      return {
+        state: { ...state, drawOfferBy: null, isDraw: true, statusText: 'Draw by agreement' },
+        winnerPlayerIds: [], isDraw: true, completed: true, currentTurnPlayerId: null,
+      };
     }
 
-    const note = formatMoveNote(piece, { from: action.from, to: action.to, promotion: action.promotion }, capturedKind, isCastle, nextCheck, mate);
-    const completed = Boolean(winnerPlayerId) || isDraw;
+    const piece = state.board[action.from]!;
+    const lastRow = Math.floor(action.to / 8) % 7 === 0;
+    const move: ChessMove = { from: action.from, to: action.to, ...(piece.kind === 'p' && lastRow ? { promotion: action.promotion ?? 'q' } : {}) };
+    const { nextBoard, nextCastling, nextEp, capturedKind, isCastle } = applyRawMove(state.board, state.castling, state.enPassantTarget, move);
+    const nextTurn = oppColor(state.turn);
+    const nextPosition = { board: nextBoard, turn: nextTurn, castling: nextCastling, enPassantTarget: nextEp };
+    const nextCheck = isKingInCheck(nextBoard, nextTurn);
+    const stuck = getLegalChessMoves(nextPosition).length === 0;
+    const irreversible = piece.kind === 'p' || capturedKind !== null;
+    const halfMoveClock = irreversible ? 0 : state.halfMoveClock + 1;
+    const key = positionKey(nextPosition);
+    const seen = irreversible ? [] : state.positions.length ? state.positions : [positionKey(state)];
+    const positions = [...seen, key];
 
+    const mate = stuck && nextCheck;
+    const drawBecause = mate
+      ? null
+      : stuck
+        ? `Stalemate: ${colorName(nextTurn)} has no legal move`
+        : isInsufficientMaterial(nextBoard)
+          ? 'Draw: not enough pieces left to give mate'
+          : positions.filter((k) => k === key).length >= 3
+            ? 'Draw: the same position came up three times'
+            : halfMoveClock >= 100
+              ? 'Draw: fifty moves without a capture or a pawn move'
+              : null;
+    const completed = mate || drawBecause !== null;
     return {
       state: {
         ...state,
-        board: nextBoard,
-        turn: nextTurn,
-        currentTurnPlayerId: completed ? playerId : nextPlayerId,
-        castling: nextCastling,
-        enPassantTarget: nextEp,
+        ...nextPosition,
+        currentTurnPlayerId: completed ? playerId : other,
         halfMoveClock,
         fullMoveNumber: state.turn === 'b' ? state.fullMoveNumber + 1 : state.fullMoveNumber,
         inCheck: nextCheck,
-        winnerPlayerId,
-        isDraw,
-        statusText,
+        winnerPlayerId: mate ? playerId : null,
+        isDraw: drawBecause !== null,
+        statusText: mate ? `Checkmate by ${colorName(state.turn)}` : (drawBecause ?? (nextCheck ? `${colorName(nextTurn)} is in check` : `${colorName(nextTurn)} to move`)),
         lastMove: { from: action.from, to: action.to },
         capturedByWhite: capturedKind && state.turn === 'w' ? [...state.capturedByWhite, capturedKind] : state.capturedByWhite,
         capturedByBlack: capturedKind && state.turn === 'b' ? [...state.capturedByBlack, capturedKind] : state.capturedByBlack,
-        history: [...state.history, note].slice(-40),
+        history: [...state.history, moveNote(state, move, capturedKind !== null, isCastle, mate ? '#' : nextCheck ? '+' : '')],
+        positions,
+        // Playing on is an answer to a draw offer, but your own offer stands until it is answered
+        drawOfferBy: state.drawOfferBy === other ? null : state.drawOfferBy,
       },
-      winnerPlayerIds: winnerPlayerId ? [winnerPlayerId] : [],
-      isDraw,
+      winnerPlayerIds: mate ? [playerId] : [],
+      isDraw: drawBecause !== null,
       completed,
-      currentTurnPlayerId: completed ? null : nextPlayerId,
+      currentTurnPlayerId: completed ? null : other,
     };
   },
   getBotAction(state, botId, difficulty, _config, rng) {
     if (state.winnerPlayerId || state.isDraw || state.currentTurnPlayerId !== botId) return null;
-    const moves = getLegalChessMoves(state).filter((m) => !m.promotion || m.promotion === 'q');
-    if (moves.length === 0) return null;
-
-    if (difficulty === 'easy') {
-      const pick = moves[rng.int(0, moves.length)]!;
-      return { type: 'move', ...pick };
-    }
-
-    const depth = difficulty === 'difficult' ? 2 : difficulty === 'hard' ? 1 : 0;
-    const maxing = state.turn === 'w';
-    let bestScore = maxing ? -Infinity : Infinity;
-    let bestMoves: ChessMove[] = [];
-
-    for (const mv of moves) {
-      const { nextBoard, nextCastling, nextEp } = applyRawMove(state.board, state.castling, state.enPassantTarget, mv);
-      const score = minimax(nextBoard, oppColor(state.turn), nextCastling, nextEp, depth, -Infinity, Infinity);
-      if (maxing ? score > bestScore : score < bestScore) {
-        bestScore = score;
-        bestMoves = [mv];
-      } else if (score === bestScore) {
-        bestMoves.push(mv);
-      }
-    }
-
-    const chosen = bestMoves[rng.int(0, bestMoves.length)] ?? moves[0]!;
-    return { type: 'move', ...chosen };
+    const move = chooseChessMove(state, difficulty, rng, (m) => {
+      const { nextBoard, nextCastling, nextEp } = applyRawMove(state.board, state.castling, state.enPassantTarget, m);
+      return state.positions.includes(positionKey({ board: nextBoard, turn: oppColor(state.turn), castling: nextCastling, enPassantTarget: nextEp }));
+    });
+    return move && { type: 'move', ...move };
   },
 };

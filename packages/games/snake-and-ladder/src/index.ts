@@ -27,13 +27,35 @@ export const CLASSIC_SNAKES: Record<number, number> = {
 export const SNAKE_PLAYER_COLORS = ['#DC2626', '#2563EB', '#16A34A', '#D97706', '#9333EA', '#0D9488'] as const;
 export const SNAKE_PLAYER_SYMBOLS = ['●', '▲', '■', '◆', '★', '⬟'] as const;
 
+export type SnakeLadderBoard = 'classic' | 'towers' | 'surprise';
+
+/** Fewer, longer snakes and ladders: big swings either way */
+const TOWER_LADDERS: Record<number, number> = { 3: 38, 13: 46, 27: 76, 42: 81, 58: 79 };
+const TOWER_SNAKES: Record<number, number> = { 36: 5, 55: 14, 74: 29, 89: 51, 98: 40 };
+
 export const snakeLadderConfigSchema = z.object({
-  exactFinish: z.boolean().default(true),
+  board: z.enum(['classic', 'towers', 'surprise']).default('classic'),
+  /** A roll that is too big for 100: stay put, count back from 100, or finish anyway */
+  overshoot: z.enum(['stay', 'bounce', 'finish']).default('stay'),
+  /** What brings a pawn onto the board */
+  startOn: z.enum(['any', 'six']).default('any'),
   bonusOnSix: z.boolean().default(true),
   forfeitOnThreeSixes: z.boolean().default(true),
 });
 
 export type SnakeLadderConfig = z.infer<typeof snakeLadderConfigSchema>;
+
+/** Everything a screen needs to replay the last roll */
+export interface SnakeLadderEvent {
+  playerId: string;
+  dice: number;
+  from: number;
+  /** Squares stepped on, one by one. Empty when the pawn could not move. */
+  path: number[];
+  jump: { kind: 'snake' | 'ladder'; to: number } | null;
+  outcome: 'move' | 'too-many' | 'needs-six' | 'three-sixes';
+  again: boolean;
+}
 
 export interface SnakeLadderState {
   playerOrder: string[];
@@ -44,11 +66,12 @@ export interface SnakeLadderState {
   currentTurnPlayerId: string;
   lastDice: number | null;
   consecutiveSixes: number;
-  lastEvent: string;
   lastEventKind: 'start' | 'normal' | 'ladder' | 'snake' | 'bounce' | 'finish' | 'forfeit';
+  event: SnakeLadderEvent | null;
   winnerPlayerId: string | null;
   movesCount: number;
-  log: string[];
+  climbs: Record<string, number>;
+  slides: Record<string, number>;
 }
 
 export interface SnakeLadderAction {
@@ -65,148 +88,124 @@ export function squareToGridCoord(square: number): readonly [number, number] {
   return [9 - rowFromBottom, col];
 }
 
-function pickDefaultRng(): RandomSource {
-  return {
-    int(min: number, maxExclusive: number): number {
-      const span = maxExclusive - min;
-      const limit = Math.floor(0x100000000 / span) * span;
-      const buf = new Uint32Array(1);
-      while (true) {
-        globalThis.crypto.getRandomValues(buf);
-        const val = buf[0]!;
-        if (val < limit) return min + (val % span);
-      }
-    },
-  };
+/** Two straight lines cross? Used to keep a made-up board readable. */
+function crosses(a: readonly [number, number], b: readonly [number, number]): boolean {
+  const [p, q, r, s] = [a[0], a[1], b[0], b[1]].map(squareToGridCoord) as [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]];
+  const turn = (u: readonly [number, number], v: readonly [number, number], w: readonly [number, number]) =>
+    Math.sign((v[0] - u[0]) * (w[1] - u[1]) - (v[1] - u[1]) * (w[0] - u[0]));
+  return turn(p, q, r) !== turn(p, q, s) && turn(r, s, p) !== turn(r, s, q);
+}
+
+/** A new board every match: seven snakes, seven ladders, no two sharing a square, as few crossings as we can find */
+export function makeSurpriseBoard(rng: RandomSource): { ladders: Record<number, number>; snakes: Record<number, number> } {
+  let best: Array<readonly [number, number]> = [];
+  let fewest = Infinity;
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const used = new Set([1, 100]);
+    const links: Array<readonly [number, number]> = [];
+    while (links.length < 14) {
+      const climbs = links.length < 7;
+      const low = rng.int(2, 80);
+      const high = low + rng.int(9, 48);
+      if (high > 98 || Math.floor((low - 1) / 10) === Math.floor((high - 1) / 10) || used.has(low) || used.has(high)) continue;
+      used.add(low).add(high);
+      links.push(climbs ? [low, high] : [high, low]);
+    }
+    const count = links.reduce((n, a, i) => n + links.slice(i + 1).filter((b) => crosses(a, b)).length, 0);
+    if (count < fewest) {
+      fewest = count;
+      best = links;
+    }
+  }
+  return { ladders: Object.fromEntries(best.slice(0, 7)), snakes: Object.fromEntries(best.slice(7)) };
 }
 
 export const snakeLadderModule: GameModule<SnakeLadderConfig, SnakeLadderState, SnakeLadderAction> = {
   id: 'snake-and-ladder',
   name: 'Snake & Ladder',
-  description: 'Climb ladders and watch out for snakes on a 100-square classic board.',
-  version: '1.0.0',
+  description: 'Climb ladders and dodge snakes on a 100-square board, for up to six players.',
+  version: '2.0.0',
   supportedModes: ['online_private', 'solo', 'same_device', 'offline'],
   minPlayers: 1,
   maxPlayers: 6,
   offlineCapable: true,
   instructions: [
     'Take turns rolling the die to advance from square 1 to 100.',
-    'Land on the base of a ladder to climb straight up!',
-    'Land on a snake’s head and slide down to its tail.',
-    'First player to reach square 100 exactly wins the game.',
+    'Land on the foot of a ladder to climb it.',
+    'Land on a snake’s head and you slide down to its tail.',
+    'First to reach square 100 wins.',
   ],
-  defaultConfig: { exactFinish: true, bonusOnSix: true, forfeitOnThreeSixes: true },
+  defaultConfig: { board: 'classic', overshoot: 'stay', startOn: 'any', bonusOnSix: true, forfeitOnThreeSixes: true },
   configSchema: snakeLadderConfigSchema,
-  createInitialState(_config, ctx) {
+  createInitialState(config, ctx) {
     const players = ctx.playerIds.slice(0, 6);
     if (players.length === 1) players.push('Bot');
-    const positions: Record<string, number> = {};
-    players.forEach((p) => { positions[p] = 0; });
-    const first = players[0]!;
+    const zero = () => Object.fromEntries(players.map((p) => [p, 0]));
+    const links =
+      config.board === 'surprise' ? makeSurpriseBoard(ctx.rng)
+      : config.board === 'towers' ? { ladders: { ...TOWER_LADDERS }, snakes: { ...TOWER_SNAKES } }
+      : { ladders: { ...CLASSIC_LADDERS }, snakes: { ...CLASSIC_SNAKES } };
     return {
       state: {
-        playerOrder: players,
-        positions,
-        ladders: { ...CLASSIC_LADDERS },
-        snakes: { ...CLASSIC_SNAKES },
-        currentTurnPlayerId: first,
-        lastDice: null,
-        consecutiveSixes: 0,
-        lastEvent: 'Roll the die to begin your climb!',
-        lastEventKind: 'start',
-        winnerPlayerId: null,
-        movesCount: 0,
-        log: ['Game ready!'],
+        playerOrder: players, positions: zero(), ...links, currentTurnPlayerId: players[0]!, lastDice: null, consecutiveSixes: 0,
+        lastEventKind: 'start', event: null, winnerPlayerId: null, movesCount: 0, climbs: zero(), slides: zero(),
       },
-      currentTurnPlayerId: first,
+      currentTurnPlayerId: players[0]!,
     };
   },
   validateAction(state, playerId, action) {
-    if (state.winnerPlayerId) return { valid: false, reason: 'Game already finished.' };
+    if (state.winnerPlayerId) return { valid: false, reason: 'The game is over.' };
     if (state.currentTurnPlayerId !== playerId) return { valid: false, reason: 'Wait for your turn.' };
     if (action.type !== 'roll') return { valid: false, reason: 'Invalid action.' };
     return { valid: true };
   },
-  applyAction(state, playerId, _action, config, rngArg) {
-    const rng = rngArg ?? pickDefaultRng();
-    const dice = rng.int(1, 7);
-    const cur = state.positions[playerId] ?? 0;
-    const nextIdx = (state.playerOrder.indexOf(playerId) + 1) % state.playerOrder.length;
-    const defaultNextTurn = state.playerOrder[nextIdx]!;
+  applyAction(state, playerId, _action, config, rng) {
+    const dice = rng!.int(1, 7);
+    const from = state.positions[playerId] ?? 0;
+    const nextUp = state.playerOrder[(state.playerOrder.indexOf(playerId) + 1) % state.playerOrder.length]!;
+    const sixes = dice === 6 ? state.consecutiveSixes + 1 : 0;
 
-    const nextSixes = dice === 6 ? state.consecutiveSixes + 1 : 0;
-    if (config.forfeitOnThreeSixes && nextSixes >= 3) {
-      const msg = `Three 6s in a row! ${playerId} forfeits turn.`;
-      return {
-        state: {
-          ...state,
-          lastDice: dice,
-          consecutiveSixes: 0,
-          currentTurnPlayerId: defaultNextTurn,
-          lastEvent: msg,
-          lastEventKind: 'forfeit',
-          movesCount: state.movesCount + 1,
-          log: [msg, ...state.log].slice(0, 12),
-        },
-        winnerPlayerIds: [],
-        isDraw: false,
-        completed: false,
-        currentTurnPlayerId: defaultNextTurn,
-      };
-    }
-
-    let nextPos = cur + dice;
-    let kind: SnakeLadderState['lastEventKind'] = 'normal';
-    let msg = `${playerId} rolled ${dice}: ${cur} → ${Math.min(100, nextPos)}.`;
-
-    if (nextPos > 100) {
-      if (config.exactFinish) {
-        nextPos = cur;
-        kind = 'bounce';
-        msg = `${playerId} rolled ${dice} (needs exact ${100 - cur} to finish).`;
-      } else {
-        nextPos = 100;
+    let outcome: SnakeLadderEvent['outcome'] = 'move';
+    const path: number[] = [];
+    if (config.forfeitOnThreeSixes && sixes >= 3) outcome = 'three-sixes';
+    else if (from === 0 && config.startOn === 'six' && dice !== 6) outcome = 'needs-six';
+    else if (from === 0 && config.startOn === 'six') path.push(1);
+    else if (from + dice > 100 && config.overshoot === 'stay') outcome = 'too-many';
+    else {
+      for (let i = 1; i <= dice; i++) {
+        const sq = from + i;
+        if (sq > 100 && config.overshoot === 'finish') break;
+        path.push(sq > 100 ? 200 - sq : sq);
       }
     }
 
-    if (state.ladders[nextPos]) {
-      const top = state.ladders[nextPos]!;
-      msg = `🪜 Ladder! ${playerId} rolled ${dice}: ${cur} → ${nextPos} → climbed to ${top}!`;
-      nextPos = top;
-      kind = 'ladder';
-    } else if (state.snakes[nextPos]) {
-      const tail = state.snakes[nextPos]!;
-      msg = `🐍 Snake! ${playerId} rolled ${dice}: ${cur} → ${nextPos} → slid to ${tail}!`;
-      nextPos = tail;
-      kind = 'snake';
-    }
-
-    const won = nextPos === 100;
-    if (won) {
-      kind = 'finish';
-      msg = `🏆 ${playerId} rolled ${dice} and reached 100!`;
-    }
-
-    const bonusTurn = !won && config.bonusOnSix && dice === 6;
-    const nextTurn = won ? playerId : bonusTurn ? playerId : defaultNextTurn;
-
+    const landed = path.at(-1) ?? from;
+    const up = path.length ? state.ladders[landed] : undefined;
+    const down = path.length ? state.snakes[landed] : undefined;
+    const jump = up ? { kind: 'ladder' as const, to: up } : down ? { kind: 'snake' as const, to: down } : null;
+    const position = jump?.to ?? landed;
+    const won = position === 100;
+    const again = !won && outcome !== 'three-sixes' && config.bonusOnSix && dice === 6;
+    const turn = won || again ? playerId : nextUp;
+    const bump = (r: Record<string, number>, yes: boolean) => (yes ? { ...r, [playerId]: (r[playerId] ?? 0) + 1 } : r);
     return {
       state: {
         ...state,
-        positions: { ...state.positions, [playerId]: nextPos },
+        positions: { ...state.positions, [playerId]: position },
         lastDice: dice,
-        consecutiveSixes: bonusTurn ? nextSixes : 0,
-        currentTurnPlayerId: nextTurn,
-        lastEvent: bonusTurn ? `${msg} Extra roll!` : msg,
-        lastEventKind: kind,
+        consecutiveSixes: again ? sixes : 0,
+        currentTurnPlayerId: turn,
+        lastEventKind: won ? 'finish' : outcome === 'three-sixes' ? 'forfeit' : outcome === 'move' ? (jump?.kind ?? 'normal') : 'bounce',
+        event: { playerId, dice, from, path, jump, outcome, again },
         winnerPlayerId: won ? playerId : null,
         movesCount: state.movesCount + 1,
-        log: [msg, ...state.log].slice(0, 12),
+        climbs: bump(state.climbs, jump?.kind === 'ladder'),
+        slides: bump(state.slides, jump?.kind === 'snake'),
       },
       winnerPlayerIds: won ? [playerId] : [],
       isDraw: false,
       completed: won,
-      currentTurnPlayerId: won ? null : nextTurn,
+      currentTurnPlayerId: won ? null : turn,
     };
   },
   getBotAction(state, botId) {

@@ -2,24 +2,18 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { audioManager } from '@vinodam/audio';
 import { battle2048Module, type Battle2048Action, type Battle2048State } from '@vinodam/game-battle-2048';
 import { carromModule, type CarromAction, type CarromBoardSpeed, type CarromGameStyle, type CarromState } from '@vinodam/game-carrom';
-import { checkersModule, type CheckersAction, type CheckersState } from '@vinodam/game-checkers';
-import { chessModule, type ChessAction, type ChessState } from '@vinodam/game-chess';
 import { getLudoGeometry, ludoModule, type LudoAction, type LudoMode, type LudoState } from '@vinodam/game-ludo';
 import { mazeRaceModule, type MazeRaceAction, type MazeRaceState } from '@vinodam/game-maze-race';
 import { quizBattleModule, type QuizBattleAction, type QuizBattleState, type QuizCategory } from '@vinodam/game-quiz-battle';
-import { snakeLadderModule, type SnakeLadderAction, type SnakeLadderState } from '@vinodam/game-snake-and-ladder';
 import { wordHuntModule, type WordHuntAction, type WordHuntLanguage, type WordHuntState } from '@vinodam/game-word-hunt';
 import { formatClock, GameScreen, type MatchResult } from '../../stage/GameScreen';
 import { useStage } from '../../stage/GameStage';
 import { StageMore, StageOption } from '../../stage/StageOption';
 import { Battle2048GameView } from '../Battle2048GameView';
 import { CarromGameView } from '../CarromGameView';
-import { CheckersGameView } from '../CheckersGameView';
-import { ChessGameView } from '../ChessGameView';
 import { LudoGameView } from '../LudoGameView';
 import { MazeRaceGameView } from '../MazeRaceGameView';
 import { QuizBattleGameView } from '../QuizBattleGameView';
-import { SnakeLadderGameView } from '../SnakeLadderGameView';
 import { WordHuntGameView } from '../WordHuntGameView';
 import {
   BotLevelOption,
@@ -172,84 +166,6 @@ export const SoloLudo: React.FC = () => {
         playerName={spaced}
         myPlayerId={vsBots ? 'You' : undefined}
         canAct={stage.active && !state.winnerPlayerId && !isBotTurn && !animating}
-        onAction={runAction}
-        onAnimatingChange={handleAnimatingChange}
-      />
-    </GameScreen>
-  );
-};
-
-/* --- Snake & Ladder --- */
-type SnakeMode = 'bot' | 'local2' | 'local4';
-const SNAKE_MODES = [
-  { id: 'bot', label: 'Play the bot' },
-  { id: 'local2', label: '2 players' },
-  { id: 'local4', label: '4 players' },
-] as const satisfies ReadonlyArray<{ id: SnakeMode; label: string }>;
-const SNAKE_PLAYERS: Record<SnakeMode, string[]> = {
-  bot: ['You', 'Bot'],
-  local2: ['Player 1', 'Player 2'],
-  local4: ['Player 1', 'Player 2', 'Player 3', 'Player 4'],
-};
-
-export const SoloSnakeLadder: React.FC = () => {
-  const stage = useStage();
-  const cfg = snakeLadderModule.defaultConfig;
-  const [mode, setMode] = useState<SnakeMode>('bot');
-  const [animating, setAnimating] = useState(false);
-  const makeState = (m: SnakeMode): SnakeLadderState =>
-    snakeLadderModule.createInitialState(cfg, { playerIds: SNAKE_PLAYERS[m], rng: browserRng, nowIso: nowIso() }).state;
-  const [state, setState] = useState(() => makeState('bot'));
-  const reset = (m = mode) => {
-    setMode(m);
-    setAnimating(false);
-    setState(makeState(m));
-  };
-  const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
-  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId === 'Bot';
-
-  useEffect(() => {
-    if (!isBotTurn || animating || !stage.active) return undefined;
-    const t = setTimeout(() => {
-      setState(snakeLadderModule.applyAction(state, 'Bot', { type: 'roll' }, cfg, browserRng).state);
-    }, 850);
-    return () => clearTimeout(t);
-  }, [isBotTurn, animating, stage.active, state, cfg]);
-
-  const runAction = (action: SnakeLadderAction) => {
-    if (isBotTurn || animating || !stage.active) return;
-    if (!snakeLadderModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
-    setState(snakeLadderModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng).state);
-  };
-
-  return (
-    <GameScreen
-      variant={SNAKE_MODES.find((m) => m.id === mode)!.label}
-      sameDevice={mode !== 'bot'}
-      myTurn={mode === 'bot' && !isBotTurn && !animating}
-      status={state.winnerPlayerId ? 'Square 100!' : isBotTurn ? 'Bot is playing' : mode === 'bot' ? 'Your turn' : `${state.currentTurnPlayerId}'s turn`}
-      // Snakes & ladders is pure dice, so there is no bot level to choose
-      setup={<StageOption label="Players" options={SNAKE_MODES} value={mode} onChange={reset} />}
-      result={
-        state.winnerPlayerId && !animating
-          ? versusResult(state.winnerPlayerId, mode === 'bot', {
-              subtitle: 'First to square 100.',
-              standings: state.playerOrder
-                .slice()
-                .sort((a, b) => (state.positions[b] ?? 0) - (state.positions[a] ?? 0))
-                .map((id) => ({ id, name: id, metric: `Square ${state.positions[id] ?? 0}`, isWinner: id === state.winnerPlayerId })),
-              stats: [{ label: 'Total turns', value: state.movesCount }],
-            })
-          : null
-      }
-      onRestart={() => reset()}
-    >
-      <SnakeLadderGameView
-        state={state}
-        playerName={(id) => id}
-        myPlayerId={mode === 'bot' ? 'You' : undefined}
-        canAct={stage.active && !state.winnerPlayerId && !isBotTurn && !animating}
-        botThinking={isBotTurn}
         onAction={runAction}
         onAnimatingChange={handleAnimatingChange}
       />
@@ -591,154 +507,6 @@ export const SoloBattle2048: React.FC = () => {
       onRestart={() => reset()}
     >
       <Battle2048GameView state={state} myPlayerId="You" playerName={(id) => id} canAct={stage.active} onAction={runAction} />
-    </GameScreen>
-  );
-};
-
-/* --- Chess --- */
-export const SoloChess: React.FC = () => {
-  const stage = useStage();
-  const cfg = chessModule.defaultConfig;
-  const [mode, setMode] = useState<VsMode>('bot');
-  const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
-  const makeState = (m: VsMode): ChessState =>
-    chessModule.createInitialState(cfg, {
-      playerIds: m === 'bot' ? ['You', 'Bot'] : ['White', 'Black'],
-      rng: browserRng,
-      nowIso: nowIso(),
-    }).state;
-  const [state, setState] = useState(() => makeState('bot'));
-  const reset = (m = mode) => {
-    setMode(m);
-    setState(makeState(m));
-  };
-  const over = Boolean(state.winnerPlayerId || state.isDraw);
-  const isBotTurn = mode === 'bot' && !over && state.currentTurnPlayerId === 'Bot';
-
-  useEffect(() => {
-    if (!isBotTurn || !stage.active) return undefined;
-    const t = setTimeout(() => {
-      const act = chessModule.getBotAction?.(state, 'Bot', difficulty, cfg, browserRng);
-      if (!act) return;
-      const next = chessModule.applyAction(state, 'Bot', act, cfg);
-      const captured = next.state.capturedByBlack.length > state.capturedByBlack.length;
-      audioManager.playSfx(next.state.inCheck ? 'error' : captured ? 'capture' : 'step');
-      setState(next.state);
-    }, 450);
-    return () => clearTimeout(t);
-  }, [isBotTurn, stage.active, state, difficulty, cfg]);
-
-  // The board view plays its own move and capture sounds
-  const runAction = (action: ChessAction) => {
-    if (isBotTurn || !stage.active) return;
-    if (!chessModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
-    const next = chessModule.applyAction(state, state.currentTurnPlayerId, action, cfg);
-    if (next.completed && !next.isDraw) audioManager.playSfx('winner');
-    setState(next.state);
-  };
-
-  return (
-    <GameScreen
-      variant={mode === 'bot' ? botLevelLabel(difficulty) : 'Pass and play'}
-      sameDevice={mode === 'local'}
-      myTurn={mode === 'bot' && !isBotTurn}
-      status={over ? state.statusText : isBotTurn ? 'Bot is thinking' : state.inCheck ? 'Check!' : mode === 'bot' ? 'Your move' : `${state.currentTurnPlayerId} to move`}
-      setup={
-        <>
-          <VsModeOption value={mode} onChange={reset} />
-          {mode === 'bot' && <BotLevelOption value={difficulty} onChange={setDifficulty} />}
-        </>
-      }
-      result={
-        over
-          ? versusResult(state.winnerPlayerId, mode === 'bot', {
-              subtitle: state.statusText,
-              stats: [{ label: 'Moves', value: Math.ceil(state.history.length / 2) }],
-            })
-          : null
-      }
-      revealDelayMs={1900}
-      onRestart={() => reset()}
-    >
-      <ChessGameView
-        state={state}
-        playerName={(id) => id}
-        myPlayerId={mode === 'bot' ? 'You' : undefined}
-        canAct={stage.active && !over && !isBotTurn}
-        botThinking={isBotTurn}
-        onAction={runAction}
-      />
-    </GameScreen>
-  );
-};
-
-/* --- Checkers --- */
-export const SoloCheckers: React.FC = () => {
-  const stage = useStage();
-  const cfg = checkersModule.defaultConfig;
-  const [mode, setMode] = useState<VsMode>('bot');
-  const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
-  const makeState = (m: VsMode): CheckersState =>
-    checkersModule.createInitialState(cfg, {
-      playerIds: m === 'bot' ? ['You', 'Bot'] : ['Red', 'Black'],
-      rng: browserRng,
-      nowIso: nowIso(),
-    }).state;
-  const [state, setState] = useState(() => makeState('bot'));
-  const reset = (m = mode) => {
-    setMode(m);
-    setState(makeState(m));
-  };
-  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId === 'Bot';
-
-  useEffect(() => {
-    if (!isBotTurn || !stage.active) return undefined;
-    const t = setTimeout(() => {
-      const act = checkersModule.getBotAction?.(state, 'Bot', difficulty, cfg, browserRng);
-      if (!act) return;
-      const next = checkersModule.applyAction(state, 'Bot', act, cfg);
-      const pieces = (s: CheckersState) => s.board.filter(Boolean).length;
-      audioManager.playSfx(pieces(next.state) < pieces(state) ? 'capture' : 'hop');
-      setState(next.state);
-    }, 560);
-    return () => clearTimeout(t);
-  }, [isBotTurn, stage.active, state, difficulty, cfg]);
-
-  const runAction = (action: CheckersAction) => {
-    if (isBotTurn || !stage.active) return;
-    if (!checkersModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
-    const next = checkersModule.applyAction(state, state.currentTurnPlayerId, action, cfg);
-    if (next.completed) audioManager.playSfx('winner');
-    setState(next.state);
-  };
-
-  return (
-    <GameScreen
-      variant={mode === 'bot' ? botLevelLabel(difficulty) : 'Pass and play'}
-      sameDevice={mode === 'local'}
-      myTurn={mode === 'bot' && !isBotTurn}
-      status={state.winnerPlayerId ? 'Game over' : isBotTurn ? 'Bot is thinking' : mode === 'bot' ? 'Your move' : `${state.currentTurnPlayerId} to move`}
-      setup={
-        <>
-          <VsModeOption value={mode} onChange={reset} />
-          {mode === 'bot' && <BotLevelOption value={difficulty} onChange={setDifficulty} />}
-        </>
-      }
-      result={
-        state.winnerPlayerId
-          ? versusResult(state.winnerPlayerId, mode === 'bot', { stats: [{ label: 'Moves', value: state.movesCount }] })
-          : null
-      }
-      onRestart={() => reset()}
-    >
-      <CheckersGameView
-        state={state}
-        playerName={(id) => id}
-        myPlayerId={mode === 'bot' ? 'You' : undefined}
-        canAct={stage.active && !state.winnerPlayerId && !isBotTurn}
-        botThinking={isBotTurn}
-        onAction={runAction}
-      />
     </GameScreen>
   );
 };

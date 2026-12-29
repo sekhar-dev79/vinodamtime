@@ -618,6 +618,22 @@ html[data-pattern='wood'] .vt-surface-pattern {
   .vt-stage .vt-words { gap: 8px; }
   .vt-stage .vt-words > span { font-size: 0.95rem; padding: 6px 14px; }
 
+  .vt-stage .vt-duel {
+    --duel: max(200px, min(720px, calc(100dvh - 92px), 60vw));
+    min-height: var(--duel);
+    max-height: calc(var(--duel) + 12px);
+    justify-content: center;
+    column-gap: clamp(16px, 3vw, 40px);
+    grid-template-columns: auto clamp(210px, 27vw, 340px);
+    grid-template-rows: auto minmax(0, 1fr) auto auto auto;
+    grid-template-areas: 'board top' 'board log' 'board note' 'board tools' 'board me';
+  }
+  .vt-stage .vt-duel > * { max-width: none; }
+  .vt-stage .vt-duel > .vt-duel-board { width: var(--duel); align-self: center; }
+  .vt-stage .vt-duel-note:empty { display: none; }
+  .vt-stage .vt-duel-log { min-height: 0; overflow: hidden; }
+  .vt-stage .vt-moves { display: grid; height: 100%; align-content: start; overflow-y: auto; }
+
   /* Boards with controls above and below move them to the sides, so the board gets the full height */
   .vt-stage .vt-wings {
     display: grid;
@@ -848,6 +864,76 @@ html[data-large-text='true'] {
 .vt-seat-pips { display: flex; align-items: center; gap: 3px; min-height: 16px; margin-top: 2px; }
 .vt-seat-pip { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.6); }
 .vt-seat-pip-on { background: var(--seat); border-color: #fff; }
+
+/* Two-player boards: rival across the board, you nearest, tools underneath */
+.vt-duel {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'top' 'board' 'me' 'note' 'tools' 'log';
+}
+.vt-duel > * { width: 100%; max-width: min(100%, var(--vt-duel, var(--vt-board, 440px))); }
+.vt-duel-note { min-height: 1.5rem; text-align: center; font-size: 0.9375rem; font-weight: 700; color: #fff; }
+.vt-duel-ask {
+  position: absolute;
+  z-index: 40;
+  left: 50%;
+  top: 50%;
+  width: max-content;
+  max-width: 94%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  border-radius: 20px;
+  padding: 16px 18px;
+  background: var(--vt-surface);
+  color: var(--vt-fg);
+  text-align: center;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+.vt-moves { display: flex; gap: 4px 12px; overflow-x: auto; padding: 6px 10px; border-radius: 12px; background: rgba(0, 0, 0, 0.26); font-size: 0.875rem; font-variant-numeric: tabular-nums; scrollbar-width: none; }
+.vt-moves li { display: flex; flex: none; gap: 5px; color: #fff; }
+.vt-plate { border-radius: 14px; }
+.vt-thinking { display: inline-flex; gap: 3px; }
+.vt-thinking i { width: 5px; height: 5px; border-radius: 50%; background: #fff; animation: vtThink 1s ease-in-out infinite; }
+.vt-thinking i:nth-child(2) { animation-delay: 150ms; }
+.vt-thinking i:nth-child(3) { animation-delay: 300ms; }
+@keyframes vtThink { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+/* Snakes and ladders */
+.vt-snake-num { position: absolute; left: 6%; top: 5%; font-size: clamp(8px, 2.5cqw, 15px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.vt-snake-target { position: absolute; z-index: 45; width: 10%; height: 10%; border-radius: 6px; }
+
+/* Chess and checkers squares */
+.vt-sq { position: relative; display: flex; align-items: center; justify-content: center; }
+.vt-sq:focus-visible { outline: 3px solid #fff; outline-offset: -3px; z-index: 3; }
+.vt-sq:first-child { border-top-left-radius: 8px; }
+.vt-sq:nth-child(8) { border-top-right-radius: 8px; }
+.vt-sq:nth-child(57) { border-bottom-left-radius: 8px; }
+.vt-sq:nth-child(64) { border-bottom-right-radius: 8px; }
+.vt-sq-last { box-shadow: inset 0 0 0 100px rgba(250, 204, 21, 0.34); }
+.vt-sq-from { box-shadow: inset 0 0 0 100px rgba(56, 189, 248, 0.55); }
+.vt-sq-hint { box-shadow: inset 0 0 0 4px #22c55e, inset 0 0 0 100px rgba(34, 197, 94, 0.36); }
+.vt-sq-check { background-image: radial-gradient(circle, #ff2d2d 25%, rgba(255, 45, 45, 0.25) 75%); }
+.vt-sq-rank, .vt-sq-file { position: absolute; font-size: clamp(9px, 2.4cqw, 14px); font-weight: 800; line-height: 1; pointer-events: none; }
+.vt-sq-rank { left: 5%; top: 5%; }
+.vt-sq-file { right: 5%; bottom: 4%; }
+.vt-sq-piece { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.vt-sq-drag { z-index: 30; }
+.vt-sq-dot { z-index: 2; width: 30%; height: 30%; border-radius: 50%; background: rgba(34, 160, 84, 0.85); box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55); pointer-events: none; }
+.vt-sq-take { position: absolute; z-index: 2; inset: 3%; border-radius: 50%; border: clamp(3px, 0.9cqw, 6px) solid #f97316; pointer-events: none; }
+.vt-draught {
+  display: flex; width: 80%; height: 80%; flex: none; align-items: center; justify-content: center; border-radius: 50%;
+  background: radial-gradient(circle, transparent 38%, rgba(0, 0, 0, 0.2) 40% 44%, transparent 46% 56%, rgba(255, 255, 255, 0.24) 58% 61%, transparent 63%), var(--face);
+  box-shadow: inset 0 0 0 1.5px var(--rim), 0 0.7cqw 0 color-mix(in srgb, var(--side) 60%, #000), 0 1.3cqw 1.6cqw rgba(0, 0, 0, 0.5);
+}
+.vt-draught-king { transform: translateY(-0.7cqw); box-shadow: inset 0 0 0 1.5px var(--rim), 0 0.8cqw 0 color-mix(in srgb, var(--side) 60%, #000), 0 1cqw 0 var(--rim), 0 1.800cqw 0 color-mix(in srgb, var(--side) 60%, #000), 0 2.300cqw 1.800cqw rgba(0, 0, 0, 0.5); }
+.vt-draught-must { outline: 3px solid #facc15; outline-offset: 1px; }
+.vt-promo { display: grid; justify-items: center; gap: 2px; min-width: 60px; border-radius: 14px; padding: 6px; background: #6b6459; color: #fff; }
+.vt-promo:hover, .vt-promo:focus-visible { background: #857c6e; }
 
 .vt-dice {
   display: inline-flex;
