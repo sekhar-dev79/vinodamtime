@@ -9,57 +9,138 @@ import {
   type SnakeLadderState,
 } from '@vinodam/game-snake-and-ladder';
 import { Badge, Button, cn } from '@vinodam/ui';
+import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { Dice3D } from '../components/Dice3D';
 
-type SnakeBoardThemeId = 'classic-vibrant' | 'royal-wood' | 'pastel' | 'jungle' | 'ocean' | 'jaipur';
+type SnakeBoardThemeId =
+  | 'classic-vibrant'
+  | 'royal-wood'
+  | 'pastel'
+  | 'jungle'
+  | 'ocean'
+  | 'jaipur'
+  | 'obsidian-glow'
+  | 'coral-reef';
 
-const BOARD_THEMES: Record<
-  SnakeBoardThemeId,
-  { label: string; frame: string; tiles: [string, string, string, string]; text: string; numStroke: string }
-> = {
+interface SnakeThemeConfig {
+  label: string;
+  swatch: string;
+  isDark: boolean;
+  frame: string;
+  tiles: [string, string, string, string];
+  tileText: [string, string, string, string];
+  numStroke: string;
+  pawnColors: ReadonlyArray<string>;
+  pawnStroke: string;
+  pawnText: string;
+}
+
+const BOARD_THEMES: Record<SnakeBoardThemeId, SnakeThemeConfig> = {
   'classic-vibrant': {
     label: 'Classic',
+    swatch: '#16A34A',
+    isDark: false,
     frame: 'linear-gradient(145deg, #065F46 0%, #064E3B 55%, #047857 100%)',
     tiles: ['#2563EB', '#16A34A', '#FACC15', '#DC2626'],
-    text: '#FFFFFF',
-    numStroke: 'rgba(15, 23, 42, 0.72)',
+    tileText: ['#FFFFFF', '#FFFFFF', '#1E293B', '#FFFFFF'],
+    numStroke: 'rgba(15, 23, 42, 0.35)',
+    pawnColors: SNAKE_PLAYER_COLORS,
+    pawnStroke: '#FFFFFF',
+    pawnText: '#FFFFFF',
   },
   'royal-wood': {
     label: 'Wood',
+    swatch: '#854D27',
+    isDark: false,
     frame: 'linear-gradient(145deg, #7C4422 0%, #4A2511 55%, #6B3618 100%)',
     tiles: ['#FEF3C7', '#FDE68A', '#FFFBEB', '#FCD34D'],
-    text: '#451A03',
+    tileText: ['#451A03', '#451A03', '#78350F', '#451A03'],
     numStroke: 'rgba(255, 255, 255, 0.65)',
+    pawnColors: ['#B91C1C', '#1D4ED8', '#047857', '#6D28D9', '#BE185D', '#0F172A'],
+    pawnStroke: '#FFFFFF',
+    pawnText: '#FFFFFF',
   },
   pastel: {
     label: 'Pastel',
+    swatch: '#7C3AED',
+    isDark: false,
     frame: 'linear-gradient(145deg, #7C3AED 0%, #5B21B6 55%, #6D28D9 100%)',
     tiles: ['#BAE6FD', '#BBF7D0', '#FEF08A', '#FECDD3'],
-    text: '#1E293B',
-    numStroke: 'rgba(255, 255, 255, 0.75)',
+    tileText: ['#0C4A6E', '#14532D', '#713F12', '#881337'],
+    numStroke: 'rgba(255, 255, 255, 0.7)',
+    pawnColors: ['#E11D48', '#2563EB', '#059669', '#7C3AED', '#EA580C', '#0F172A'],
+    pawnStroke: '#FFFFFF',
+    pawnText: '#FFFFFF',
   },
   jungle: {
     label: 'Jungle',
+    swatch: '#3F6212',
+    isDark: true,
     frame: 'linear-gradient(145deg, #431407 0%, #270C04 55%, #713F12 100%)',
     tiles: ['#3F6212', '#15803D', '#CA8A04', '#4D7C0F'],
-    text: '#FEFCE8',
-    numStroke: 'rgba(15, 23, 42, 0.68)',
+    tileText: ['#FEFCE8', '#FEFCE8', '#1C1917', '#FEFCE8'],
+    numStroke: 'rgba(0, 0, 0, 0.5)',
+    pawnColors: ['#FB7185', '#38BDF8', '#FDE047', '#E879F9', '#FDBA74', '#F8FAFC'],
+    pawnStroke: '#0F172A',
+    pawnText: '#0F172A',
   },
   ocean: {
     label: 'Ocean',
+    swatch: '#0284C7',
+    isDark: false,
     frame: 'linear-gradient(145deg, #075985 0%, #0C4A6E 55%, #0284C7 100%)',
     tiles: ['#0EA5E9', '#06B6D4', '#FDE68A', '#FB7185'],
-    text: '#FFFFFF',
-    numStroke: 'rgba(15, 23, 42, 0.65)',
+    tileText: ['#FFFFFF', '#FFFFFF', '#451A03', '#FFFFFF'],
+    numStroke: 'rgba(15, 23, 42, 0.35)',
+    pawnColors: ['#DC2626', '#1E3A8A', '#FACC15', '#7C3AED', '#10B981', '#0F172A'],
+    pawnStroke: '#FFFFFF',
+    pawnText: '#FFFFFF',
   },
   jaipur: {
     label: 'Jaipur',
+    swatch: '#C2410C',
+    isDark: false,
     frame: 'linear-gradient(145deg, #9A3412 0%, #7C2D12 55%, #B45309 100%)',
     tiles: ['#C2410C', '#0F766E', '#F59E0B', '#FEF3C7'],
-    text: '#1E293B',
-    numStroke: 'rgba(255, 255, 255, 0.72)',
+    tileText: ['#FFFFFF', '#FFFFFF', '#451A03', '#7C2D12'],
+    numStroke: 'rgba(0, 0, 0, 0.2)',
+    pawnColors: ['#BE185D', '#1D4ED8', '#15803D', '#6D28D9', '#0F172A', '#E11D48'],
+    pawnStroke: '#FFFFFF',
+    pawnText: '#FFFFFF',
+  },
+  'obsidian-glow': {
+    label: 'Obsidian',
+    swatch: '#0F172A',
+    isDark: true,
+    frame: 'linear-gradient(145deg, #334155 0%, #020617 55%, #1E293B 100%)',
+    tiles: ['#111827', '#1E293B', '#0F172A', '#1E1B4B'],
+    tileText: ['#93C5FD', '#6EE7B7', '#FDE047', '#F9A8D4'],
+    numStroke: 'rgba(0, 0, 0, 0.8)',
+    pawnColors: ['#F43F5E', '#38BDF8', '#FDE047', '#4ADE80', '#C084FC', '#FB923C'],
+    pawnStroke: '#020617',
+    pawnText: '#020617',
+  },
+  'coral-reef': {
+    label: 'Coral',
+    swatch: '#0D9488',
+    isDark: false,
+    frame: 'linear-gradient(145deg, #115E59 0%, #134E4A 55%, #0F766E 100%)',
+    tiles: ['#CCFBF1', '#FED7AA', '#E0F2FE', '#FDE68A'],
+    tileText: ['#115E59', '#9A3412', '#075985', '#92400E'],
+    numStroke: 'rgba(255, 255, 255, 0.6)',
+    pawnColors: ['#DC2626', '#0369A1', '#15803D', '#9333EA', '#C2410C', '#0F172A'],
+    pawnStroke: '#FFFFFF',
+    pawnText: '#FFFFFF',
   },
 };
+
+const SNAKE_THEME_IDS = Object.keys(BOARD_THEMES) as SnakeBoardThemeId[];
+const SNAKE_THEME_OPTIONS = SNAKE_THEME_IDS.map((id) => ({
+  id,
+  label: BOARD_THEMES[id].label,
+  swatch: BOARD_THEMES[id].swatch,
+  isDark: BOARD_THEMES[id].isDark,
+}));
 
 const SNAKE_PALETTES: Array<[string, string, string]> = [
   ['#16A34A', '#4ADE80', '#14532D'],
@@ -77,29 +158,31 @@ const cellCenterPct = (sq: number) => {
   return { x: c * 10 + 5, y: r * 10 + 5 };
 };
 
-/** Glossy 3D sculpted pawn using zero GPU blur filters (fast inline SVG shadow!) */
-const ConicalPawn: React.FC<{ color: string; symbol: string; hopping: boolean; title: string }> = ({
-  color,
-  symbol,
-  hopping,
-  title,
-}) => (
+/** Contrast-matched glossy 3D sculpted pawn (zero GPU blur filters!) */
+const ConicalPawn: React.FC<{
+  color: string;
+  stroke: string;
+  textColor: string;
+  symbol: string;
+  hopping: boolean;
+  title: string;
+}> = ({ color, stroke, textColor, symbol, hopping, title }) => (
   <svg
     viewBox="0 0 36 44"
-    className={cn('h-6 w-5 sm:h-7 sm:w-6', hopping && 'vt-pawn-hop')}
+    className={cn('h-6 w-5 sm:h-7 sm:w-6 overflow-visible', hopping && 'vt-pawn-hop')}
     role="img"
     aria-label={title}
   >
-    <ellipse cx="18" cy="40.5" rx="11.5" ry="3.5" fill="rgba(0,0,0,0.34)" />
+    <ellipse cx="18" cy="40.5" rx="11.5" ry="3.5" fill="rgba(0,0,0,0.38)" />
     <path
       d="M18 14 C11 22, 7 31, 9 36 C10 39, 26 39, 27 36 C29 31, 25 22, 18 14 Z"
       fill={color}
-      stroke="#FFFFFF"
-      strokeWidth="2.2"
+      stroke={stroke}
+      strokeWidth="2.4"
     />
-    <circle cx="18" cy="11" r="8" fill={color} stroke="#FFFFFF" strokeWidth="2.2" />
+    <circle cx="18" cy="11" r="8" fill={color} stroke={stroke} strokeWidth="2.4" />
     <ellipse cx="15" cy="8.5" rx="2.8" ry="1.8" fill="rgba(255,255,255,0.6)" />
-    <text x="18" y="33" textAnchor="middle" fill="#FFFFFF" fontSize="9.5" fontWeight="900">
+    <text x="18" y="33" textAnchor="middle" fill={textColor} fontSize="9.5" fontWeight="900">
       {symbol}
     </text>
   </svg>
@@ -134,7 +217,11 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
   onAction,
   onAnimatingChange,
 }) => {
-  const [boardTheme, setBoardTheme] = useState<SnakeBoardThemeId>('classic-vibrant');
+  const [boardTheme, setBoardTheme] = useBoardTheme<SnakeBoardThemeId>(
+    'vt_snake_theme_v1',
+    SNAKE_THEME_IDS,
+    'classic-vibrant',
+  );
   const [moveMode, setMoveMode] = useState<'manual' | 'auto'>('manual');
   const [diceTick, setDiceTick] = useState(0);
 
@@ -330,7 +417,8 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
     0,
     state.playerOrder.indexOf(lastRollerId ?? state.currentTurnPlayerId),
   );
-  const rollerColor = SNAKE_PLAYER_COLORS[rollerIdx % SNAKE_PLAYER_COLORS.length]!;
+  const pawnPal = theme.pawnColors;
+  const rollerColor = pawnPal[rollerIdx % pawnPal.length]!;
   const isMyRollTurn = canAct && !myManualPending && !state.winnerPlayerId;
 
   // Precompute lightweight SVG paths ONCE per board layout (zero feDropShadow GPU lag!)
@@ -416,7 +504,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
         <span className="text-xs sm:text-sm font-extrabold truncate flex items-center gap-1.5">
           <span
             className="h-3 w-3 rounded-full shrink-0 border border-white shadow"
-            style={{ backgroundColor: SNAKE_PLAYER_COLORS[activeTurnIdx % SNAKE_PLAYER_COLORS.length] }}
+            style={{ backgroundColor: pawnPal[activeTurnIdx % pawnPal.length] }}
           />
           {state.currentTurnPlayerId.startsWith('Bot') && !state.winnerPlayerId && <Bot className="h-3.5 w-3.5 shrink-0" />}
           {myManualPending
@@ -448,44 +536,45 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
         </button>
       </div>
 
-      {/* Board Theme Pills */}
-      <div className="flex flex-wrap justify-center gap-1.5">
-        {(Object.keys(BOARD_THEMES) as SnakeBoardThemeId[]).map((tid) => (
-          <button
-            key={tid}
-            type="button"
-            onClick={() => setBoardTheme(tid)}
-            className={cn(
-              'rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-all',
-              boardTheme === tid
-                ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]'
-                : 'border-[var(--vt-border)] bg-[var(--vt-surface)] text-[var(--vt-fg-muted)]',
-            )}
-          >
-            {BOARD_THEMES[tid].label}
-          </button>
-        ))}
-      </div>
+      {/* Board Theme Pills (hidden in Full Screen, live-switchable on Normal Screen) */}
+      <BoardThemePills
+        options={SNAKE_THEME_OPTIONS}
+        value={boardTheme}
+        onChange={setBoardTheme}
+        label="Snake and Ladder board theme"
+      />
 
-      {/* Straight Flat 2D Top-Down Board with Rich 3D Shading & Pawns */}
+      {/* Straight Flat 2D Top-Down Board — pawns float cleanly above borders with zero clipping! */}
       <div className="w-full max-w-[460px]">
         <div
-          className="relative w-full aspect-square rounded-2xl p-2 sm:p-2.5"
+          className="relative w-full aspect-square rounded-2xl p-2.5 sm:p-3 overflow-visible"
           style={{
             background: theme.frame,
             boxShadow: '0 10px 26px -8px rgba(0,0,0,0.42), inset 0 2px 3px rgba(255,255,255,0.24)',
           }}
         >
-          <div className="relative h-full w-full rounded-xl overflow-hidden bg-white shadow-inner">
-            <div className="grid h-full w-full grid-cols-10 grid-rows-10">
+          <div className="relative h-full w-full overflow-visible">
+            <div className="grid h-full w-full grid-cols-10 grid-rows-10 overflow-visible">
               {boardSquares.map((sq) => {
                 const [r, c] = squareToGridCoord(sq);
-                const tileColor = theme.tiles[(r * 3 + c) % 4]!;
+                const tileIdx = (r * 3 + c) % 4;
+                const tileColor = theme.tiles[tileIdx]!;
+                const tileText = theme.tileText[tileIdx]!;
                 const isTarget = myManualPending?.landingSq === sq;
                 const isPath = manualPathSet.has(sq);
                 const occupants = state.playerOrder
                   .map((pid, pIdx) => ({ pid, pIdx, pos: displayPos[pid] ?? 0 }))
                   .filter((o) => o.pos === sq);
+                const cornerClass =
+                  r === 0 && c === 0
+                    ? 'rounded-tl-xl'
+                    : r === 0 && c === 9
+                      ? 'rounded-tr-xl'
+                      : r === 9 && c === 0
+                        ? 'rounded-bl-xl'
+                        : r === 9 && c === 9
+                          ? 'rounded-br-xl'
+                          : '';
 
                 return (
                   <button
@@ -496,19 +585,22 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
                     aria-label={isTarget ? `Move my pawn to square ${sq}` : `Square ${sq}`}
                     style={{ backgroundColor: tileColor }}
                     className={cn(
-                      'relative flex items-start justify-start p-[2px] border-[0.5px] border-black/15 text-left',
+                      'relative flex items-start justify-start p-[2px] border-[0.5px] text-left overflow-visible',
+                      theme.isDark ? 'border-white/15' : 'border-black/15',
+                      cornerClass,
                       isTarget && 'vt-target-pulse z-30 cursor-pointer',
                       isPath && 'brightness-110 ring-2 ring-inset ring-white/75',
+                      occupants.length > 0 && 'z-20',
                       !isTarget && 'cursor-default',
                     )}
                   >
                     {sq === 1 && (
-                      <span className="absolute inset-0 flex items-center justify-center rounded-sm bg-gradient-to-br from-amber-300 to-amber-500 text-[9px] sm:text-[10px] font-black text-amber-950 shadow-inner">
+                      <span className={cn('absolute inset-0 flex items-center justify-center bg-gradient-to-br from-amber-300 to-amber-500 text-[9px] sm:text-[10px] font-black text-amber-950 shadow-inner', cornerClass)}>
                         GO!
                       </span>
                     )}
                     {sq === 100 && (
-                      <span className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500">
+                      <span className={cn('absolute inset-0 flex items-center justify-center bg-gradient-to-br from-amber-300 via-yellow-400 to-orange-500', cornerClass)}>
                         <Trophy className="h-4 w-4 sm:h-5 sm:w-5 text-amber-950" />
                       </span>
                     )}
@@ -516,8 +608,8 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
                       <span
                         className="tabular-nums text-[9px] sm:text-[11px] font-black leading-none z-0"
                         style={{
-                          color: theme.text,
-                          textShadow: `0 1px 2px ${theme.numStroke}`,
+                          color: tileText,
+                          textShadow: `0 1px 1.5px ${theme.numStroke}`,
                         }}
                       >
                         {sq}
@@ -533,14 +625,16 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
                     )}
 
                     {occupants.length > 0 && (
-                      <div className="absolute inset-0 flex items-center justify-center z-20 pointer-events-none">
+                      <div className="absolute inset-0 flex items-center justify-center z-30 pointer-events-none overflow-visible">
                         {occupants.slice(0, 3).map((o, i) => (
                           <div
                             key={hoppingPid === o.pid ? `${o.pid}-${hopTick}` : o.pid}
                             className={occupants.length > 1 ? (i === 0 ? '-mr-2' : '') : ''}
                           >
                             <ConicalPawn
-                              color={SNAKE_PLAYER_COLORS[o.pIdx % SNAKE_PLAYER_COLORS.length]!}
+                              color={pawnPal[o.pIdx % pawnPal.length]!}
+                              stroke={theme.pawnStroke}
+                              textColor={theme.pawnText}
                               symbol={SNAKE_PLAYER_SYMBOLS[o.pIdx % SNAKE_PLAYER_SYMBOLS.length]!}
                               hopping={hoppingPid === o.pid}
                               title={playerName(o.pid)}
@@ -554,7 +648,9 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
               })}
             </div>
 
-            {staticOverlaySvg}
+            <div className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden z-10">
+              {staticOverlaySvg}
+            </div>
           </div>
         </div>
       </div>
@@ -622,7 +718,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
         {state.playerOrder.map((pid, idx) => {
           const active = state.currentTurnPlayerId === pid && !state.winnerPlayerId;
           const isMe = myPlayerId === pid;
-          const color = SNAKE_PLAYER_COLORS[idx % SNAKE_PLAYER_COLORS.length]!;
+          const color = pawnPal[idx % pawnPal.length]!;
           return (
             <div
               key={pid}
@@ -633,8 +729,8 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({
               style={{ borderColor: active ? color : undefined }}
             >
               <span
-                className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black text-white shrink-0"
-                style={{ backgroundColor: color }}
+                className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-black shrink-0"
+                style={{ backgroundColor: color, color: theme.pawnText }}
               >
                 {SNAKE_PLAYER_SYMBOLS[idx % SNAKE_PLAYER_SYMBOLS.length]}
               </span>

@@ -457,14 +457,16 @@ export const HostGamePage: React.FC = () => {
                   <span className="font-semibold text-[var(--vt-fg-muted)]">
                     {jaldiState.config.autoMark ? 'Auto-mark ON' : 'Tap called numbers'}
                   </span>
-                  <select
-                    aria-label="Ticket Theme"
-                    value={prefs.ticketTheme}
-                    onChange={(e) => setPreferences({ ticketTheme: e.target.value as TicketTheme })}
-                    className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-surface)] px-2 py-1 text-xs font-bold"
-                  >
-                    {TICKET_THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-                  </select>
+                  {!gameFullscreen && (
+                    <select
+                      aria-label="Ticket Theme"
+                      value={prefs.ticketTheme}
+                      onChange={(e) => setPreferences({ ticketTheme: e.target.value as TicketTheme })}
+                      className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-surface)] px-2 py-1 text-xs font-bold"
+                    >
+                      {TICKET_THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+                    </select>
+                  )}
                 </div>
                 <TambolaTicketView
                   ticket={activeTicket}

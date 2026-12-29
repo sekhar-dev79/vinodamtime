@@ -10,123 +10,246 @@ import {
   type LudoState,
 } from '@vinodam/game-ludo';
 import { Badge, Button, cn } from '@vinodam/ui';
+import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { Dice3D } from '../components/Dice3D';
+import { useAppStore } from '../state/useAppStore';
 
-type LudoBoardThemeId = 'classic' | 'velvet' | 'heritage' | 'neon-arcade' | 'festival' | 'crystal';
+type LudoBoardThemeId =
+  | 'classic'
+  | 'velvet'
+  | 'heritage'
+  | 'neon-arcade'
+  | 'midnight-gold'
+  | 'emerald-royal'
+  | 'festival'
+  | 'crystal';
+
+interface LudoTokenStyle {
+  bg: string;
+  dark: string;
+  light: string;
+  gloss: string;
+  text: string;
+  pinBody: string;
+}
+
+const DEFAULT_COLOR_HEX: Record<LudoColor, LudoTokenStyle> = {
+  red: { bg: '#EF4444', dark: '#991B1B', light: '#FEE2E2', gloss: '#FCA5A5', text: '#FFFFFF', pinBody: '#FFFFFF' },
+  green: { bg: '#16A34A', dark: '#14532D', light: '#DCFCE7', gloss: '#86EFAC', text: '#FFFFFF', pinBody: '#FFFFFF' },
+  yellow: { bg: '#EAB308', dark: '#854D0E', light: '#FEF9C3', gloss: '#FEF08A', text: '#422006', pinBody: '#FFFFFF' },
+  blue: { bg: '#2563EB', dark: '#1E3A8A', light: '#DBEAFE', gloss: '#93C5FD', text: '#FFFFFF', pinBody: '#FFFFFF' },
+};
 
 const LUDO_THEMES: Record<
   LudoBoardThemeId,
   {
     label: string;
+    swatch: string;
+    isDark: boolean;
     frame: string;
+    frameRing: string;
     boardBg: string;
+    yardInner: string;
     track: string;
     gridLine: string;
-    palette?: Record<LudoColor, { bg: string; dark: string; light: string; gloss: string }>;
+    centerBg: string;
+    centerStarBg: string;
+    centerStarFg: string;
+    palette?: Record<LudoColor, LudoTokenStyle>;
   }
 > = {
   classic: {
     label: 'Classic',
+    swatch: '#1E3A8A',
+    isDark: false,
     frame: 'linear-gradient(145deg, #1E3A8A 0%, #0A1D3B 55%, #1D4ED8 100%)',
+    frameRing: 'rgba(147, 197, 253, 0.35)',
     boardBg: '#FFFFFF',
+    yardInner: '#FFFFFF',
     track: '#FFFDF9',
     gridLine: 'rgba(148, 163, 184, 0.72)',
+    centerBg: '#F8FAFC',
+    centerStarBg: '#FFFBEB',
+    centerStarFg: '#B45309',
   },
   velvet: {
     label: 'Velvet',
+    swatch: '#7E22CE',
+    isDark: false,
     frame: 'linear-gradient(145deg, #6B21A8 0%, #2E1065 55%, #7E22CE 100%)',
+    frameRing: 'rgba(216, 180, 254, 0.35)',
     boardBg: '#FAF5FF',
+    yardInner: '#FFFFFF',
     track: '#FFFFFF',
     gridLine: 'rgba(167, 139, 250, 0.48)',
+    centerBg: '#F5F3FF',
+    centerStarBg: '#FEF3C7',
+    centerStarFg: '#92400E',
   },
   heritage: {
     label: 'Wood',
+    swatch: '#854D27',
+    isDark: false,
     frame: 'linear-gradient(145deg, #854D27 0%, #3E1C0A 55%, #7C4422 100%)',
+    frameRing: 'rgba(253, 230, 138, 0.32)',
     boardBg: '#FFFBEB',
+    yardInner: '#FFFDF5',
     track: '#FFF8E7',
     gridLine: 'rgba(146, 64, 14, 0.35)',
+    centerBg: '#FEF3C7',
+    centerStarBg: '#FFFBEB',
+    centerStarFg: '#92400E',
   },
   'neon-arcade': {
     label: 'Neon',
+    swatch: '#0EA5E9',
+    isDark: true,
     frame: 'linear-gradient(145deg, #0F172A 0%, #020617 55%, #1E1B4B 100%)',
-    boardBg: '#0F172A',
+    frameRing: 'rgba(56, 189, 248, 0.45)',
+    boardBg: '#0B1120',
+    yardInner: '#0F172A',
     track: '#1E293B',
-    gridLine: 'rgba(56, 189, 248, 0.28)',
+    gridLine: 'rgba(125, 211, 252, 0.35)',
+    centerBg: '#0F172A',
+    centerStarBg: '#020617',
+    centerStarFg: '#38BDF8',
     palette: {
-      red: { bg: '#F43F5E', dark: '#881337', light: '#4C0519', gloss: '#FDA4AF' },
-      green: { bg: '#10B981', dark: '#064E3B', light: '#022C22', gloss: '#6EE7B7' },
-      yellow: { bg: '#FACC15', dark: '#713F12', light: '#422006', gloss: '#FEF08A' },
-      blue: { bg: '#38BDF8', dark: '#0C4A6E', light: '#082F49', gloss: '#BAE6FD' },
+      red: { bg: '#FB7185', dark: '#FFE4E6', light: '#4C0519', gloss: '#FFF1F2', text: '#4C0519', pinBody: '#FFF1F2' },
+      green: { bg: '#34D399', dark: '#D1FAE5', light: '#064E3B', gloss: '#ECFDF5', text: '#022C22', pinBody: '#ECFDF5' },
+      yellow: { bg: '#FDE047', dark: '#FEF9C3', light: '#422006', gloss: '#FFFFFF', text: '#422006', pinBody: '#FEFCE8' },
+      blue: { bg: '#38BDF8', dark: '#E0F2FE', light: '#0C4A6E', gloss: '#F0F9FF', text: '#082F49', pinBody: '#F0F9FF' },
+    },
+  },
+  'midnight-gold': {
+    label: 'Midnight',
+    swatch: '#D4AF37',
+    isDark: true,
+    frame: 'linear-gradient(145deg, #78350F 0%, #1C1917 50%, #B45309 100%)',
+    frameRing: 'rgba(250, 204, 21, 0.55)',
+    boardBg: '#111827',
+    yardInner: '#18181B',
+    track: '#1F2937',
+    gridLine: 'rgba(250, 204, 21, 0.28)',
+    centerBg: '#09090B',
+    centerStarBg: '#451A03',
+    centerStarFg: '#FDE047',
+    palette: {
+      red: { bg: '#F43F5E', dark: '#FECDD3', light: '#4C0519', gloss: '#FFE4E6', text: '#FFFFFF', pinBody: '#FEF3C7' },
+      green: { bg: '#10B981', dark: '#A7F3D0', light: '#022C22', gloss: '#D1FAE5', text: '#FFFFFF', pinBody: '#FEF3C7' },
+      yellow: { bg: '#FACC15', dark: '#FEF08A', light: '#451A03', gloss: '#FFFFFF', text: '#422006', pinBody: '#FEF3C7' },
+      blue: { bg: '#60A5FA', dark: '#DBEAFE', light: '#172554', gloss: '#EFF6FF', text: '#0F172A', pinBody: '#FEF3C7' },
+    },
+  },
+  'emerald-royal': {
+    label: 'Royal',
+    swatch: '#065F46',
+    isDark: true,
+    frame: 'linear-gradient(145deg, #CA8A04 0%, #064E3B 45%, #A16207 100%)',
+    frameRing: 'rgba(254, 240, 138, 0.5)',
+    boardBg: '#063B2B',
+    yardInner: '#052E22',
+    track: '#0B513B',
+    gridLine: 'rgba(253, 224, 71, 0.26)',
+    centerBg: '#052E22',
+    centerStarBg: '#422006',
+    centerStarFg: '#FACC15',
+    palette: {
+      red: { bg: '#F87171', dark: '#FEE2E2', light: '#450A0A', gloss: '#FFF1F2', text: '#450A0A', pinBody: '#FFFBEB' },
+      green: { bg: '#4ADE80', dark: '#DCFCE7', light: '#052E16', gloss: '#F0FDF4', text: '#052E16', pinBody: '#FFFBEB' },
+      yellow: { bg: '#FDE047', dark: '#FEF9C3', light: '#422006', gloss: '#FFFFFF', text: '#422006', pinBody: '#FFFBEB' },
+      blue: { bg: '#7DD3FC', dark: '#E0F2FE', light: '#0C4A6E', gloss: '#F0F9FF', text: '#0C4A6E', pinBody: '#FFFBEB' },
     },
   },
   festival: {
     label: 'Festival',
+    swatch: '#C2410C',
+    isDark: false,
     frame: 'linear-gradient(145deg, #C2410C 0%, #7C2D12 55%, #B45309 100%)',
+    frameRing: 'rgba(253, 186, 116, 0.4)',
     boardBg: '#FFF7ED',
+    yardInner: '#FFFBF5',
     track: '#FFFBEB',
     gridLine: 'rgba(217, 119, 6, 0.32)',
+    centerBg: '#FFEDD5',
+    centerStarBg: '#FEF3C7',
+    centerStarFg: '#B45309',
     palette: {
-      red: { bg: '#BE185D', dark: '#831843', light: '#FCE7F3', gloss: '#F9A8D4' },
-      green: { bg: '#0F766E', dark: '#115E59', light: '#CCFBF1', gloss: '#5EEAD4' },
-      yellow: { bg: '#D97706', dark: '#78350F', light: '#FEF3C7', gloss: '#FDE68A' },
-      blue: { bg: '#6D28D9', dark: '#4C1D95', light: '#EDE9FE', gloss: '#C4B5FD' },
+      red: { bg: '#BE185D', dark: '#831843', light: '#FCE7F3', gloss: '#F9A8D4', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      green: { bg: '#0F766E', dark: '#115E59', light: '#CCFBF1', gloss: '#5EEAD4', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      yellow: { bg: '#D97706', dark: '#78350F', light: '#FEF3C7', gloss: '#FDE68A', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      blue: { bg: '#6D28D9', dark: '#4C1D95', light: '#EDE9FE', gloss: '#C4B5FD', text: '#FFFFFF', pinBody: '#FFFFFF' },
     },
   },
   crystal: {
     label: 'Crystal',
+    swatch: '#475569',
+    isDark: false,
     frame: 'linear-gradient(145deg, #475569 0%, #1E293B 55%, #64748B 100%)',
+    frameRing: 'rgba(226, 232, 240, 0.45)',
     boardBg: '#F1F5F9',
+    yardInner: '#FFFFFF',
     track: '#FFFFFF',
     gridLine: 'rgba(100, 116, 139, 0.32)',
+    centerBg: '#E2E8F0',
+    centerStarBg: '#FFFFFF',
+    centerStarFg: '#0284C7',
     palette: {
-      red: { bg: '#E11D48', dark: '#9F1239', light: '#FFE4E6', gloss: '#FDA4AF' },
-      green: { bg: '#0D9488', dark: '#115E59', light: '#CCFBF1', gloss: '#5EEAD4' },
-      yellow: { bg: '#F59E0B', dark: '#92400E', light: '#FEF3C7', gloss: '#FDE68A' },
-      blue: { bg: '#0284C7', dark: '#075985', light: '#E0F2FE', gloss: '#7DD3FC' },
+      red: { bg: '#E11D48', dark: '#9F1239', light: '#FFE4E6', gloss: '#FDA4AF', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      green: { bg: '#0D9488', dark: '#115E59', light: '#CCFBF1', gloss: '#5EEAD4', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      yellow: { bg: '#F59E0B', dark: '#92400E', light: '#FEF3C7', gloss: '#FDE68A', text: '#422006', pinBody: '#FFFFFF' },
+      blue: { bg: '#0284C7', dark: '#075985', light: '#E0F2FE', gloss: '#7DD3FC', text: '#FFFFFF', pinBody: '#FFFFFF' },
     },
   },
 };
 
-const COLOR_HEX: Record<LudoColor, { bg: string; dark: string; light: string; gloss: string }> = {
-  red: { bg: '#EF4444', dark: '#991B1B', light: '#FEE2E2', gloss: '#FCA5A5' },
-  green: { bg: '#16A34A', dark: '#14532D', light: '#DCFCE7', gloss: '#86EFAC' },
-  yellow: { bg: '#EAB308', dark: '#854D0E', light: '#FEF9C3', gloss: '#FEF08A' },
-  blue: { bg: '#2563EB', dark: '#1E3A8A', light: '#DBEAFE', gloss: '#93C5FD' },
-};
+const LUDO_THEME_IDS = Object.keys(LUDO_THEMES) as LudoBoardThemeId[];
+const LUDO_THEME_OPTIONS = LUDO_THEME_IDS.map((id) => ({
+  id,
+  label: LUDO_THEMES[id].label,
+  swatch: LUDO_THEMES[id].swatch,
+  isDark: LUDO_THEMES[id].isDark,
+}));
 
-/** Classic Ludo King glossy 3D map-pin pawn (zero CSS drop-shadow filters for crisp 60fps mobile rendering!) */
+/** Contrast-matched glossy 3D map-pin pawn — NEVER clips at board edges! */
 const LudoMapPinPawn: React.FC<{
-  color: LudoColor;
+  style: LudoTokenStyle;
   idx: number;
   hopping: boolean;
   movable: boolean;
   compact: boolean;
   inYard?: boolean;
-}> = ({ color, idx, hopping, movable, compact, inYard = false }) => {
-  const c = COLOR_HEX[color];
+  isTopRow?: boolean;
+  isDarkBoard?: boolean;
+}> = ({ style, idx, hopping, movable, compact, inYard = false, isTopRow = false, isDarkBoard = false }) => {
   return (
     <div
       className={cn(
         'relative flex items-center justify-center transition-transform select-none',
-        compact ? 'h-[82%] w-[82%]' : inYard ? 'h-[104%] w-[104%] -mt-[8%]' : 'h-[118%] w-[108%] -mt-[26%]',
-        hopping && 'vt-pawn-hop z-30',
-        movable && 'scale-110 z-20',
+        compact
+          ? 'h-[86%] w-[86%]'
+          : inYard
+            ? 'h-[104%] w-[104%] -mt-[4%]'
+            : isTopRow
+              ? 'h-[112%] w-[106%] -mt-[6%]'
+              : 'h-[116%] w-[106%] -mt-[22%]',
+        hopping && 'vt-pawn-hop z-40',
+        movable && 'scale-110 z-30',
       )}
     >
-      <svg viewBox="0 0 36 46" className="h-full w-full">
-        <ellipse cx="18" cy="42.5" rx="10.5" ry="3.4" fill="rgba(0,0,0,0.34)" />
+      <svg viewBox="0 0 36 46" className="h-full w-full overflow-visible">
+        <ellipse cx="18" cy="42.5" rx="10.5" ry="3.4" fill={isDarkBoard ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.34)'} />
         {movable && (
-          <circle cx="18" cy="17" r="14.5" fill="rgba(250, 204, 21, 0.36)" stroke="#FACC15" strokeWidth="2.2" />
+          <circle cx="18" cy="17" r="14.5" fill="rgba(250, 204, 21, 0.36)" stroke="#FACC15" strokeWidth="2.4" />
         )}
         <path
           d="M18 3 C9.5 3, 4 9.2, 4 17 C4 26.5, 18 40, 18 40 C18 40, 32 26.5, 32 17 C32 9.2, 26.5 3, 18 3 Z"
-          fill="#FFFFFF"
-          stroke={movable ? '#CA8A04' : c.dark}
-          strokeWidth={movable ? '2.8' : '2'}
+          fill={style.pinBody}
+          stroke={movable ? '#CA8A04' : style.dark}
+          strokeWidth={movable ? '2.8' : isDarkBoard ? '2.2' : '2'}
         />
-        <circle cx="18" cy="17" r="9.5" fill={c.bg} stroke={c.dark} strokeWidth="1.2" />
-        <ellipse cx="14.8" cy="13.2" rx="3.5" ry="2.2" fill={c.gloss} opacity="0.85" />
-        <text x="18" y="20.6" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="900">
+        <circle cx="18" cy="17" r="9.5" fill={style.bg} stroke={isDarkBoard ? '#0F172A' : style.dark} strokeWidth="1.2" />
+        <ellipse cx="14.8" cy="13.2" rx="3.5" ry="2.2" fill={style.gloss} opacity="0.88" />
+        <text x="18" y="20.6" textAnchor="middle" fill={style.text} fontSize="10" fontWeight="900">
           {idx + 1}
         </text>
       </svg>
@@ -160,7 +283,12 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
   onAction,
   onAnimatingChange,
 }) => {
-  const [boardTheme, setBoardTheme] = useState<LudoBoardThemeId>('classic');
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const [boardTheme, setBoardTheme] = useBoardTheme<LudoBoardThemeId>(
+    'vt_ludo_theme_v1',
+    LUDO_THEME_IDS,
+    'classic',
+  );
   const [diceTick, setDiceTick] = useState(0);
   const [displayTokens, setDisplayTokens] = useState<Record<string, number[]>>(state.tokens);
   const [hoppingKey, setHoppingKey] = useState<string | null>(null);
@@ -293,7 +421,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
   }, [state.phase]);
 
   const theme = LUDO_THEMES[boardTheme];
-  const colorMap = theme.palette ?? COLOR_HEX;
+  const colorMap = theme.palette ?? DEFAULT_COLOR_HEX;
   const activeColor = state.colors[state.currentTurnPlayerId] ?? 'red';
   const curName = playerName(state.currentTurnPlayerId);
   const isBotTurn = state.currentTurnPlayerId.startsWith('Bot');
@@ -343,12 +471,13 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
 
   const renderCornerDock = (color: LudoColor, side: 'left' | 'right') => {
     const pid = playerByColor(color);
-    const c = COLOR_HEX[color];
+    const c = colorMap[color];
     const active = pid !== null && state.currentTurnPlayerId === pid && !state.winnerPlayerId;
     const homeCnt = pid ? (state.tokens[pid] ?? []).filter((p) => p === 56).length : 0;
     const isRollReady = active && rollUnlocked;
     const isBot = pid?.startsWith('Bot') ?? false;
     const isMe = pid !== null && myPlayerId === pid;
+    const dockIsDark = active && theme.isDark;
 
     return (
       <div
@@ -375,7 +504,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
               value={state.lastDice}
               rollTick={diceTick}
               size={34}
-              accentColor={c.dark}
+              accentColor={theme.isDark ? '#0F172A' : c.dark}
               disabled={!isRollReady}
               ariaLabel={isRollReady ? `Roll dice for ${playerName(pid!)}` : 'Dice (locked)'}
               onClick={isRollReady ? () => onAction({ type: 'roll' }) : undefined}
@@ -386,13 +515,24 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
         </div>
 
         <div className="min-w-0 flex-1">
-          <p className={cn('text-xs font-extrabold truncate text-slate-900 flex items-center gap-1', side === 'right' && 'justify-end')}>
+          <p
+            className={cn(
+              'text-xs font-extrabold truncate flex items-center gap-1',
+              dockIsDark ? 'text-white' : 'text-slate-900',
+              side === 'right' && 'justify-end',
+            )}
+          >
             {isBot && <Bot className="h-3 w-3 shrink-0" />}
             <span className="truncate">
               {pid ? (isMe && playerName(pid) !== 'You' ? `${playerName(pid)} (You)` : playerName(pid)) : ''}
             </span>
           </p>
-          <p className="text-[10px] font-bold text-slate-700 tabular-nums">
+          <p
+            className={cn(
+              'text-[10px] font-bold tabular-nums',
+              dockIsDark ? 'text-white/80' : 'text-slate-700',
+            )}
+          >
             {active
               ? botThinking
                 ? state.phase === 'roll'
@@ -436,24 +576,14 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
 
   return (
     <div className="flex flex-col items-center gap-2.5 w-full">
-      {/* Compact Board Theme Pills */}
-      <div className="w-full max-w-[460px] flex flex-wrap justify-center gap-1.5">
-        {(Object.keys(LUDO_THEMES) as LudoBoardThemeId[]).map((tid) => (
-          <button
-            key={tid}
-            type="button"
-            onClick={() => setBoardTheme(tid)}
-            className={cn(
-              'rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition-all',
-              boardTheme === tid
-                ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]'
-                : 'border-[var(--vt-border)] bg-[var(--vt-surface)] text-[var(--vt-fg-muted)]',
-            )}
-          >
-            {LUDO_THEMES[tid].label}
-          </button>
-        ))}
-      </div>
+      {/* Compact Board Theme Pills (hidden in Full Screen, live-switchable on Normal Screen) */}
+      <BoardThemePills
+        options={LUDO_THEME_OPTIONS}
+        value={boardTheme}
+        onChange={setBoardTheme}
+        label="Ludo board theme"
+        className="w-full max-w-[460px]"
+      />
 
       {/* Prominent Bonus Roll Pill */}
       {bonusBanner && canAct && !state.winnerPlayerId && (
@@ -468,21 +598,23 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
         {renderCornerDock('green', 'right')}
       </div>
 
-      {/* Straight Flat 2D Top-Down Ludo Board with Rich 3D Shading & Glossy Pawns */}
-      <div className="w-full max-w-[460px]">
+      {/* Straight Flat 2D Top-Down Ludo Board — border frame sits cleanly BEHIND tokens (zero clipping at edges!) */}
+      <div className={cn('w-full max-w-[460px]', gameFullscreen && 'max-w-[min(460px,100vw-16px)]')}>
         <div
-          className="relative w-full aspect-square rounded-2xl p-2 sm:p-2.5"
+          className="relative w-full aspect-square rounded-2xl p-2.5 sm:p-3 overflow-visible"
           style={{
             background: theme.frame,
-            boxShadow: '0 10px 26px -8px rgba(0,0,0,0.42), inset 0 2px 3px rgba(255,255,255,0.24)',
+            boxShadow: `0 12px 28px -8px rgba(0,0,0,0.45), inset 0 2px 3px ${theme.frameRing}`,
           }}
         >
+          {/* Rounded board surface layer sits behind cells & tokens so edge pawns NEVER get clipped under border! */}
           <div
-            className="relative h-full w-full rounded-xl overflow-hidden shadow-inner"
+            className="pointer-events-none absolute inset-2.5 sm:inset-3 rounded-xl shadow-inner"
             style={{ backgroundColor: theme.boardBg }}
-          >
+          />
+          <div className="relative h-full w-full overflow-visible">
             <div
-              className="grid h-full w-full"
+              className="grid h-full w-full overflow-visible"
               style={{
                 gridTemplateColumns: 'repeat(15, minmax(0, 1fr))',
                 gridTemplateRows: 'repeat(15, minmax(0, 1fr))',
@@ -518,6 +650,16 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                   const yardColor: LudoColor | null =
                     r < 6 && c < 6 ? 'red' : r < 6 && c > 8 ? 'green' : r > 8 && c > 8 ? 'yellow' : r > 8 && c < 6 ? 'blue' : null;
                   const activeYard = yardColor === activeColor && !state.winnerPlayerId;
+                  const cornerClass =
+                    r === 0 && c === 0
+                      ? 'rounded-tl-xl'
+                      : r === 0 && c === 14
+                        ? 'rounded-tr-xl'
+                        : r === 14 && c === 0
+                          ? 'rounded-bl-xl'
+                          : r === 14 && c === 14
+                            ? 'rounded-br-xl'
+                            : '';
 
                   return (
                     <div
@@ -528,14 +670,16 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                           : undefined
                       }
                       className={cn(
-                        'relative flex items-center justify-center',
+                        'relative flex items-center justify-center overflow-visible',
+                        cornerClass,
                         !isCenter && isTrack && 'border-[0.5px]',
                         activeYard && !isYardInner && 'brightness-105',
                         targetTokenIdx !== undefined && 'vt-target-pulse cursor-pointer z-20',
+                        tokens.length > 0 && 'z-20',
                       )}
                       style={{
                         borderColor: !isCenter && isTrack ? (isHomeLane ? 'rgba(255,255,255,0.45)' : theme.gridLine) : undefined,
-                        backgroundColor: isCenter ? '#F8FAFC' : isYardInner ? (boardTheme === 'neon-arcade' ? '#0B1120' : '#FFFFFF') : cellBg(r, c),
+                        backgroundColor: isCenter ? theme.centerBg : isYardInner ? theme.yardInner : cellBg(r, c),
                       }}
                     >
                       {isYardSlot && (
@@ -543,9 +687,9 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                           className="absolute inset-[10%] rounded-full border-2"
                           style={{
                             backgroundColor: yardColor ? colorMap[yardColor].bg : '#CBD5E1',
-                            borderColor: yardColor ? colorMap[yardColor].dark : '#94A3B8',
+                            borderColor: yardColor ? (theme.isDark ? '#FFFFFF' : colorMap[yardColor].dark) : '#94A3B8',
                             boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.28)',
-                            opacity: 0.9,
+                            opacity: 0.92,
                           }}
                         />
                       )}
@@ -560,14 +704,20 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                         <Star
                           className={cn(
                             'h-3 w-3 sm:h-3.5 sm:w-3.5',
-                            isStartColored ? 'text-white fill-white/85' : 'text-slate-400 fill-slate-100',
+                            isStartColored
+                              ? theme.isDark
+                                ? 'text-slate-950 fill-white/90'
+                                : 'text-white fill-white/85'
+                              : theme.isDark
+                                ? 'text-amber-200/85 fill-amber-200/20'
+                                : 'text-slate-400 fill-slate-100',
                           )}
                           aria-label="Safe star square"
                         />
                       )}
 
                       {tokens.length > 0 && (
-                        <div className="relative z-10 flex h-full w-full items-center justify-center">
+                        <div className="relative z-30 flex h-full w-full items-center justify-center overflow-visible">
                           {tokens.slice(0, 2).map((tk) => (
                             <button
                               key={tk.hopping ? `${tk.pid}-${tk.idx}-${hopTick}` : `${tk.pid}-${tk.idx}`}
@@ -579,23 +729,25 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                               }}
                               aria-label={`${tk.color} token ${tk.idx + 1}${tk.movable ? ' (movable)' : ''}`}
                               className={cn(
-                                'flex items-center justify-center',
+                                'flex items-center justify-center overflow-visible',
                                 tokens.length > 1 ? 'w-[54%] h-full -mx-[4px]' : 'w-full h-full',
                                 tk.movable ? 'cursor-pointer' : 'cursor-default',
                               )}
                             >
                               <LudoMapPinPawn
-                                color={tk.color}
+                                style={colorMap[tk.color]}
                                 idx={tk.idx}
                                 hopping={tk.hopping}
                                 movable={tk.movable}
                                 compact={tokens.length > 1}
                                 inYard={isYardSlot}
+                                isTopRow={r === 0}
+                                isDarkBoard={theme.isDark}
                               />
                             </button>
                           ))}
                           {tokens.length > 2 && (
-                            <span className="absolute -bottom-0.5 -right-0.5 z-30 rounded-full bg-slate-900 px-1 text-[7px] font-bold text-white">
+                            <span className="absolute -bottom-0.5 -right-0.5 z-40 rounded-full bg-slate-900 px-1 text-[7px] font-bold text-white border border-white/60">
                               +{tokens.length - 2}
                             </span>
                           )}
@@ -609,14 +761,14 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
 
             <svg
               viewBox="0 0 100 100"
-              className="pointer-events-none absolute left-[40%] top-[40%] h-[20%] w-[20%]"
+              className="pointer-events-none absolute left-[40%] top-[40%] z-10 h-[20%] w-[20%]"
             >
-              <polygon points="0,0 100,0 50,50" fill={colorMap.green.bg} stroke="#FFFFFF" strokeWidth="1.5" />
-              <polygon points="100,0 100,100 50,50" fill={colorMap.yellow.bg} stroke="#FFFFFF" strokeWidth="1.5" />
-              <polygon points="0,100 100,100 50,50" fill={colorMap.blue.bg} stroke="#FFFFFF" strokeWidth="1.5" />
-              <polygon points="0,0 0,100 50,50" fill={colorMap.red.bg} stroke="#FFFFFF" strokeWidth="1.5" />
-              <circle cx="50" cy="50" r="15" fill="#FFFBEB" stroke="#D97706" strokeWidth="2.5" />
-              <text x="50" y="56" textAnchor="middle" fontSize="15" fontWeight="900" fill="#B45309">★</text>
+              <polygon points="0,0 100,0 50,50" fill={colorMap.green.bg} stroke={theme.isDark ? '#0F172A' : '#FFFFFF'} strokeWidth="1.5" />
+              <polygon points="100,0 100,100 50,50" fill={colorMap.yellow.bg} stroke={theme.isDark ? '#0F172A' : '#FFFFFF'} strokeWidth="1.5" />
+              <polygon points="0,100 100,100 50,50" fill={colorMap.blue.bg} stroke={theme.isDark ? '#0F172A' : '#FFFFFF'} strokeWidth="1.5" />
+              <polygon points="0,0 0,100 50,50" fill={colorMap.red.bg} stroke={theme.isDark ? '#0F172A' : '#FFFFFF'} strokeWidth="1.5" />
+              <circle cx="50" cy="50" r="15" fill={theme.centerStarBg} stroke="#D97706" strokeWidth="2.5" />
+              <text x="50" y="56" textAnchor="middle" fontSize="15" fontWeight="900" fill={theme.centerStarFg}>★</text>
             </svg>
           </div>
         </div>

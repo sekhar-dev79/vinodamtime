@@ -9,13 +9,140 @@ import {
   type SudokuDifficulty,
 } from '@vinodam/game-sudoku';
 import { Badge, Button, cn } from '@vinodam/ui';
+import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { GameResultsCard } from '../components/GameResultsCard';
+import { useAppStore } from '../state/useAppStore';
+
+type SudokuThemeId = 'classic' | 'parchment' | 'midnight' | 'sage' | 'sky';
+
+const SUDOKU_THEMES: Record<
+  SudokuThemeId,
+  {
+    label: string;
+    swatch: string;
+    isDark: boolean;
+    outerBorder: string;
+    cellBg: string;
+    cellLine: string;
+    boxLine: string;
+    peerBg: string;
+    sameBg: string;
+    selBg: string;
+    selRing: string;
+    givenText: string;
+    inputText: string;
+    conflictBg: string;
+    conflictText: string;
+    noteText: string;
+  }
+> = {
+  classic: {
+    label: 'Paper',
+    swatch: '#FFFFFF',
+    isDark: false,
+    outerBorder: '#0F172A',
+    cellBg: '#FFFFFF',
+    cellLine: '#CBD5E1',
+    boxLine: '#1E293B',
+    peerBg: '#EEF2FF',
+    sameBg: '#BAE6FD',
+    selBg: '#C7D2FE',
+    selRing: '#4F46E5',
+    givenText: '#0F172A',
+    inputText: '#4338CA',
+    conflictBg: '#FEE2E2',
+    conflictText: '#B91C1C',
+    noteText: '#64748B',
+  },
+  parchment: {
+    label: 'Warm',
+    swatch: '#FDE68A',
+    isDark: false,
+    outerBorder: '#78350F',
+    cellBg: '#FFFBEB',
+    cellLine: '#E7D5B4',
+    boxLine: '#92400E',
+    peerBg: '#FEF3C7',
+    sameBg: '#FDE68A',
+    selBg: '#FCD34D',
+    selRing: '#B45309',
+    givenText: '#451A03',
+    inputText: '#B45309',
+    conflictBg: '#FEE2E2',
+    conflictText: '#991B1B',
+    noteText: '#92400E',
+  },
+  midnight: {
+    label: 'Midnight',
+    swatch: '#0F172A',
+    isDark: true,
+    outerBorder: '#38BDF8',
+    cellBg: '#0F172A',
+    cellLine: '#334155',
+    boxLine: '#94A3B8',
+    peerBg: '#1E293B',
+    sameBg: '#0C4A6E',
+    selBg: '#1D4ED8',
+    selRing: '#38BDF8',
+    givenText: '#F8FAFC',
+    inputText: '#7DD3FC',
+    conflictBg: '#450A0A',
+    conflictText: '#FCA5A5',
+    noteText: '#94A3B8',
+  },
+  sage: {
+    label: 'Sage',
+    swatch: '#166534',
+    isDark: false,
+    outerBorder: '#14532D',
+    cellBg: '#F0FDF4',
+    cellLine: '#BBF7D0',
+    boxLine: '#166534',
+    peerBg: '#DCFCE7',
+    sameBg: '#A7F3D0',
+    selBg: '#6EE7B7',
+    selRing: '#047857',
+    givenText: '#052E16',
+    inputText: '#047857',
+    conflictBg: '#FEE2E2',
+    conflictText: '#B91C1C',
+    noteText: '#15803D',
+  },
+  sky: {
+    label: 'Sky',
+    swatch: '#0284C7',
+    isDark: false,
+    outerBorder: '#075985',
+    cellBg: '#F0F9FF',
+    cellLine: '#BAE6FD',
+    boxLine: '#0369A1',
+    peerBg: '#E0F2FE',
+    sameBg: '#7DD3FC',
+    selBg: '#38BDF8',
+    selRing: '#0369A1',
+    givenText: '#082F49',
+    inputText: '#0284C7',
+    conflictBg: '#FEE2E2',
+    conflictText: '#B91C1C',
+    noteText: '#0369A1',
+  },
+};
+
+const SUDOKU_THEME_IDS = Object.keys(SUDOKU_THEMES) as SudokuThemeId[];
+const SUDOKU_THEME_OPTIONS = SUDOKU_THEME_IDS.map((id) => ({
+  id,
+  label: SUDOKU_THEMES[id].label,
+  swatch: SUDOKU_THEMES[id].swatch,
+  isDark: SUDOKU_THEMES[id].isDark,
+}));
 
 export interface SudokuGameViewProps {
   rng: RandomSource;
 }
 
 export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const [themeId, setThemeId] = useBoardTheme<SudokuThemeId>('vt_sudoku_theme_v1', SUDOKU_THEME_IDS, 'classic');
   const [difficulty, setDifficulty] = useState<SudokuDifficulty>('easy');
   const [puzzle, setPuzzle] = useState(() => generateSudokuPuzzle('easy', rng));
   const [board, setBoard] = useState<number[]>(() => puzzle.givens.slice());
@@ -141,20 +268,48 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
     );
   }
 
+  const pal = SUDOKU_THEMES[themeId];
+  const isLocked =
+    !solved &&
+    (history.length > 0 || mistakes > 0 || hintsUsed > 0 || board.some((v, i) => v !== puzzle.givens[i]));
   const selR = selected !== null ? Math.floor(selected / 9) : -1;
   const selC = selected !== null ? selected % 9 : -1;
   const selBoxR = Math.floor(selR / 3);
   const selBoxC = Math.floor(selC / 3);
 
   return (
-    <div className="flex flex-col items-center gap-3 w-full max-w-[440px] mx-auto">
-      <div className="w-full flex flex-wrap justify-center gap-1.5">
-        {(['easy', 'medium', 'hard', 'expert'] as SudokuDifficulty[]).map((d) => (
-          <Button key={d} size="sm" variant={difficulty === d ? 'primary' : 'outline'} onClick={() => startNew(d)} className="capitalize">
-            {d}
-          </Button>
-        ))}
-      </div>
+    <div className="flex flex-col items-center gap-2.5 w-full max-w-[440px] mx-auto">
+      {!gameFullscreen && (
+        <>
+          <div className="w-full flex flex-wrap justify-center gap-1.5">
+            {(['easy', 'medium', 'hard', 'expert'] as SudokuDifficulty[]).map((d) => (
+              <Button
+                key={d}
+                size="sm"
+                variant={difficulty === d ? 'primary' : 'outline'}
+                disabled={isLocked}
+                onClick={() => startNew(d)}
+                className="capitalize"
+                title={isLocked ? 'Locked during active game — tap New Puzzle to change difficulty' : undefined}
+              >
+                {d}
+              </Button>
+            ))}
+          </div>
+          {isLocked && (
+            <p className="text-[10px] font-semibold text-[var(--vt-fg-muted)]">
+              Difficulty locked mid-puzzle — tap New Puzzle to change.
+            </p>
+          )}
+          <BoardThemePills
+            options={SUDOKU_THEME_OPTIONS}
+            value={themeId}
+            onChange={setThemeId}
+            compact
+            label="Sudoku board style"
+          />
+        </>
+      )}
 
       <div className="w-full flex items-center justify-between text-xs font-bold tabular-nums px-1">
         <Badge tone="neutral">⏱ {fmtTime(elapsed)}</Badge>
@@ -163,7 +318,10 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
       </div>
 
       {/* 9x9 Crisp Grid */}
-      <div className="w-full aspect-square rounded-xl border-2 border-[var(--vt-fg)] bg-white dark:bg-slate-900 overflow-hidden shadow-md">
+      <div
+        className="w-full aspect-square rounded-xl border-2 overflow-hidden shadow-md"
+        style={{ borderColor: pal.outerBorder, backgroundColor: pal.cellBg }}
+      >
         <div className="grid h-full w-full grid-cols-9 grid-rows-9">
           {board.map((val, i) => {
             const r = Math.floor(i / 9);
@@ -175,32 +333,49 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
             const isConflict = conflicts.has(i) || (val > 0 && !isGiven && val !== puzzle.solution[i]);
             const cellNotes = notes[i]!;
 
+            const bg = isConflict
+              ? pal.conflictBg
+              : isSel
+                ? pal.selBg
+                : sameDigit
+                  ? pal.sameBg
+                  : inPeer
+                    ? pal.peerBg
+                    : pal.cellBg;
+
             return (
               <button
                 key={i}
                 type="button"
                 onClick={() => setSelected(i)}
+                style={{
+                  backgroundColor: bg,
+                  borderRightWidth: c % 3 === 2 && c < 8 ? 2 : 0.5,
+                  borderBottomWidth: r % 3 === 2 && r < 8 ? 2 : 0.5,
+                  borderRightColor: c % 3 === 2 && c < 8 ? pal.boxLine : pal.cellLine,
+                  borderBottomColor: r % 3 === 2 && r < 8 ? pal.boxLine : pal.cellLine,
+                  boxShadow: isSel ? `inset 0 0 0 2px ${pal.selRing}` : undefined,
+                }}
                 className={cn(
-                  'relative flex items-center justify-center border-[0.5px] border-slate-300 dark:border-slate-700 font-bold transition-colors',
-                  c % 3 === 2 && c < 8 && 'border-r-2 border-r-slate-800 dark:border-r-slate-200',
-                  r % 3 === 2 && r < 8 && 'border-b-2 border-b-slate-800 dark:border-b-slate-200',
-                  inPeer && 'bg-indigo-50/90 dark:bg-indigo-950/50',
-                  sameDigit && 'bg-sky-200/80 dark:bg-sky-900/60',
-                  isSel && 'bg-indigo-200 dark:bg-indigo-800 ring-2 ring-inset ring-indigo-600 z-10',
-                  isConflict && 'bg-red-100 dark:bg-red-950/70 text-red-700 dark:text-red-300',
+                  'relative flex items-center justify-center border-solid font-bold transition-colors',
+                  isSel && 'z-10',
                 )}
               >
                 {val > 0 ? (
                   <span
                     className={cn(
                       'text-base sm:text-xl tabular-nums leading-none',
-                      isGiven ? 'font-black text-slate-900 dark:text-white' : isConflict ? 'font-extrabold' : 'font-extrabold text-indigo-700 dark:text-sky-300',
+                      isGiven ? 'font-black' : 'font-extrabold',
                     )}
+                    style={{ color: isConflict ? pal.conflictText : isGiven ? pal.givenText : pal.inputText }}
                   >
                     {val}
                   </span>
                 ) : cellNotes.size > 0 ? (
-                  <span className="grid grid-cols-3 w-full h-full p-[1px] text-[7px] sm:text-[8px] leading-none text-slate-500">
+                  <span
+                    className="grid grid-cols-3 w-full h-full p-[1px] text-[7px] sm:text-[8px] leading-none"
+                    style={{ color: pal.noteText }}
+                  >
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
                       <span key={d} className="flex items-center justify-center">
                         {cellNotes.has(d) ? d : ''}

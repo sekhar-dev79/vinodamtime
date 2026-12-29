@@ -3,6 +3,147 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import type { Battle2048Action, Battle2048State, Dir2048 } from '@vinodam/game-battle-2048';
 import { Badge, cn } from '@vinodam/ui';
+import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+
+type Theme2048Id = 'classic' | 'midnight' | 'ocean' | 'forest' | 'candy';
+
+const THEMES_2048: Record<
+  Theme2048Id,
+  {
+    label: string;
+    swatch: string;
+    isDark: boolean;
+    boardBg: string;
+    hudBg: string;
+    hudFg: string;
+    tiles: Record<number, { bg: string; fg: string }>;
+    fallback: { bg: string; fg: string };
+  }
+> = {
+  classic: {
+    label: 'Sand',
+    swatch: '#BBADA0',
+    isDark: false,
+    boardBg: '#BBADA0',
+    hudBg: '#BBADA0',
+    hudFg: '#FFFFFF',
+    tiles: {
+      0: { bg: '#CDC1B4', fg: 'transparent' },
+      2: { bg: '#EEE4DA', fg: '#4F463F' },
+      4: { bg: '#EDE0C8', fg: '#4F463F' },
+      8: { bg: '#F2B179', fg: '#FFFFFF' },
+      16: { bg: '#F59563', fg: '#FFFFFF' },
+      32: { bg: '#F67C5F', fg: '#FFFFFF' },
+      64: { bg: '#F65E3B', fg: '#FFFFFF' },
+      128: { bg: '#EDCF72', fg: '#FFFFFF' },
+      256: { bg: '#EDCC61', fg: '#FFFFFF' },
+      512: { bg: '#EDC850', fg: '#FFFFFF' },
+      1024: { bg: '#EDC53F', fg: '#FFFFFF' },
+      2048: { bg: '#EDC22E', fg: '#422006' },
+    },
+    fallback: { bg: '#3C3A32', fg: '#FFFFFF' },
+  },
+  midnight: {
+    label: 'Neon',
+    swatch: '#0F172A',
+    isDark: true,
+    boardBg: '#0F172A',
+    hudBg: '#1E293B',
+    hudFg: '#E2E8F0',
+    tiles: {
+      0: { bg: '#1E293B', fg: 'transparent' },
+      2: { bg: '#334155', fg: '#F8FAFC' },
+      4: { bg: '#1D4ED8', fg: '#EFF6FF' },
+      8: { bg: '#0284C7', fg: '#FFFFFF' },
+      16: { bg: '#0D9488', fg: '#FFFFFF' },
+      32: { bg: '#7C3AED', fg: '#FFFFFF' },
+      64: { bg: '#C026D3', fg: '#FFFFFF' },
+      128: { bg: '#E11D48', fg: '#FFFFFF' },
+      256: { bg: '#EA580C', fg: '#FFFFFF' },
+      512: { bg: '#F59E0B', fg: '#0F172A' },
+      1024: { bg: '#FACC15', fg: '#0F172A' },
+      2048: { bg: '#38BDF8', fg: '#020617' },
+    },
+    fallback: { bg: '#F43F5E', fg: '#FFFFFF' },
+  },
+  ocean: {
+    label: 'Ocean',
+    swatch: '#0284C7',
+    isDark: false,
+    boardBg: '#0C4A6E',
+    hudBg: '#075985',
+    hudFg: '#FFFFFF',
+    tiles: {
+      0: { bg: '#164E63', fg: 'transparent' },
+      2: { bg: '#E0F2FE', fg: '#0C4A6E' },
+      4: { bg: '#BAE6FD', fg: '#0C4A6E' },
+      8: { bg: '#7DD3FC', fg: '#082F49' },
+      16: { bg: '#38BDF8', fg: '#082F49' },
+      32: { bg: '#0EA5E9', fg: '#FFFFFF' },
+      64: { bg: '#0284C7', fg: '#FFFFFF' },
+      128: { bg: '#0D9488', fg: '#FFFFFF' },
+      256: { bg: '#14B8A6', fg: '#042F2E' },
+      512: { bg: '#2DD4BF', fg: '#042F2E' },
+      1024: { bg: '#FACC15', fg: '#422006' },
+      2048: { bg: '#F59E0B', fg: '#FFFFFF' },
+    },
+    fallback: { bg: '#0F172A', fg: '#FFFFFF' },
+  },
+  forest: {
+    label: 'Forest',
+    swatch: '#166534',
+    isDark: true,
+    boardBg: '#052E16',
+    hudBg: '#14532D',
+    hudFg: '#ECFDF5',
+    tiles: {
+      0: { bg: '#0B3D20', fg: 'transparent' },
+      2: { bg: '#DCFCE7', fg: '#052E16' },
+      4: { bg: '#BBF7D0', fg: '#052E16' },
+      8: { bg: '#4ADE80', fg: '#052E16' },
+      16: { bg: '#22C55E', fg: '#052E16' },
+      32: { bg: '#16A34A', fg: '#FFFFFF' },
+      64: { bg: '#15803D', fg: '#FFFFFF' },
+      128: { bg: '#CA8A04', fg: '#FFFFFF' },
+      256: { bg: '#EAB308', fg: '#422006' },
+      512: { bg: '#FACC15', fg: '#422006' },
+      1024: { bg: '#FB923C', fg: '#431407' },
+      2048: { bg: '#F97316', fg: '#FFFFFF' },
+    },
+    fallback: { bg: '#D97706', fg: '#FFFFFF' },
+  },
+  candy: {
+    label: 'Candy',
+    swatch: '#EC4899',
+    isDark: false,
+    boardBg: '#831843',
+    hudBg: '#9D174D',
+    hudFg: '#FFFFFF',
+    tiles: {
+      0: { bg: '#A21CAF', fg: 'transparent' },
+      2: { bg: '#FCE7F3', fg: '#831843' },
+      4: { bg: '#FBCFE8', fg: '#831843' },
+      8: { bg: '#F9A8D4', fg: '#500724' },
+      16: { bg: '#F472B6', fg: '#FFFFFF' },
+      32: { bg: '#EC4899', fg: '#FFFFFF' },
+      64: { bg: '#A855F7', fg: '#FFFFFF' },
+      128: { bg: '#7C3AED', fg: '#FFFFFF' },
+      256: { bg: '#38BDF8', fg: '#082F49' },
+      512: { bg: '#22D3EE', fg: '#083344' },
+      1024: { bg: '#FDE047', fg: '#422006' },
+      2048: { bg: '#FACC15', fg: '#422006' },
+    },
+    fallback: { bg: '#4C1D95', fg: '#FFFFFF' },
+  },
+};
+
+const THEME_2048_IDS = Object.keys(THEMES_2048) as Theme2048Id[];
+const THEME_2048_OPTIONS = THEME_2048_IDS.map((id) => ({
+  id,
+  label: THEMES_2048[id].label,
+  swatch: THEMES_2048[id].swatch,
+  isDark: THEMES_2048[id].isDark,
+}));
 
 export interface Battle2048GameViewProps {
   state: Battle2048State;
@@ -12,21 +153,6 @@ export interface Battle2048GameViewProps {
   onAction: (action: Battle2048Action) => void;
 }
 
-const TILE_STYLE: Record<number, { bg: string; fg: string }> = {
-  0: { bg: '#CDC1B4', fg: 'transparent' },
-  2: { bg: '#EEE4DA', fg: '#4F463F' },
-  4: { bg: '#EDE0C8', fg: '#4F463F' },
-  8: { bg: '#F2B179', fg: '#FFFFFF' },
-  16: { bg: '#F59563', fg: '#FFFFFF' },
-  32: { bg: '#F67C5F', fg: '#FFFFFF' },
-  64: { bg: '#F65E3B', fg: '#FFFFFF' },
-  128: { bg: '#EDCF72', fg: '#FFFFFF' },
-  256: { bg: '#EDCC61', fg: '#FFFFFF' },
-  512: { bg: '#EDC850', fg: '#FFFFFF' },
-  1024: { bg: '#EDC53F', fg: '#FFFFFF' },
-  2048: { bg: '#EDC22E', fg: '#FFFFFF' },
-};
-
 export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
   state,
   myPlayerId,
@@ -34,6 +160,8 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
   canAct,
   onAction,
 }) => {
+  const [themeId, setThemeId] = useBoardTheme<Theme2048Id>('vt_2048_theme_v1', THEME_2048_IDS, 'classic');
+  const pal = THEMES_2048[themeId];
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const myBoard = state.boards[myPlayerId] ?? state.boards[state.playerOrder[0]!]!;
   const prevScoreRef = useRef(myBoard.score);
@@ -87,17 +215,25 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
     .sort((a, b) => (state.boards[b]?.score ?? 0) - (state.boards[a]?.score ?? 0));
 
   return (
-    <div className="flex flex-col items-center gap-3 w-full">
+    <div className="flex flex-col items-center gap-2.5 w-full">
+      <BoardThemePills
+        options={THEME_2048_OPTIONS}
+        value={themeId}
+        onChange={setThemeId}
+        compact
+        label="2048 board style"
+      />
+
       {/* Header Metrics */}
       <div className="w-full max-w-[360px] flex items-center justify-between gap-2">
-        <div className="rounded-xl bg-[#BBADA0] px-3 py-1.5 text-center text-white">
+        <div className="rounded-xl px-3 py-1.5 text-center" style={{ backgroundColor: pal.hudBg, color: pal.hudFg }}>
           <span className="block text-[9px] font-bold uppercase opacity-85">Score</span>
           <span className="font-display text-lg font-extrabold tabular-nums">{myBoard.score}</span>
         </div>
         <Badge tone={myBoard.reachedTarget ? 'success' : myBoard.done ? 'warning' : 'primary'}>
           {myBoard.reachedTarget ? `Reached ${state.targetTile}!` : myBoard.done ? 'No Moves Left' : `Goal: ${state.targetTile}`}
         </Badge>
-        <div className="rounded-xl bg-[#BBADA0] px-3 py-1.5 text-center text-white">
+        <div className="rounded-xl px-3 py-1.5 text-center" style={{ backgroundColor: pal.hudBg, color: pal.hudFg }}>
           <span className="block text-[9px] font-bold uppercase opacity-85">Best Tile</span>
           <span className="font-display text-lg font-extrabold tabular-nums">{myBoard.maxTile}</span>
         </div>
@@ -107,10 +243,11 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
       <div
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
-        className="w-full max-w-[360px] aspect-square rounded-2xl bg-[#BBADA0] p-2.5 grid grid-cols-4 gap-2 shadow-lg touch-none select-none"
+        style={{ backgroundColor: pal.boardBg }}
+        className="w-full max-w-[360px] aspect-square rounded-2xl p-2.5 grid grid-cols-4 gap-2 shadow-lg touch-none select-none"
       >
         {myBoard.grid.map((val, idx) => {
-          const style = TILE_STYLE[val] ?? { bg: '#3C3A32', fg: '#FFFFFF' };
+          const style = pal.tiles[val] ?? pal.fallback;
           return (
             <div
               key={`${idx}-${val}`}

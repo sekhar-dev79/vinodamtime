@@ -3,6 +3,27 @@ import { ArrowRight, CheckCircle2, Trophy, XCircle } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import type { QuizBattleAction, QuizBattleState } from '@vinodam/game-quiz-battle';
 import { Badge, Button, cn } from '@vinodam/ui';
+import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+
+type QuizThemeId = 'classic' | 'midnight' | 'royal' | 'mint';
+
+const QUIZ_THEMES: Record<
+  QuizThemeId,
+  { label: string; swatch: string; isDark: boolean; cardBg: string; cardBorder: string; cardFg: string }
+> = {
+  classic: { label: 'Classic', swatch: '#FFFFFF', isDark: false, cardBg: 'var(--vt-bg)', cardBorder: 'var(--vt-border-strong)', cardFg: 'var(--vt-fg)' },
+  midnight: { label: 'Midnight', swatch: '#0F172A', isDark: true, cardBg: '#0F172A', cardBorder: '#38BDF8', cardFg: '#F8FAFC' },
+  royal: { label: 'Royal', swatch: '#581C87', isDark: true, cardBg: '#2E1065', cardBorder: '#FACC15', cardFg: '#FEFCE8' },
+  mint: { label: 'Mint', swatch: '#0D9488', isDark: false, cardBg: '#F0FDFA', cardBorder: '#0F766E', cardFg: '#042F2E' },
+};
+
+const QUIZ_THEME_IDS = Object.keys(QUIZ_THEMES) as QuizThemeId[];
+const QUIZ_THEME_OPTIONS = QUIZ_THEME_IDS.map((id) => ({
+  id,
+  label: QUIZ_THEMES[id].label,
+  swatch: QUIZ_THEMES[id].swatch,
+  isDark: QUIZ_THEMES[id].isDark,
+}));
 
 export interface QuizBattleGameViewProps {
   state: QuizBattleState;
@@ -21,6 +42,8 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({
   playerName,
   onAction,
 }) => {
+  const [themeId, setThemeId] = useBoardTheme<QuizThemeId>('vt_quiz_theme_v1', QUIZ_THEME_IDS, 'classic');
+  const pal = QUIZ_THEMES[themeId];
   const qIdx = state.currentQuestionIndex;
   const q = state.questions[qIdx];
   const roundAnswers = state.answers[qIdx] ?? {};
@@ -72,7 +95,15 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({
   const answeredCount = Object.keys(roundAnswers).length;
 
   return (
-    <div className="flex flex-col items-center gap-4 w-full max-w-[520px] mx-auto">
+    <div className="flex flex-col items-center gap-3 w-full max-w-[520px] mx-auto">
+      <BoardThemePills
+        options={QUIZ_THEME_OPTIONS}
+        value={themeId}
+        onChange={setThemeId}
+        compact
+        label="Quiz card style"
+      />
+
       {/* Progress & Category */}
       <div className="w-full flex items-center justify-between gap-2">
         <Badge tone="primary">Q {qIdx + 1} / {state.questions.length}</Badge>
@@ -81,10 +112,13 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({
       </div>
 
       {/* Question Card */}
-      <div className="w-full rounded-2xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-bg)] p-4 sm:p-5 text-center space-y-2">
+      <div
+        className="w-full rounded-2xl border-2 p-4 sm:p-5 text-center space-y-2"
+        style={{ backgroundColor: pal.cardBg, borderColor: pal.cardBorder, color: pal.cardFg }}
+      >
         <p className="font-display text-lg sm:text-xl font-extrabold leading-snug">{q.prompt}</p>
         {!isReveal && state.playerOrder.length > 1 && (
-          <p className="text-xs text-[var(--vt-fg-muted)]">
+          <p className="text-xs opacity-75">
             {answeredCount}/{state.playerOrder.length} answered
           </p>
         )}

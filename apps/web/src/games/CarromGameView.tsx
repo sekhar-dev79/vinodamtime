@@ -15,6 +15,7 @@ import {
   type CarromState,
 } from '@vinodam/game-carrom';
 import { Button, cn } from '@vinodam/ui';
+import { useAppStore } from '../state/useAppStore';
 
 type BoardSkinId =
   | 'classic-teak'
@@ -22,15 +23,18 @@ type BoardSkinId =
   | 'royal-rosewood'
   | 'emerald-club'
   | 'cyber-slate'
+  | 'midnight-neon'
   | 'marble-gold'
+  | 'sandstone-ivory'
   | 'bamboo-zen'
   | 'sunset-mahogany';
 type StrikerSkinId = 'ocean-pearl' | 'ivory-gold' | 'ruby-star' | 'jade-disc' | 'obsidian-pro';
-type CoinSkinId = 'turned-wood' | 'royal-engraved' | 'festival';
+type CoinSkinId = 'turned-wood' | 'royal-engraved' | 'festival' | 'cyan-frost' | 'gold-pearl';
 
 interface BoardSkin {
   id: BoardSkinId;
   label: string;
+  isDark?: boolean;
   backdrop: string;
   frameOuter: string;
   frameInner: string;
@@ -163,6 +167,7 @@ const BOARD_SKINS: ReadonlyArray<BoardSkin> = [
   {
     id: 'cyber-slate',
     label: 'Cyber Slate',
+    isDark: true,
     backdrop: 'radial-gradient(circle at 50% 35%, #1E293B 0%, #090D16 80%, #020617 100%)',
     frameOuter: '#0F172A',
     frameInner: '#334155',
@@ -175,6 +180,40 @@ const BOARD_SKINS: ReadonlyArray<BoardSkin> = [
     accentColor: '#F59E0B',
     pocketBg: '#020617',
     baselineCircle: '#F43F5E',
+  },
+  {
+    id: 'midnight-neon',
+    label: 'Midnight Neon',
+    isDark: true,
+    backdrop: 'radial-gradient(circle at 50% 35%, #312E81 0%, #0F0A24 78%, #020617 100%)',
+    frameOuter: '#1E1B4B',
+    frameInner: '#4338CA',
+    cornerCap: '#EC4899',
+    cornerCapHighlight: '#FBCFE8',
+    surface: '#13162D',
+    surfaceInner: '#1E2245',
+    grainColor: 'rgba(167, 139, 250, 0.08)',
+    lineColor: '#A78BFA',
+    accentColor: '#22D3EE',
+    pocketBg: '#020617',
+    baselineCircle: '#EC4899',
+  },
+  {
+    id: 'sandstone-ivory',
+    label: 'Sandstone Ivory',
+    backdrop: 'radial-gradient(circle at 50% 35%, #78716C 0%, #292524 80%, #1C1917 100%)',
+    frameOuter: '#57534E',
+    frameInner: '#A8A29E',
+    cornerCap: '#D97706',
+    cornerCapHighlight: '#FEF3C7',
+    surface: '#EFE9DD',
+    surfaceInner: '#FFFDF8',
+    grainColor: 'rgba(120, 113, 108, 0.09)',
+    lineColor: '#57534E',
+    accentColor: '#B45309',
+    pocketBg: '#1C1917',
+    baselineCircle: '#0F766E',
+    marble: true,
   },
 ];
 
@@ -221,6 +260,20 @@ const COIN_SKINS: ReadonlyArray<{
     white: ['#FEF9C3', '#F59E0B', '#B45309', '#78350F'],
     black: ['#818CF8', '#312E81', '#1E1B4B', '#0F0D29'],
     queen: ['#F472B6', '#DB2777', '#FDE047', '#500724'],
+  },
+  {
+    id: 'cyan-frost',
+    label: 'Cyan Frost',
+    white: ['#FFFFFF', '#E0F2FE', '#38BDF8', '#0284C7'],
+    black: ['#94A3B8', '#334155', '#22D3EE', '#0F172A'],
+    queen: ['#FDA4AF', '#F43F5E', '#FFE4E6', '#881337'],
+  },
+  {
+    id: 'gold-pearl',
+    label: 'Gold Pearl',
+    white: ['#FFFBEB', '#FEF08A', '#D97706', '#92400E'],
+    black: ['#9CA3AF', '#374151', '#FACC15', '#111827'],
+    queen: ['#FDBA74', '#EA580C', '#FEF08A', '#7C2D12'],
   },
 ];
 
@@ -303,12 +356,18 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
   const particlesRef = useRef<Particle[]>([]);
   const rafRef = useRef<number | null>(null);
 
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [boardSkinId, setBoardSkinId] = useState<BoardSkinId>(saved?.board ?? 'classic-teak');
   const [strikerSkinId, setStrikerSkinId] = useState<StrikerSkinId>(saved?.striker ?? 'ocean-pearl');
   const [coinSkinId, setCoinSkinId] = useState<CoinSkinId>(saved?.coins ?? 'turned-wood');
   const [speedMode, setSpeedMode] = useState<CarromSpeedMode>(saved?.speed ?? 'fast');
   const [showCustom, setShowCustom] = useState(false);
   const [sfxMuted, setSfxMuted] = useState(false);
+
+  // Close Style panel automatically when entering Full Screen game mode
+  useEffect(() => {
+    if (gameFullscreen && showCustom) setShowCustom(false);
+  }, [gameFullscreen, showCustom]);
 
   // Screen-space horizontal striker position (always 24.5..75.5 along whichever baseline is active!)
   const [viewBaselineX, setViewBaselineX] = useState(50);
@@ -750,16 +809,26 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
     drawCapsuleBaseline(false, 15.5, 22, 78, false);
     drawCapsuleBaseline(false, 84.5, 22, 78, false);
 
-    // 7. Realistic 3D extruded turned-wood coins
+    // 7. Realistic 3D extruded turned-wood coins — AUTOMATIC contrast lift on dark boards!
     const drawRealisticCoin = (wx: number, wy: number, kind: CarromCoinKind) => {
       const cx = scale(toViewX(wx));
       const cy = scale(toViewY(wy));
       const r = scale(CARROM_COIN_RADIUS);
-      const pal = kind === 'white' ? coinSkin.white : kind === 'black' ? coinSkin.black : coinSkin.queen;
+      const isDarkBoard = Boolean(boardSkin.isDark);
+      const pal: [string, string, string, string] =
+        kind === 'white'
+          ? isDarkBoard
+            ? ['#FFFFFF', '#FEF3C7', '#F59E0B', '#B45309']
+            : coinSkin.white
+          : kind === 'black'
+            ? isDarkBoard
+              ? ['#94A3B8', '#475569', '#38BDF8', '#020617']
+              : coinSkin.black
+            : coinSkin.queen;
 
       ctx.beginPath();
       ctx.ellipse(cx + scale(0.45), cy + scale(0.95), r * 1.02, r * 0.96, 0, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      ctx.fillStyle = isDarkBoard ? 'rgba(0, 0, 0, 0.56)' : 'rgba(0, 0, 0, 0.32)';
       ctx.fill();
 
       ctx.beginPath();
@@ -768,15 +837,16 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       ctx.fill();
 
       const cg = ctx.createRadialGradient(cx - r * 0.32, cy - r * 0.34, r * 0.08, cx, cy, r);
-      cg.addColorStop(0, pal[0]);
-      cg.addColorStop(0.66, pal[1]);
-      cg.addColorStop(1, pal[2]);
+      cg.addColorStop(0, pal[0]!);
+      cg.addColorStop(0.66, pal[1]!);
+      cg.addColorStop(1, pal[2]!);
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fillStyle = cg;
       ctx.fill();
-      ctx.strokeStyle = pal[3];
-      ctx.lineWidth = Math.max(0.8, r * 0.08);
+      // Luminous rim on dark boards so dark coins NEVER vanish into dark surfaces!
+      ctx.strokeStyle = isDarkBoard && kind === 'black' ? '#7DD3FC' : isDarkBoard && kind === 'white' ? '#FEF08A' : pal[3]!;
+      ctx.lineWidth = Math.max(isDarkBoard ? 1.8 : 0.8, r * (isDarkBoard ? 0.14 : 0.08));
       ctx.stroke();
 
       for (const ratio of [0.76, 0.56, 0.34]) {
@@ -784,17 +854,19 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         ctx.arc(cx, cy, r * ratio, 0, Math.PI * 2);
         ctx.strokeStyle =
           kind === 'queen' && ratio < 0.6
-            ? 'rgba(254, 240, 138, 0.85)'
+            ? 'rgba(254, 240, 138, 0.9)'
             : kind === 'black'
-              ? 'rgba(255,255,255,0.22)'
-              : 'rgba(0,0,0,0.22)';
-        ctx.lineWidth = Math.max(0.8, r * 0.055);
+              ? isDarkBoard
+                ? 'rgba(186,230,253,0.7)'
+                : 'rgba(255,255,255,0.22)'
+              : 'rgba(0,0,0,0.24)';
+        ctx.lineWidth = Math.max(0.8, r * (isDarkBoard && kind === 'black' ? 0.08 : 0.055));
         ctx.stroke();
       }
 
       ctx.beginPath();
       ctx.ellipse(cx - r * 0.28, cy - r * 0.32, r * 0.28, r * 0.14, -0.5, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
       ctx.fill();
     };
 
@@ -956,8 +1028,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
       ctx.fillStyle = sg;
       ctx.fill();
 
-      ctx.lineWidth = Math.max(2, sr * 0.13);
-      ctx.strokeStyle = strikerSkin.ring;
+      ctx.lineWidth = Math.max(2, sr * 0.14);
+      ctx.strokeStyle = boardSkin.isDark && strikerSkin.id === 'obsidian-pro' ? '#67E8F9' : strikerSkin.ring;
       ctx.stroke();
 
       ctx.beginPath();
@@ -1092,8 +1164,16 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
   // Show `mySide` player on the left (bottom baseline), opponent on the right (top baseline)!
   const myPlayer = state.playerOrder.find((p) => state.sides[p] === mySide) ?? state.playerOrder[0]!;
   const oppPlayer = state.playerOrder.find((p) => p !== myPlayer) ?? state.playerOrder[1] ?? myPlayer;
-  const myCoinDot = mySide === 'white' ? 'from-[#FFFDF5] to-[#C8A26A] border-amber-200' : 'from-[#475569] to-[#020617] border-slate-400';
-  const oppCoinDot = mySide === 'white' ? 'from-[#475569] to-[#020617] border-slate-400' : 'from-[#FFFDF5] to-[#C8A26A] border-amber-200';
+  const myCoinDot = mySide === 'white'
+    ? 'from-[#FFFDF5] to-[#C8A26A] border-amber-200'
+    : boardSkin.isDark
+      ? 'from-[#94A3B8] to-[#334155] border-sky-300'
+      : 'from-[#475569] to-[#020617] border-slate-400';
+  const oppCoinDot = mySide === 'white'
+    ? boardSkin.isDark
+      ? 'from-[#94A3B8] to-[#334155] border-sky-300'
+      : 'from-[#475569] to-[#020617] border-slate-400'
+    : 'from-[#FFFDF5] to-[#C8A26A] border-amber-200';
 
   return (
     <div
@@ -1130,17 +1210,19 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
           >
             {sfxMuted ? <VolumeX className="h-4 w-4 opacity-70" /> : <Volume2 className="h-4 w-4 text-amber-300" />}
           </button>
-          <button
-            type="button"
-            aria-label="Board and striker styles"
-            onClick={() => setShowCustom((v) => !v)}
-            className={cn(
-              'inline-flex h-8 items-center gap-1 rounded-xl border px-2 text-[10px] font-bold',
-              showCustom ? 'border-amber-300 bg-amber-400 text-slate-950' : 'border-white/25 bg-black/30 text-white',
-            )}
-          >
-            <Palette className="h-3.5 w-3.5" /> Style
-          </button>
+          {!gameFullscreen && (
+            <button
+              type="button"
+              aria-label="Board and striker styles"
+              onClick={() => setShowCustom((v) => !v)}
+              className={cn(
+                'inline-flex h-8 items-center gap-1 rounded-xl border px-2 text-[10px] font-bold',
+                showCustom ? 'border-amber-300 bg-amber-400 text-slate-950' : 'border-white/25 bg-black/30 text-white',
+              )}
+            >
+              <Palette className="h-3.5 w-3.5" /> Style
+            </button>
+          )}
         </div>
 
         <div
@@ -1159,8 +1241,8 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         </div>
       </div>
 
-      {/* Collapsible 8-Board / 5-Striker / 3-Coin Studio */}
-      {showCustom && (
+      {/* Collapsible 10-Board / 5-Striker / 5-Coin Studio (normal screen only!) */}
+      {!gameFullscreen && showCustom && (
         <div className="rounded-2xl border border-white/20 bg-black/75 p-3 space-y-2 text-[11px] text-white">
           <div>
             <span className="block font-bold text-amber-200 mb-1">Board Finish ({BOARD_SKINS.length})</span>

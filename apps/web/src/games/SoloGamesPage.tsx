@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Bot, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
+import { ArrowLeft, Bot, Lock, Pause, Play, RotateCcw, SkipForward } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
-import { GAME_CATALOG, GAME_CATEGORIES_META } from '@vinodam/config';
+import { GAME_CATALOG, GAME_CATEGORIES_META, TICKET_THEMES } from '@vinodam/config';
 import { fisherYatesShuffle, generateNumberSequence, type RandomSource } from '@vinodam/fairness';
 import { battle2048Module, type Battle2048Action, type Battle2048State } from '@vinodam/game-battle-2048';
 import { carromModule, type CarromAction, type CarromState } from '@vinodam/game-carrom';
@@ -27,6 +27,7 @@ import { wordHuntModule, type WordHuntAction, type WordHuntLanguage, type WordHu
 import type { JaldiTicketDto } from '@vinodam/shared-types';
 import { appendLocalGameHistory } from '@vinodam/storage';
 import { Badge, Button, Card, cn } from '@vinodam/ui';
+import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { FullscreenGameButton } from '../components/FullscreenGameButton';
 import { GameArtwork } from '../components/GameArtwork';
 import { GameResultsCard } from '../components/GameResultsCard';
@@ -34,6 +35,16 @@ import { TambolaBoard } from '../components/TambolaBoard';
 import { NumberBall } from '../components/NumberBall';
 import { TambolaTicketView } from '../components/TambolaTicketView';
 import { useAppStore } from '../state/useAppStore';
+import {
+  C4_THEME_IDS,
+  C4_THEME_OPTIONS,
+  C4_THEMES,
+  TTT_THEME_IDS,
+  TTT_THEME_OPTIONS,
+  TTT_THEMES,
+  type C4ThemeId,
+  type TttThemeId,
+} from './classicBoardThemes';
 import { Battle2048GameView } from './Battle2048GameView';
 import { BrainvitaGameView } from './BrainvitaGameView';
 import { CarromGameView } from './CarromGameView';
@@ -135,7 +146,7 @@ export const SoloGamesPage: React.FC = () => {
       className={cn(
         'mx-auto w-full',
         gameFullscreen
-          ? 'min-h-[100dvh] max-w-2xl px-2 sm:px-4 pt-12 pb-4 flex flex-col justify-center'
+          ? 'min-h-[100dvh] max-w-2xl px-1.5 sm:px-3 pt-12 pb-3 flex flex-col justify-center'
           : 'max-w-4xl px-3 sm:px-4 py-4 sm:py-6 space-y-4',
       )}
     >
@@ -166,26 +177,26 @@ export const SoloGamesPage: React.FC = () => {
       {gameId === 'chess' && <SoloChess />}
       {gameId === 'checkers' && <SoloCheckers />}
       {gameId === 'sudoku' && (
-        <Card className="p-3 sm:p-5 space-y-3">
-          <h1 className="vt-heading text-2xl font-extrabold text-center">Sudoku</h1>
+        <Card className={gameFullscreen ? 'p-1.5 sm:p-3 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 space-y-3'}>
+          {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold text-center">Sudoku</h1>}
           <SudokuGameView rng={browserRng} />
         </Card>
       )}
       {gameId === 'brainvita' && (
-        <Card className="p-3 sm:p-5 space-y-3">
-          <h1 className="vt-heading text-2xl font-extrabold text-center">Brainvita (Peg Solitaire)</h1>
+        <Card className={gameFullscreen ? 'p-1.5 sm:p-3 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 space-y-3'}>
+          {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold text-center">Brainvita (Peg Solitaire)</h1>}
           <BrainvitaGameView />
         </Card>
       )}
       {gameId === 'minesweeper' && (
-        <Card className="p-3 sm:p-5 space-y-3">
-          <h1 className="vt-heading text-2xl font-extrabold text-center">Minesweeper</h1>
+        <Card className={gameFullscreen ? 'p-1.5 sm:p-3 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 space-y-3'}>
+          {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold text-center">Minesweeper</h1>}
           <MinesweeperGameView rng={browserRng} />
         </Card>
       )}
       {gameId === 'sliding-puzzle' && (
-        <Card className="p-3 sm:p-5 space-y-3">
-          <h1 className="vt-heading text-2xl font-extrabold text-center">15-Puzzle</h1>
+        <Card className={gameFullscreen ? 'p-1.5 sm:p-3 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 space-y-3'}>
+          {!gameFullscreen && <h1 className="vt-heading text-2xl font-extrabold text-center">15-Puzzle</h1>}
           <SlidingPuzzleGameView rng={browserRng} />
         </Card>
       )}
@@ -195,6 +206,7 @@ export const SoloGamesPage: React.FC = () => {
 
 /* --- 1. Jaldi Five Solo Practice (Offline) --- */
 const SoloJaldiFive: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const prefs = useAppStore((s) => s.preferences);
   const makeRound = () => {
     const grid = generateTambolaTicket(browserRng);
@@ -271,29 +283,48 @@ const SoloJaldiFive: React.FC = () => {
   }
 
   return (
-    <Card className="p-5 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <Badge tone="neutral">Offline Practice Mode</Badge>
-          <h1 className="font-display text-2xl font-extrabold mt-1">Jaldi Five Practice</h1>
+    <Card className={gameFullscreen ? 'p-2 sm:p-4 space-y-3 border-0 shadow-none bg-transparent' : 'p-5 space-y-4'}>
+      {!gameFullscreen && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <Badge tone="neutral">Offline Practice Mode</Badge>
+            <h1 className="font-display text-2xl font-extrabold mt-1">Jaldi Five Practice</h1>
+          </div>
+          <div className="flex gap-2">
+              <select
+                aria-label="Ticket Theme"
+                value={prefs.ticketTheme}
+                onChange={(e) => useAppStore.getState().setPreferences({ ticketTheme: e.target.value as typeof prefs.ticketTheme })}
+                className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-surface)] px-2 py-1 text-xs font-bold"
+              >
+                {TICKET_THEMES.map((t) => (
+                  <option key={t.id} value={t.id}>{t.label}</option>
+                ))}
+              </select>
+            <Button size="sm" variant="outline" onClick={() => setShowBoard((v) => !v)}>{showBoard ? 'Hide' : 'Show'} 1–90</Button>
+            <Button size="sm" variant="secondary" onClick={() => { setAuto(false); setDrawn([]); setRound(makeRound()); }}>
+              <RotateCcw className="h-4 w-4" /> New Ticket
+            </Button>
+          </div>
         </div>
-        <div className="flex gap-2">
-          <Button size="sm" variant="outline" onClick={() => setShowBoard((v) => !v)}>{showBoard ? 'Hide' : 'Show'} 1–90</Button>
-          <Button size="sm" variant="secondary" onClick={() => { setAuto(false); setDrawn([]); setRound(makeRound()); }}>
-            <RotateCcw className="h-4 w-4" /> New Ticket
-          </Button>
-        </div>
-      </div>
+      )}
 
-      <div className="flex flex-wrap items-center gap-4">
-        <NumberBall value={drawn.length > 0 ? drawn[drawn.length - 1]! : null} size="lg" pulse />
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={drawNext} disabled={drawn.length >= 90}><SkipForward className="h-4 w-4" /> Draw Next</Button>
-          <Button variant={auto ? 'danger' : 'accent'} onClick={() => setAuto((v) => !v)}>
-            {auto ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {auto ? 'Pause Auto' : 'Auto Draw'}
-          </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <NumberBall value={drawn.length > 0 ? drawn[drawn.length - 1]! : null} size="lg" pulse />
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={drawNext} disabled={drawn.length >= 90}><SkipForward className="h-4 w-4" /> Draw Next</Button>
+            <Button variant={auto ? 'danger' : 'accent'} onClick={() => setAuto((v) => !v)}>
+              {auto ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />} {auto ? 'Pause' : 'Auto'}
+            </Button>
+          </div>
         </div>
-        <span className="text-sm font-semibold text-[var(--vt-fg-muted)]">{drawn.length}/90 called</span>
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-semibold text-[var(--vt-fg-muted)]">{drawn.length}/90</span>
+          {gameFullscreen && (
+            <Button size="sm" variant="outline" onClick={() => setShowBoard((v) => !v)}>{showBoard ? 'Hide' : '1–90'}</Button>
+          )}
+        </div>
       </div>
 
       <TambolaTicketView
@@ -332,32 +363,80 @@ const BOT_LEVELS: ReadonlyArray<{ id: BotDifficulty; label: string }> = [
 const BotDifficultyPicker: React.FC<{
   value: BotDifficulty;
   onChange: (level: BotDifficulty) => void;
-}> = ({ value, onChange }) => (
-  <div className="flex flex-wrap items-center justify-center gap-1 rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] p-1" role="group" aria-label="Bot difficulty">
-    <span className="inline-flex items-center gap-1 px-1.5 text-[11px] font-bold text-[var(--vt-fg-muted)]">
-      <Bot className="h-3.5 w-3.5" /> Level:
-    </span>
-    {BOT_LEVELS.map((lv) => (
-      <button
-        key={lv.id}
-        type="button"
-        aria-pressed={value === lv.id}
-        onClick={() => onChange(lv.id)}
-        className={cn(
-          'rounded-lg px-2 py-1 text-[11px] font-bold transition-all',
-          value === lv.id
-            ? 'bg-[var(--vt-primary)] text-[var(--vt-primary-fg)] shadow-sm'
-            : 'text-[var(--vt-fg-muted)] hover:bg-[var(--vt-surface-muted)] hover:text-[var(--vt-fg)]',
-        )}
-      >
-        {lv.label}
-      </button>
-    ))}
-  </div>
-);
+  locked?: boolean;
+}> = ({ value, onChange, locked = false }) => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  if (gameFullscreen) return null;
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center justify-center gap-1 rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] p-1',
+        locked && 'opacity-70',
+      )}
+      role="group"
+      aria-label="Bot difficulty"
+      title={locked ? 'Difficulty locked during active game — press Restart to change' : undefined}
+    >
+      <span className="inline-flex items-center gap-1 px-1.5 text-[11px] font-bold text-[var(--vt-fg-muted)]">
+        {locked ? <Lock className="h-3 w-3" /> : <Bot className="h-3.5 w-3.5" />} Level:
+      </span>
+      {BOT_LEVELS.map((lv) => (
+        <button
+          key={lv.id}
+          type="button"
+          disabled={locked}
+          aria-pressed={value === lv.id}
+          onClick={() => onChange(lv.id)}
+          className={cn(
+            'rounded-lg px-2 py-1 text-[11px] font-bold transition-all disabled:cursor-not-allowed',
+            value === lv.id
+              ? 'bg-[var(--vt-primary)] text-[var(--vt-primary-fg)] shadow-sm'
+              : 'text-[var(--vt-fg-muted)] hover:bg-[var(--vt-surface-muted)] hover:text-[var(--vt-fg)]',
+          )}
+        >
+          {lv.label}
+        </button>
+      ))}
+    </div>
+  );
+};
+
+const MatchLockHint: React.FC<{ locked: boolean }> = ({ locked }) => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  if (gameFullscreen || !locked) return null;
+  return (
+    <p className="text-[10px] font-semibold text-[var(--vt-fg-muted)] inline-flex items-center gap-1">
+      <Lock className="h-3 w-3" /> Options locked mid-match — press Restart to change.
+    </p>
+  );
+};
+
+const MEM_THEMES = {
+  classic: { label: 'Classic', swatch: '#4F46E5', isDark: false, backBg: '#4F46E5', backFg: '#FFFFFF', openBg: '#FFFFFF', openBorder: '#4F46E5', matchBg: '#DCFCE7', matchBorder: '#16A34A' },
+  midnight: { label: 'Midnight', swatch: '#0F172A', isDark: true, backBg: '#1E293B', backFg: '#38BDF8', openBg: '#0F172A', openBorder: '#38BDF8', matchBg: '#065F46', matchBorder: '#34D399' },
+  wood: { label: 'Wood', swatch: '#854D27', isDark: false, backBg: '#7C4422', backFg: '#FDE68A', openBg: '#FFFBEB', openBorder: '#B45309', matchBg: '#FEF3C7', matchBorder: '#D97706' },
+  sakura: { label: 'Sakura', swatch: '#EC4899', isDark: false, backBg: '#DB2777', backFg: '#FFF1F2', openBg: '#FFF1F2', openBorder: '#EC4899', matchBg: '#DCFCE7', matchBorder: '#10B981' },
+  ocean: { label: 'Ocean', swatch: '#0284C7', isDark: false, backBg: '#0369A1', backFg: '#E0F2FE', openBg: '#F0F9FF', openBorder: '#0284C7', matchBg: '#CCFBF1', matchBorder: '#0D9488' },
+} as const;
+type MemThemeId = keyof typeof MEM_THEMES;
+const MEM_THEME_IDS = Object.keys(MEM_THEMES) as MemThemeId[];
+const MEM_THEME_OPTIONS = MEM_THEME_IDS.map((id) => ({ id, label: MEM_THEMES[id].label, swatch: MEM_THEMES[id].swatch, isDark: MEM_THEMES[id].isDark }));
+
+const NR_THEMES = {
+  classic: { label: 'Paper', swatch: '#FFFFFF', isDark: false, cellBg: '#FFFFFF', cellBorder: '#CBD5E1', cellFg: '#0F172A', doneBg: '#DCFCE7', doneBorder: '#16A34A', doneFg: '#166534' },
+  midnight: { label: 'Neon', swatch: '#0F172A', isDark: true, cellBg: '#0F172A', cellBorder: '#38BDF8', cellFg: '#E0F2FE', doneBg: '#064E3B', doneBorder: '#34D399', doneFg: '#6EE7B7' },
+  emerald: { label: 'Emerald', swatch: '#166534', isDark: false, cellBg: '#F0FDF4', cellBorder: '#16A34A', cellFg: '#052E16', doneBg: '#FEF08A', doneBorder: '#CA8A04', doneFg: '#422006' },
+  amber: { label: 'Warm', swatch: '#D97706', isDark: false, cellBg: '#FFFBEB', cellBorder: '#D97706', cellFg: '#451A03', doneBg: '#BBF7D0', doneBorder: '#15803D', doneFg: '#052E16' },
+  sky: { label: 'Sky', swatch: '#0284C7', isDark: false, cellBg: '#F0F9FF', cellBorder: '#0284C7', cellFg: '#082F49', doneBg: '#C4B5FD', doneBorder: '#7C3AED', doneFg: '#2E1065' },
+} as const;
+type NrThemeId = keyof typeof NR_THEMES;
+const NR_THEME_IDS = Object.keys(NR_THEMES) as NrThemeId[];
+const NR_THEME_OPTIONS = NR_THEME_IDS.map((id) => ({ id, label: NR_THEMES[id].label, swatch: NR_THEMES[id].swatch, isDark: NR_THEMES[id].isDark }));
 
 /* --- 2. Tic-Tac-Toe (Solo vs Bot or Same-Device) --- */
 const SoloTicTacToe: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const [tttThemeId, setTttThemeId] = useBoardTheme<TttThemeId>('vt_ttt_theme_v1', TTT_THEME_IDS, 'classic');
   const [mode, setMode] = useState<'bot' | 'local'>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
   const [boardSize, setBoardSize] = useState<3 | 4 | 5>(3);
@@ -365,6 +444,8 @@ const SoloTicTacToe: React.FC = () => {
     () => ticTacToeModule.createInitialState({ boardSize: 3, winLength: 3, rounds: 1, turnTimerSeconds: 0 }, { playerIds: ['You', 'Bot'], rng: browserRng, nowIso: new Date().toISOString() }).state,
   );
   const isBotTurn = mode === 'bot' && !state.winnerPlayerId && !state.isDraw && state.currentTurnPlayerId === 'Bot';
+  const isLocked = state.moves > 0 && !state.winnerPlayerId && !state.isDraw;
+  const pal = TTT_THEMES[tttThemeId];
 
   const reset = (sz: 3 | 4 | 5 = boardSize, m: 'bot' | 'local' = mode) => {
     const cfg = { boardSize: sz, winLength: sz === 3 ? 3 : sz === 4 ? 3 : 4, rounds: 1, turnTimerSeconds: 0 };
@@ -427,16 +508,22 @@ const SoloTicTacToe: React.FC = () => {
   }
 
   return (
-    <Card className="p-5 flex flex-col items-center gap-4">
-      <h1 className="vt-heading text-2xl font-extrabold">Tic-Tac-Toe</h1>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => { setMode('bot'); reset(boardSize, 'bot'); }}>Vs Bot</Button>
-        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => { setMode('local'); reset(boardSize, 'local'); }}>Pass &amp; Play</Button>
-        <select value={boardSize} onChange={(e) => { const sz = Number(e.target.value) as 3 | 4 | 5; setBoardSize(sz); reset(sz, mode); }} className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 text-xs font-semibold">
-          <option value={3}>3×3</option><option value={4}>4×4 (3 in row)</option><option value={5}>5×5 (4 in row)</option>
-        </select>
-      </div>
-      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => { setDifficulty(lv); reset(boardSize, 'bot'); }} />}
+    <Card className={gameFullscreen ? 'p-1.5 sm:p-3 flex flex-col items-center gap-3 border-0 shadow-none bg-transparent' : 'p-5 flex flex-col items-center gap-3.5'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">Tic-Tac-Toe</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => { setMode('bot'); reset(boardSize, 'bot'); }}>Vs Bot</Button>
+            <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => { setMode('local'); reset(boardSize, 'local'); }}>Pass &amp; Play</Button>
+            <select disabled={isLocked} value={boardSize} onChange={(e) => { const sz = Number(e.target.value) as 3 | 4 | 5; setBoardSize(sz); reset(sz, mode); }} className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 text-xs font-semibold disabled:opacity-50">
+              <option value={3}>3×3</option><option value={4}>4×4 (3 in row)</option><option value={5}>5×5 (4 in row)</option>
+            </select>
+          </div>
+          {mode === 'bot' && <BotDifficultyPicker locked={isLocked} value={difficulty} onChange={(lv) => { setDifficulty(lv); reset(boardSize, 'bot'); }} />}
+          <MatchLockHint locked={isLocked} />
+          <BoardThemePills options={TTT_THEME_OPTIONS} value={tttThemeId} onChange={setTttThemeId} compact label="Tic-Tac-Toe board style" />
+        </>
+      )}
       <Badge tone={state.winnerPlayerId ? 'success' : state.isDraw ? 'warning' : 'primary'}>
         {state.winnerPlayerId
           ? `${state.winnerPlayerId} Won!`
@@ -447,39 +534,47 @@ const SoloTicTacToe: React.FC = () => {
               : `Turn: ${state.currentTurnPlayerId} (${state.symbols[state.currentTurnPlayerId]})`}
       </Badge>
       <div className="grid gap-2 w-full max-w-[340px]" style={{ gridTemplateColumns: `repeat(${state.boardSize}, minmax(0, 1fr))` }}>
-        {state.board.map((cell, i) => (
-          <button
-            key={i}
-            type="button"
-            disabled={Boolean(cell || state.winnerPlayerId || state.isDraw || isBotTurn)}
-            onClick={() => handleMove(i)}
-            className={cn(
-              'aspect-square flex items-center justify-center rounded-2xl border-2 text-3xl sm:text-4xl font-extrabold transition-all',
-              state.winningLine?.includes(i)
-                ? 'border-emerald-600 bg-emerald-500/20 text-emerald-700'
-                : 'border-[var(--vt-border-strong)] bg-[var(--vt-bg)] hover:bg-[var(--vt-surface-muted)]',
-              cell && 'vt-tile-pop',
-              cell && state.symbols[cell] === 'X' && 'text-[var(--vt-primary)]',
-              cell && state.symbols[cell] === 'O' && 'text-[var(--vt-accent)]',
-            )}
-          >
-            {cell ? state.symbols[cell] : ''}
-          </button>
-        ))}
+        {state.board.map((cell, i) => {
+          const isWin = state.winningLine?.includes(i);
+          const sym = cell ? state.symbols[cell] : '';
+          return (
+            <button
+              key={i}
+              type="button"
+              disabled={Boolean(cell || state.winnerPlayerId || state.isDraw || isBotTurn)}
+              onClick={() => handleMove(i)}
+              style={{
+                backgroundColor: isWin ? pal.winBg : pal.cellBg,
+                borderColor: isWin ? pal.winBorder : pal.cellBorder,
+                color: isWin ? pal.winText : sym === 'X' ? pal.xColor : pal.oColor,
+              }}
+              className={cn(
+                'aspect-square flex items-center justify-center rounded-2xl border-2 text-3xl sm:text-4xl font-extrabold transition-all',
+                cell && 'vt-tile-pop',
+              )}
+            >
+              {sym}
+            </button>
+          );
+        })}
       </div>
-      <Button variant="outline" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> New Game</Button>
+      <Button variant="outline" size="sm" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> New Game</Button>
     </Card>
   );
 };
 
 /* --- 3. Connect Four --- */
 const SoloConnectFour: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const [c4ThemeId, setC4ThemeId] = useBoardTheme<C4ThemeId>('vt_c4_theme_v1', C4_THEME_IDS, 'classic');
   const [mode, setMode] = useState<'bot' | 'local'>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('hard');
   const [state, setState] = useState<ConnectFourState>(() =>
     connectFourModule.createInitialState({ rows: 6, cols: 7, connectLength: 4 }, { playerIds: ['You', 'Bot'], rng: browserRng, nowIso: new Date().toISOString() }).state,
   );
   const isBotTurn = mode === 'bot' && !state.winnerPlayerId && !state.isDraw && state.currentTurnPlayerId === 'Bot';
+  const isLocked = state.grid.some((row) => row.some((c) => c !== null)) && !state.winnerPlayerId && !state.isDraw;
+  const pal = C4_THEMES[c4ThemeId];
 
   const reset = (m: 'bot' | 'local' = mode) => {
     setState(connectFourModule.createInitialState({ rows: 6, cols: 7, connectLength: 4 }, { playerIds: [m === 'bot' ? 'You' : 'Player 1', m === 'bot' ? 'Bot' : 'Player 2'], rng: browserRng, nowIso: new Date().toISOString() }).state);
@@ -523,48 +618,63 @@ const SoloConnectFour: React.FC = () => {
   }
 
   return (
-    <Card className="p-5 flex flex-col items-center gap-4">
-      <h1 className="vt-heading text-2xl font-extrabold">Connect Four</h1>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => { setMode('bot'); reset('bot'); }}>Vs Bot</Button>
-        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => { setMode('local'); reset('local'); }}>Pass &amp; Play</Button>
-      </div>
-      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => { setDifficulty(lv); reset('bot'); }} />}
+    <Card className={gameFullscreen ? 'p-1.5 sm:p-3 flex flex-col items-center gap-3 border-0 shadow-none bg-transparent' : 'p-5 flex flex-col items-center gap-3.5'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">Connect Four</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => { setMode('bot'); reset('bot'); }}>Vs Bot</Button>
+            <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => { setMode('local'); reset('local'); }}>Pass &amp; Play</Button>
+          </div>
+          {mode === 'bot' && <BotDifficultyPicker locked={isLocked} value={difficulty} onChange={(lv) => { setDifficulty(lv); reset('bot'); }} />}
+          <MatchLockHint locked={isLocked} />
+          <BoardThemePills options={C4_THEME_OPTIONS} value={c4ThemeId} onChange={setC4ThemeId} compact label="Connect Four board style" />
+        </>
+      )}
       <Badge tone={state.winnerPlayerId ? 'success' : state.isDraw ? 'warning' : 'primary'}>
         {state.winnerPlayerId ? `${state.winnerPlayerId} Won!` : state.isDraw ? 'Draw!' : isBotTurn ? 'Bot is thinking...' : `Turn: ${state.currentTurnPlayerId}`}
       </Badge>
-      <div className="rounded-2xl bg-[#1E40AF] p-2.5 sm:p-3 w-full max-w-[440px] shadow-lg">
+      <div className="rounded-2xl p-2.5 sm:p-3 w-full max-w-[440px] shadow-lg" style={{ backgroundColor: pal.frameBg }}>
         <div className="grid grid-cols-7 gap-1.5">
           {Array.from({ length: 7 }, (_, c) => (
-            <button key={c} type="button" onClick={() => drop(c)} disabled={Boolean(state.winnerPlayerId || state.isDraw || isBotTurn)} className="rounded bg-white/20 py-1 text-xs font-bold text-white hover:bg-white/35 disabled:opacity-40">▼</button>
+            <button key={c} type="button" onClick={() => drop(c)} disabled={Boolean(state.winnerPlayerId || state.isDraw || isBotTurn)} style={{ backgroundColor: pal.btnBg }} className="rounded py-1 text-xs font-bold text-white hover:brightness-110 disabled:opacity-40">▼</button>
           ))}
           {state.grid.flatMap((row, r) =>
-            row.map((cell, c) => (
-              <button
-                key={`${r}-${c}`}
-                type="button"
-                aria-label={`Column ${c + 1} Row ${r + 1}`}
-                disabled={isBotTurn}
-                onClick={() => drop(c)}
-                className={cn(
-                  'aspect-square flex items-center justify-center rounded-full text-xs font-extrabold transition-all',
-                  cell === null ? 'bg-[#EFF6FF]' : cell === state.playerOrder[0] ? 'bg-[#F59E0B] text-slate-900 vt-tile-pop shadow-inner' : 'bg-[#DC2626] text-white vt-tile-pop shadow-inner',
-                  state.winningCells?.some(([wr, wc]) => wr === r && wc === c) && 'ring-4 ring-emerald-400',
-                )}
-              >
-                {cell === null ? '' : cell === state.playerOrder[0] ? '●' : '▲'}
-              </button>
-            )),
+            row.map((cell, c) => {
+              const isP0 = cell === state.playerOrder[0];
+              return (
+                <button
+                  key={`${r}-${c}`}
+                  type="button"
+                  aria-label={`Column ${c + 1} Row ${r + 1}`}
+                  disabled={isBotTurn}
+                  onClick={() => drop(c)}
+                  style={{
+                    backgroundColor: cell === null ? pal.slotBg : isP0 ? pal.p0Bg : pal.p1Bg,
+                    color: cell === null ? 'transparent' : isP0 ? pal.p0Fg : pal.p1Fg,
+                  }}
+                  className={cn(
+                    'aspect-square flex items-center justify-center rounded-full text-xs font-extrabold transition-all',
+                    cell !== null && 'vt-tile-pop shadow-inner border-2 border-white/70',
+                    state.winningCells?.some(([wr, wc]) => wr === r && wc === c) && 'ring-4 ring-emerald-400',
+                  )}
+                >
+                  {cell === null ? '' : isP0 ? '●' : '▲'}
+                </button>
+              );
+            }),
           )}
         </div>
       </div>
-      <Button variant="outline" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> Restart</Button>
+      <Button variant="outline" size="sm" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> Restart</Button>
     </Card>
   );
 };
 
 /* --- 4. Memory Match --- */
 const SoloMemoryMatch: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const [memThemeId, setMemThemeId] = useBoardTheme<MemThemeId>('vt_memory_theme_v1', MEM_THEME_IDS, 'classic');
   const [theme, setTheme] = useState<MemoryTheme>('festive');
   const [cards, setCards] = useState<MemoryCard[]>(() => createMemoryDeck(8, 'festive', browserRng));
   const [flipped, setFlipped] = useState<number[]>([]);
@@ -615,15 +725,24 @@ const SoloMemoryMatch: React.FC = () => {
     );
   }
 
+  const memPal = MEM_THEMES[memThemeId];
+  const isLocked = moves > 0 && !allMatched;
+
   return (
-    <Card className="p-5 flex flex-col items-center gap-4">
-      <h1 className="font-display text-2xl font-extrabold">Memory Match</h1>
-      <div className="flex flex-wrap gap-2 items-center">
-        <select value={theme} onChange={(e) => { const th = e.target.value as MemoryTheme; setTheme(th); reset(th); }} className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 py-1 text-sm font-semibold">
-          <option value="festive">Festive</option><option value="fruits">Fruits</option><option value="animals">Animals</option><option value="symbols">Accessible Symbols</option>
-        </select>
-        <Badge tone={allMatched ? 'success' : 'neutral'}>{allMatched ? `Completed in ${moves} moves!` : `Moves: ${moves}`}</Badge>
-      </div>
+    <Card className={gameFullscreen ? 'p-1.5 sm:p-3 flex flex-col items-center gap-3 border-0 shadow-none bg-transparent' : 'p-5 flex flex-col items-center gap-3.5'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="font-display text-2xl font-extrabold">Memory Match</h1>
+          <div className="flex flex-wrap justify-center gap-2 items-center">
+            <select disabled={isLocked} value={theme} onChange={(e) => { const th = e.target.value as MemoryTheme; setTheme(th); reset(th); }} className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-bg)] px-2 py-1 text-sm font-semibold disabled:opacity-50">
+              <option value="festive">Festive</option><option value="fruits">Fruits</option><option value="animals">Animals</option><option value="symbols">Accessible Symbols</option>
+            </select>
+          </div>
+          <MatchLockHint locked={isLocked} />
+          <BoardThemePills options={MEM_THEME_OPTIONS} value={memThemeId} onChange={setMemThemeId} compact label="Memory Match card style" />
+        </>
+      )}
+      <Badge tone={allMatched ? 'success' : 'neutral'}>{allMatched ? `Completed in ${moves} moves!` : `Moves: ${moves}`}</Badge>
       <div className="grid grid-cols-4 gap-2.5 w-full max-w-[380px]">
         {cards.map((c) => {
           const open = c.matched || flipped.includes(c.id);
@@ -632,14 +751,12 @@ const SoloMemoryMatch: React.FC = () => {
               key={c.id}
               type="button"
               onClick={() => handleFlip(c.id)}
-              className={cn(
-                'aspect-square flex items-center justify-center rounded-2xl border-2 text-3xl transition-all',
-                c.matched
-                  ? 'border-emerald-500 bg-emerald-500/15'
-                  : open
-                    ? 'border-[var(--vt-primary)] bg-[var(--vt-surface)]'
-                    : 'border-[var(--vt-border)] bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]',
-              )}
+              style={{
+                backgroundColor: c.matched ? memPal.matchBg : open ? memPal.openBg : memPal.backBg,
+                borderColor: c.matched ? memPal.matchBorder : open ? memPal.openBorder : memPal.backBg,
+                color: open ? undefined : memPal.backFg,
+              }}
+              className="aspect-square flex items-center justify-center rounded-2xl border-2 text-3xl transition-all"
               aria-label={open ? c.symbol : 'Hidden card'}
             >
               {open ? c.symbol : '?'}
@@ -647,13 +764,15 @@ const SoloMemoryMatch: React.FC = () => {
           );
         })}
       </div>
-      <Button variant="outline" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> Shuffle New Deck</Button>
+      <Button variant="outline" size="sm" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> Shuffle New Deck</Button>
     </Card>
   );
 };
 
 /* --- 5. Number Rush --- */
 const SoloNumberRush: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const [nrThemeId, setNrThemeId] = useBoardTheme<NrThemeId>('vt_nr_theme_v1', NR_THEME_IDS, 'classic');
   const [size, setSize] = useState<3 | 4 | 5>(4);
   const [board, setBoard] = useState(() => createNumberRushBoard(4, 'asc', browserRng));
   const [done, setDone] = useState(0);
@@ -707,42 +826,58 @@ const SoloNumberRush: React.FC = () => {
     );
   }
 
+  const nrPal = NR_THEMES[nrThemeId];
+  const isLocked = startMs !== null && expected !== null;
+
   return (
-    <Card className="p-5 flex flex-col items-center gap-4">
-      <h1 className="font-display text-2xl font-extrabold">Number Rush</h1>
-      <div className="flex flex-wrap gap-2">
-        {([3, 4, 5] as const).map((sz) => (
-          <Button key={sz} size="sm" variant={size === sz ? 'primary' : 'outline'} onClick={() => reset(sz)}>{sz}×{sz}</Button>
-        ))}
-      </div>
+    <Card className={gameFullscreen ? 'p-1.5 sm:p-3 flex flex-col items-center gap-3 border-0 shadow-none bg-transparent' : 'p-5 flex flex-col items-center gap-3.5'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="font-display text-2xl font-extrabold">Number Rush</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            {([3, 4, 5] as const).map((sz) => (
+              <Button key={sz} size="sm" variant={size === sz ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset(sz)}>{sz}×{sz}</Button>
+            ))}
+          </div>
+          <MatchLockHint locked={isLocked} />
+          <BoardThemePills options={NR_THEME_OPTIONS} value={nrThemeId} onChange={setNrThemeId} compact label="Number Rush board style" />
+        </>
+      )}
       <Badge tone={expected === null ? 'success' : 'accent'}>
         {expected === null ? `Done in ${(elapsedMs / 1000).toFixed(2)}s (${penalties} miss)` : `Find Next: ${expected} · Misses: ${penalties}`}
       </Badge>
       <div className="grid gap-2 w-full max-w-[360px]" style={{ gridTemplateColumns: `repeat(${board.gridSize}, minmax(0, 1fr))` }}>
-        {board.numbers.map((n) => (
-          <button
-            key={n}
-            type="button"
-            disabled={n < (expected ?? Infinity)}
-            onClick={() => tap(n)}
-            className={cn(
-              'aspect-square flex items-center justify-center rounded-xl border-2 text-xl font-extrabold tabular-nums transition-all',
-              n < (expected ?? Infinity)
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 opacity-50'
-                : 'border-[var(--vt-border-strong)] bg-[var(--vt-bg)] hover:bg-[var(--vt-surface-muted)]',
-            )}
-          >
-            {n}
-          </button>
-        ))}
+        {board.numbers.map((n) => {
+          const isDone = n < (expected ?? Infinity);
+          return (
+            <button
+              key={n}
+              type="button"
+              disabled={isDone}
+              onClick={() => tap(n)}
+              style={{
+                backgroundColor: isDone ? nrPal.doneBg : nrPal.cellBg,
+                borderColor: isDone ? nrPal.doneBorder : nrPal.cellBorder,
+                color: isDone ? nrPal.doneFg : nrPal.cellFg,
+              }}
+              className={cn(
+                'aspect-square flex items-center justify-center rounded-xl border-2 text-xl font-extrabold tabular-nums transition-all',
+                isDone && 'opacity-65',
+              )}
+            >
+              {n}
+            </button>
+          );
+        })}
       </div>
-      <Button variant="outline" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> New Grid</Button>
+      <Button variant="outline" size="sm" onClick={() => reset()}><RotateCcw className="h-4 w-4" /> New Grid</Button>
     </Card>
   );
 };
 
 /* --- 6. Color Rush (Accessible Shape + Color Stroop) --- */
 const SoloColorRush: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [prompt, setPrompt] = useState(() => createColorRushPrompt('medium', browserRng));
   const [score, setScore] = useState(0);
   const [round, setRound] = useState(1);
@@ -778,9 +913,13 @@ const SoloColorRush: React.FC = () => {
   }
 
   return (
-    <Card className="p-6 flex flex-col items-center gap-5 text-center">
-      <h1 className="font-display text-2xl font-extrabold">Color Rush</h1>
-      <p className="text-xs text-[var(--vt-fg-muted)]">Match the <strong>ink color & shape</strong>, not the written word!</p>
+    <Card className={gameFullscreen ? 'p-3 sm:p-5 flex flex-col items-center gap-4 text-center border-0 shadow-none bg-transparent' : 'p-6 flex flex-col items-center gap-5 text-center'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="font-display text-2xl font-extrabold">Color Rush</h1>
+          <p className="text-xs text-[var(--vt-fg-muted)]">Match the <strong>ink color & shape</strong>, not the written word!</p>
+        </>
+      )}
       <Badge tone="neutral">Round {round}/{totalRounds} · Score {score}</Badge>
       <div className="rounded-2xl border-2 border-[var(--vt-border)] bg-[var(--vt-bg)] px-10 py-8">
         <p className="font-display text-4xl sm:text-5xl font-extrabold" style={{ color: prompt.ink.hex }}>
@@ -806,6 +945,7 @@ const SoloColorRush: React.FC = () => {
 
 /* --- 7. Reaction Battle --- */
 const SoloReactionBattle: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [phase, setPhase] = useState<'idle' | 'waiting' | 'go' | 'result' | 'done'>('idle');
   const [results, setResults] = useState<ReactionRoundResult[]>([]);
   const goTimeRef = useRef<number>(0);
@@ -862,9 +1002,13 @@ const SoloReactionBattle: React.FC = () => {
   }
 
   return (
-    <Card className="p-6 flex flex-col items-center gap-4 text-center">
-      <h1 className="font-display text-2xl font-extrabold">Reaction Battle</h1>
-      <p className="text-xs text-[var(--vt-fg-muted)]">Tap as soon as the panel switches to GO (★). Tapping early counts as a false start!</p>
+    <Card className={gameFullscreen ? 'p-3 sm:p-5 flex flex-col items-center gap-4 text-center border-0 shadow-none bg-transparent' : 'p-6 flex flex-col items-center gap-4 text-center'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="font-display text-2xl font-extrabold">Reaction Battle</h1>
+          <p className="text-xs text-[var(--vt-fg-muted)]">Tap as soon as the panel switches to GO (★). Tapping early counts as a false start!</p>
+        </>
+      )}
 
       <button
         type="button"
@@ -899,6 +1043,7 @@ const SoloReactionBattle: React.FC = () => {
 
 /* --- 8. Ludo (Solo vs Bots with TRUE step-by-step Bot turns + Pass & Play 2P/4P) --- */
 const SoloLudo: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [mode, setMode] = useState<'bot' | 'local2' | 'local4'>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
   const [animating, setAnimating] = useState(false);
@@ -923,6 +1068,7 @@ const SoloLudo: React.FC = () => {
 
   const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
   const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId.startsWith('Bot');
+  const isLocked = state.movesCount > 0 && !state.winnerPlayerId;
 
   // TRUE asynchronous turn-by-turn Bot runner — each Bot rolls its OWN dice and moves step-by-step!
   useEffect(() => {
@@ -978,15 +1124,20 @@ const SoloLudo: React.FC = () => {
   }
 
   return (
-    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
-      <h1 className="vt-heading text-2xl font-extrabold">Ludo</h1>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs 3 Bots</Button>
-        <Button size="sm" variant={mode === 'local2' ? 'primary' : 'outline'} onClick={() => reset('local2')}>2P Pass &amp; Play</Button>
-        <Button size="sm" variant={mode === 'local4' ? 'primary' : 'outline'} onClick={() => reset('local4')}>4P Pass &amp; Play</Button>
-        <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Ludo"><RotateCcw className="h-4 w-4" /></Button>
-      </div>
-      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+    <Card className={gameFullscreen ? 'p-1 sm:p-2 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">Ludo</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('bot')}>Vs 3 Bots</Button>
+            <Button size="sm" variant={mode === 'local2' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('local2')}>2P Pass &amp; Play</Button>
+            <Button size="sm" variant={mode === 'local4' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('local4')}>4P Pass &amp; Play</Button>
+            <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Ludo"><RotateCcw className="h-4 w-4" /></Button>
+          </div>
+          {mode === 'bot' && <BotDifficultyPicker locked={isLocked} value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+          <MatchLockHint locked={isLocked} />
+        </>
+      )}
       <LudoGameView
         state={state}
         playerName={(id) => id.replace('-', ' ')}
@@ -1002,6 +1153,7 @@ const SoloLudo: React.FC = () => {
 
 /* --- 9. Snake & Ladder (Async Bot Rolls + Manual Move Sync!) --- */
 const SoloSnakeLadder: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [mode, setMode] = useState<'bot' | 'local2' | 'local4'>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
   const [animating, setAnimating] = useState(false);
@@ -1025,6 +1177,7 @@ const SoloSnakeLadder: React.FC = () => {
   const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
 
   const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId.startsWith('Bot');
+  const isLocked = state.movesCount > 0 && !state.winnerPlayerId;
 
   useEffect(() => {
     if (!isBotTurn || animating) return undefined;
@@ -1070,15 +1223,20 @@ const SoloSnakeLadder: React.FC = () => {
   }
 
   return (
-    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
-      <h1 className="vt-heading text-2xl font-extrabold">Snake &amp; Ladder</h1>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs Bot</Button>
-        <Button size="sm" variant={mode === 'local2' ? 'primary' : 'outline'} onClick={() => reset('local2')}>2P Local</Button>
-        <Button size="sm" variant={mode === 'local4' ? 'primary' : 'outline'} onClick={() => reset('local4')}>4P Local</Button>
-        <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Snake and Ladder"><RotateCcw className="h-4 w-4" /></Button>
-      </div>
-      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+    <Card className={gameFullscreen ? 'p-1 sm:p-2 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">Snake &amp; Ladder</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('bot')}>Vs Bot</Button>
+            <Button size="sm" variant={mode === 'local2' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('local2')}>2P Local</Button>
+            <Button size="sm" variant={mode === 'local4' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('local4')}>4P Local</Button>
+            <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Snake and Ladder"><RotateCcw className="h-4 w-4" /></Button>
+          </div>
+          {mode === 'bot' && <BotDifficultyPicker locked={isLocked} value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+          <MatchLockHint locked={isLocked} />
+        </>
+      )}
       <SnakeLadderGameView
         state={state}
         playerName={(id) => id}
@@ -1094,6 +1252,7 @@ const SoloSnakeLadder: React.FC = () => {
 
 /* --- 10. Carrom (Real 3-Phase Choreographed Bot + 4 AI Levels + 360° Aim!) --- */
 const SoloCarrom: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [mode, setMode] = useState<'bot' | 'local'>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('hard');
   const [animating, setAnimating] = useState(false);
@@ -1115,6 +1274,7 @@ const SoloCarrom: React.FC = () => {
   const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
 
   const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId === 'Bot';
+  const isLocked = state.shotsCount > 0 && !state.winnerPlayerId;
 
   // Wait until player's shot animation COMPLETELY finishes, then queue Bot's visible Slide→Aim→Shoot!
   useEffect(() => {
@@ -1173,14 +1333,19 @@ const SoloCarrom: React.FC = () => {
   }
 
   return (
-    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
-      <h1 className="vt-heading text-2xl font-extrabold">Carrom</h1>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs Bot</Button>
-        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => reset('local')}>2P Pass &amp; Play</Button>
-        <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Carrom"><RotateCcw className="h-4 w-4" /></Button>
-      </div>
-      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+    <Card className={gameFullscreen ? 'p-1 sm:p-2 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">Carrom</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('bot')}>Vs Bot</Button>
+            <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('local')}>2P Pass &amp; Play</Button>
+            <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Carrom"><RotateCcw className="h-4 w-4" /></Button>
+          </div>
+          {mode === 'bot' && <BotDifficultyPicker locked={isLocked} value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+          <MatchLockHint locked={isLocked} />
+        </>
+      )}
       <CarromGameView
         state={state}
         playerName={(id) => id}
@@ -1197,6 +1362,7 @@ const SoloCarrom: React.FC = () => {
 
 /* --- 11. Word Hunt --- */
 const SoloWordHunt: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [lang, setLang] = useState<WordHuntLanguage>('en');
   const makeState = (l: WordHuntLanguage) =>
     wordHuntModule.createInitialState(
@@ -1205,6 +1371,7 @@ const SoloWordHunt: React.FC = () => {
     ).state;
   const [state, setState] = useState<WordHuntState>(() => makeState('en'));
   const reset = (l: WordHuntLanguage = lang) => { setLang(l); setState(makeState(l)); };
+  const isLocked = state.foundCount > 0 && state.foundCount < state.words.length;
 
   const runAction = (action: WordHuntAction) => {
     const cfg = { gridSize: 8 as const, language: lang, category: 'mixed' as const, wordCount: 6 };
@@ -1231,16 +1398,21 @@ const SoloWordHunt: React.FC = () => {
   }
 
   return (
-    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
-      <h1 className="vt-heading text-2xl font-extrabold">Word Hunt</h1>
-      <div className="flex flex-wrap justify-center gap-2">
-        {([['en', 'English'], ['te', 'తెలుగు'], ['hi', 'हिन्दी']] as const).map(([code, label]) => (
-          <Button key={code} size="sm" variant={lang === code ? 'primary' : 'outline'} onClick={() => reset(code)}>
-            {label}
-          </Button>
-        ))}
-        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
-      </div>
+    <Card className={gameFullscreen ? 'p-1.5 sm:p-3 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">Word Hunt</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            {([['en', 'English'], ['te', 'తెలుగు'], ['hi', 'हिन्दी']] as const).map(([code, label]) => (
+              <Button key={code} size="sm" variant={lang === code ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset(code)}>
+                {label}
+              </Button>
+            ))}
+            <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+          </div>
+          <MatchLockHint locked={isLocked} />
+        </>
+      )}
       <WordHuntGameView state={state} playerName={(id) => id} canAct onAction={runAction} />
     </Card>
   );
@@ -1248,6 +1420,7 @@ const SoloWordHunt: React.FC = () => {
 
 /* --- 12. Quiz Battle --- */
 const SoloQuizBattle: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [cat, setCat] = useState<QuizCategory>('all');
   const makeState = (c: QuizCategory) =>
     quizBattleModule.createInitialState(
@@ -1256,6 +1429,7 @@ const SoloQuizBattle: React.FC = () => {
     ).state;
   const [state, setState] = useState<QuizBattleState>(() => makeState('all'));
   const reset = (c: QuizCategory = cat) => { setCat(c); setState(makeState(c)); };
+  const isLocked = (state.currentQuestionIndex > 0 || Object.keys(state.answers[0] ?? {}).length > 0) && state.phase !== 'finished';
 
   const runAction = (action: QuizBattleAction) => {
     const cfg = { category: cat, questionCount: 6 };
@@ -1283,16 +1457,21 @@ const SoloQuizBattle: React.FC = () => {
   }
 
   return (
-    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
-      <h1 className="vt-heading text-2xl font-extrabold">Quiz Battle</h1>
-      <div className="flex flex-wrap justify-center gap-1.5">
-        {(['all', 'india', 'festivals', 'science', 'sports', 'fun'] as const).map((c) => (
-          <Button key={c} size="sm" variant={cat === c ? 'primary' : 'outline'} onClick={() => reset(c)} className="capitalize">
-            {c}
-          </Button>
-        ))}
-        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
-      </div>
+    <Card className={gameFullscreen ? 'p-1.5 sm:p-3 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">Quiz Battle</h1>
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {(['all', 'india', 'festivals', 'science', 'sports', 'fun'] as const).map((c) => (
+              <Button key={c} size="sm" variant={cat === c ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset(c)} className="capitalize">
+                {c}
+              </Button>
+            ))}
+            <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+          </div>
+          <MatchLockHint locked={isLocked} />
+        </>
+      )}
       <QuizBattleGameView state={state} myPlayerId="You" isHost playerName={(id) => id} onAction={runAction} />
     </Card>
   );
@@ -1300,11 +1479,13 @@ const SoloQuizBattle: React.FC = () => {
 
 /* --- 13. Maze Race --- */
 const SoloMazeRace: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [size, setSize] = useState<9 | 11 | 13>(11);
   const makeState = (sz: 9 | 11 | 13) =>
     mazeRaceModule.createInitialState({ size: sz }, { playerIds: ['You'], rng: browserRng, nowIso: new Date().toISOString() }).state;
   const [state, setState] = useState<MazeRaceState>(() => makeState(11));
   const reset = (sz: 9 | 11 | 13 = size) => { setSize(sz); setState(makeState(sz)); };
+  const isLocked = (state.steps.You ?? 0) > 0 && !state.winnerPlayerId;
 
   const runAction = (action: MazeRaceAction) => {
     const cfg = { size };
@@ -1330,16 +1511,21 @@ const SoloMazeRace: React.FC = () => {
   }
 
   return (
-    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
-      <h1 className="vt-heading text-2xl font-extrabold">Maze Race</h1>
-      <div className="flex flex-wrap justify-center gap-2">
-        {([9, 11, 13] as const).map((sz) => (
-          <Button key={sz} size="sm" variant={size === sz ? 'primary' : 'outline'} onClick={() => reset(sz)}>
-            {sz}×{sz}
-          </Button>
-        ))}
-        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
-      </div>
+    <Card className={gameFullscreen ? 'p-1.5 sm:p-3 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">Maze Race</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            {([9, 11, 13] as const).map((sz) => (
+              <Button key={sz} size="sm" variant={size === sz ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset(sz)}>
+                {sz}×{sz}
+              </Button>
+            ))}
+            <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+          </div>
+          <MatchLockHint locked={isLocked} />
+        </>
+      )}
       <MazeRaceGameView state={state} myPlayerId="You" playerName={(id) => id} canAct onAction={runAction} />
     </Card>
   );
@@ -1347,6 +1533,7 @@ const SoloMazeRace: React.FC = () => {
 
 /* --- 14. 2048 Battle --- */
 const SoloBattle2048: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [target, setTarget] = useState<512 | 1024 | 2048>(2048);
   const makeState = (t: 512 | 1024 | 2048) =>
     battle2048Module.createInitialState({ targetTile: t }, { playerIds: ['You'], rng: browserRng, nowIso: new Date().toISOString() }).state;
@@ -1379,17 +1566,24 @@ const SoloBattle2048: React.FC = () => {
     );
   }
 
+  const isLocked = myBoard.moves > 0 && !myBoard.done;
+
   return (
-    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
-      <h1 className="vt-heading text-2xl font-extrabold">2048 Battle</h1>
-      <div className="flex flex-wrap justify-center gap-2">
-        {([512, 1024, 2048] as const).map((t) => (
-          <Button key={t} size="sm" variant={target === t ? 'primary' : 'outline'} onClick={() => reset(t)}>
-            Goal {t}
-          </Button>
-        ))}
-        <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
-      </div>
+    <Card className={gameFullscreen ? 'p-1.5 sm:p-3 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">2048 Battle</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            {([512, 1024, 2048] as const).map((t) => (
+              <Button key={t} size="sm" variant={target === t ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset(t)}>
+                Goal {t}
+              </Button>
+            ))}
+            <Button size="sm" variant="ghost" onClick={() => reset()}><RotateCcw className="h-4 w-4" /></Button>
+          </div>
+          <MatchLockHint locked={isLocked} />
+        </>
+      )}
       <Battle2048GameView state={state} myPlayerId="You" playerName={(id) => id} canAct onAction={runAction} />
     </Card>
   );
@@ -1397,6 +1591,7 @@ const SoloBattle2048: React.FC = () => {
 
 /* --- 15. Chess (Full FIDE Rules + 4 AI Levels + Pass & Play) --- */
 const SoloChess: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [mode, setMode] = useState<'bot' | 'local'>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
   const makeState = (m: 'bot' | 'local') =>
@@ -1408,6 +1603,7 @@ const SoloChess: React.FC = () => {
   const [state, setState] = useState<ChessState>(() => makeState('bot'));
   const reset = (m: 'bot' | 'local' = mode) => { setMode(m); setState(makeState(m)); };
   const isBotTurn = mode === 'bot' && !state.winnerPlayerId && !state.isDraw && state.currentTurnPlayerId === 'Bot';
+  const isLocked = state.history.length > 0 && !state.winnerPlayerId && !state.isDraw;
 
   useEffect(() => {
     if (!isBotTurn) return undefined;
@@ -1445,14 +1641,19 @@ const SoloChess: React.FC = () => {
   }
 
   return (
-    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
-      <h1 className="vt-heading text-2xl font-extrabold">Chess</h1>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs Bot</Button>
-        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => reset('local')}>Pass &amp; Play</Button>
-        <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Chess"><RotateCcw className="h-4 w-4" /></Button>
-      </div>
-      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+    <Card className={gameFullscreen ? 'p-1.5 sm:p-3 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">Chess</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('bot')}>Vs Bot</Button>
+            <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('local')}>Pass &amp; Play</Button>
+            <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Chess"><RotateCcw className="h-4 w-4" /></Button>
+          </div>
+          {mode === 'bot' && <BotDifficultyPicker locked={isLocked} value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+          <MatchLockHint locked={isLocked} />
+        </>
+      )}
       <ChessGameView
         state={state}
         playerName={(id) => id}
@@ -1467,6 +1668,7 @@ const SoloChess: React.FC = () => {
 
 /* --- 16. Checkers (Mandatory Captures + Multi-Jump + 4 AI Levels) --- */
 const SoloCheckers: React.FC = () => {
+  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
   const [mode, setMode] = useState<'bot' | 'local'>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
   const makeState = (m: 'bot' | 'local') =>
@@ -1478,6 +1680,7 @@ const SoloCheckers: React.FC = () => {
   const [state, setState] = useState<CheckersState>(() => makeState('bot'));
   const reset = (m: 'bot' | 'local' = mode) => { setMode(m); setState(makeState(m)); };
   const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId === 'Bot';
+  const isLocked = state.movesCount > 0 && !state.winnerPlayerId;
 
   useEffect(() => {
     if (!isBotTurn) return undefined;
@@ -1514,14 +1717,19 @@ const SoloCheckers: React.FC = () => {
   }
 
   return (
-    <Card className="p-3 sm:p-5 flex flex-col items-center gap-3">
-      <h1 className="vt-heading text-2xl font-extrabold">Checkers</h1>
-      <div className="flex flex-wrap justify-center gap-2">
-        <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} onClick={() => reset('bot')}>Vs Bot</Button>
-        <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} onClick={() => reset('local')}>Pass &amp; Play</Button>
-        <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Checkers"><RotateCcw className="h-4 w-4" /></Button>
-      </div>
-      {mode === 'bot' && <BotDifficultyPicker value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+    <Card className={gameFullscreen ? 'p-1.5 sm:p-3 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+      {!gameFullscreen && (
+        <>
+          <h1 className="vt-heading text-2xl font-extrabold">Checkers</h1>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('bot')}>Vs Bot</Button>
+            <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('local')}>Pass &amp; Play</Button>
+            <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Checkers"><RotateCcw className="h-4 w-4" /></Button>
+          </div>
+          {mode === 'bot' && <BotDifficultyPicker locked={isLocked} value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+          <MatchLockHint locked={isLocked} />
+        </>
+      )}
       <CheckersGameView
         state={state}
         playerName={(id) => id}

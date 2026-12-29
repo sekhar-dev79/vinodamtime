@@ -269,14 +269,16 @@ export const PlayerGamePage: React.FC = () => {
             <span className="font-semibold text-[var(--vt-fg-muted)]">
               {jaldiState.config.autoMark ? 'Auto-mark enabled' : 'Tap called numbers to mark'}
             </span>
-            <select
-              aria-label="Ticket Theme"
-              value={prefs.ticketTheme}
-              onChange={(e) => setPreferences({ ticketTheme: e.target.value as TicketTheme })}
-              className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-surface)] px-2 py-1 text-xs font-bold"
-            >
-              {TICKET_THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
-            </select>
+            {!gameFullscreen && (
+              <select
+                aria-label="Ticket Theme"
+                value={prefs.ticketTheme}
+                onChange={(e) => setPreferences({ ticketTheme: e.target.value as TicketTheme })}
+                className="rounded-lg border border-[var(--vt-border)] bg-[var(--vt-surface)] px-2 py-1 text-xs font-bold"
+              >
+                {TICKET_THEMES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+              </select>
+            )}
           </div>
           <TambolaTicketView
             ticket={activeTicket}
@@ -329,19 +331,21 @@ export const PlayerGamePage: React.FC = () => {
         </Card>
       )}
 
-      <div className="flex items-center justify-center gap-2 pt-1">
-        {EMOJI_REACTIONS.slice(0, 6).map((r) => (
-          <button
-            key={r.id}
-            type="button"
-            aria-label={`React ${r.label}`}
-            onClick={() => sock.emit('room:reaction', { roomCode: room.roomCode, emojiId: r.id }, () => {})}
-            className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--vt-border)] bg-[var(--vt-surface)] text-lg active:scale-90 transition-transform"
-          >
-            {r.emoji}
-          </button>
-        ))}
-      </div>
+      {!gameFullscreen && (
+        <div className="flex items-center justify-center gap-2 pt-1">
+          {EMOJI_REACTIONS.slice(0, 6).map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              aria-label={`React ${r.label}`}
+              onClick={() => sock.emit('room:reaction', { roomCode: room.roomCode, emojiId: r.id }, () => {})}
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--vt-border)] bg-[var(--vt-surface)] text-lg active:scale-90 transition-transform"
+            >
+              {r.emoji}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

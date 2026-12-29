@@ -10,14 +10,133 @@ import {
   type ChessState,
 } from '@vinodam/game-chess';
 import { Badge, Button, cn } from '@vinodam/ui';
+import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 
-type ChessBoardTheme = 'wood' | 'emerald' | 'slate';
+type ChessBoardTheme = 'wood' | 'emerald' | 'slate' | 'midnight' | 'obsidian-gold' | 'rosewood' | 'sakura';
 
-const BOARD_COLORS: Record<ChessBoardTheme, { label: string; light: string; dark: string; frame: string }> = {
-  wood: { label: 'Walnut', light: '#F3DFC1', dark: '#A46A3D', frame: '#4A2511' },
-  emerald: { label: 'Emerald', light: '#EAEFDE', dark: '#4B7B54', frame: '#163A24' },
-  slate: { label: 'Marble', light: '#E2E8F0', dark: '#64748B', frame: '#1E293B' },
+interface ChessPalette {
+  label: string;
+  swatch: string;
+  isDark: boolean;
+  light: string;
+  dark: string;
+  frame: string;
+  whitePiece: string;
+  whiteShadow: string;
+  blackPiece: string;
+  blackShadow: string;
+  dot: string;
+  lastRing: string;
+}
+
+const BOARD_COLORS: Record<ChessBoardTheme, ChessPalette> = {
+  wood: {
+    label: 'Walnut',
+    swatch: '#A46A3D',
+    isDark: false,
+    light: '#F3DFC1',
+    dark: '#A46A3D',
+    frame: '#4A2511',
+    whitePiece: '#FFFFFF',
+    whiteShadow: '0 1px 2px #1E293B, 0 0 2px #0F172A',
+    blackPiece: '#18181B',
+    blackShadow: '0 1px 0 rgba(255,255,255,0.35)',
+    dot: 'rgba(15,23,42,0.42)',
+    lastRing: 'ring-amber-400/90',
+  },
+  emerald: {
+    label: 'Emerald',
+    swatch: '#4B7B54',
+    isDark: false,
+    light: '#EAEFDE',
+    dark: '#4B7B54',
+    frame: '#163A24',
+    whitePiece: '#FFFDF7',
+    whiteShadow: '0 1px 2px #0F172A, 0 0 2px #052E16',
+    blackPiece: '#141B17',
+    blackShadow: '0 1px 0 rgba(255,255,255,0.4)',
+    dot: 'rgba(15,23,42,0.42)',
+    lastRing: 'ring-amber-300',
+  },
+  slate: {
+    label: 'Marble',
+    swatch: '#64748B',
+    isDark: false,
+    light: '#E2E8F0',
+    dark: '#64748B',
+    frame: '#1E293B',
+    whitePiece: '#FFFFFF',
+    whiteShadow: '0 1px 2px #0F172A, 0 0 2px #0F172A',
+    blackPiece: '#0F172A',
+    blackShadow: '0 1px 0 rgba(255,255,255,0.45)',
+    dot: 'rgba(15,23,42,0.45)',
+    lastRing: 'ring-sky-400',
+  },
+  midnight: {
+    label: 'Midnight',
+    swatch: '#1E3A8A',
+    isDark: true,
+    light: '#334155',
+    dark: '#0F172A',
+    frame: '#020617',
+    whitePiece: '#F8FAFC',
+    whiteShadow: '0 0 3px #38BDF8, 0 1px 2px #020617',
+    blackPiece: '#38BDF8',
+    blackShadow: '0 0 3px #020617, 0 1px 2px #020617',
+    dot: 'rgba(250,204,21,0.75)',
+    lastRing: 'ring-amber-400',
+  },
+  'obsidian-gold': {
+    label: 'Obsidian',
+    swatch: '#D4AF37',
+    isDark: true,
+    light: '#27272A',
+    dark: '#111113',
+    frame: '#713F12',
+    whitePiece: '#FEFCE8',
+    whiteShadow: '0 0 3px rgba(0,0,0,0.9), 0 1px 2px #000000',
+    blackPiece: '#FACC15',
+    blackShadow: '0 1px 2px #000000, 0 0 3px #422006',
+    dot: 'rgba(253,224,71,0.72)',
+    lastRing: 'ring-sky-400',
+  },
+  rosewood: {
+    label: 'Rosewood',
+    swatch: '#881337',
+    isDark: false,
+    light: '#FCE7F3',
+    dark: '#9F1239',
+    frame: '#4C0519',
+    whitePiece: '#FFFFFF',
+    whiteShadow: '0 1px 2px #4C0519, 0 0 2px #1F2937',
+    blackPiece: '#1E1B4B',
+    blackShadow: '0 1px 0 rgba(255,255,255,0.4)',
+    dot: 'rgba(255,255,255,0.72)',
+    lastRing: 'ring-amber-300',
+  },
+  sakura: {
+    label: 'Sakura',
+    swatch: '#EC4899',
+    isDark: false,
+    light: '#FFF1F2',
+    dark: '#F472B6',
+    frame: '#831843',
+    whitePiece: '#FFFFFF',
+    whiteShadow: '0 1px 2px #831843, 0 0 2px #831843',
+    blackPiece: '#312E81',
+    blackShadow: '0 1px 0 rgba(255,255,255,0.55)',
+    dot: 'rgba(131,24,67,0.48)',
+    lastRing: 'ring-amber-400',
+  },
 };
+
+const CHESS_THEME_IDS = Object.keys(BOARD_COLORS) as ChessBoardTheme[];
+const CHESS_THEME_OPTIONS = CHESS_THEME_IDS.map((id) => ({
+  id,
+  label: BOARD_COLORS[id].label,
+  swatch: BOARD_COLORS[id].swatch,
+  isDark: BOARD_COLORS[id].isDark,
+}));
 
 const GLYPHS: Record<ChessColor, Record<ChessPieceKind, string>> = {
   w: { k: '♔', q: '♕', r: '♖', b: '♗', n: '♘', p: '♙' },
@@ -41,7 +160,7 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
   botThinking = false,
   onAction,
 }) => {
-  const [theme, setTheme] = useState<ChessBoardTheme>('wood');
+  const [theme, setTheme] = useBoardTheme<ChessBoardTheme>('vt_chess_theme_v1', CHESS_THEME_IDS, 'wood');
   const [selectedSq, setSelectedSq] = useState<number | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: number; to: number } | null>(null);
 
@@ -111,31 +230,22 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
 
   return (
     <div className="flex flex-col items-center gap-2.5 w-full">
-      {/* Compact Header & Theme Switch */}
+      {/* Compact Header & Theme Switch (auto-hides theme pills in Full Screen!) */}
       <div className="w-full max-w-[440px] flex flex-wrap items-center justify-between gap-2">
         <Badge tone={state.inCheck ? 'danger' : canAct ? 'primary' : 'neutral'} className="text-xs">
           {isBotTurn && !state.winnerPlayerId && <Bot className="h-3.5 w-3.5" />}
           {!canAct && !isBotTurn && !state.winnerPlayerId && <Lock className="h-3 w-3" />}
           {botThinking ? 'Bot is thinking...' : state.statusText}
         </Badge>
-        <div className="flex gap-1">
-          {(Object.keys(BOARD_COLORS) as ChessBoardTheme[]).map((tid) => (
-            <button
-              key={tid}
-              type="button"
-              onClick={() => setTheme(tid)}
-              className={cn(
-                'rounded-full border px-2 py-0.5 text-[10px] font-bold',
-                theme === tid
-                  ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]'
-                  : 'border-[var(--vt-border)] bg-[var(--vt-surface)] text-[var(--vt-fg-muted)]',
-              )}
-            >
-              {BOARD_COLORS[tid].label}
-            </button>
-          ))}
-        </div>
       </div>
+      <BoardThemePills
+        options={CHESS_THEME_OPTIONS}
+        value={theme}
+        onChange={setTheme}
+        compact
+        label="Chess board style"
+        className="w-full max-w-[440px]"
+      />
 
       {/* Captured by opponent bar */}
       <div className="w-full max-w-[440px] flex items-center justify-between text-xs text-[var(--vt-fg-muted)] px-1 min-h-[20px]">
@@ -172,7 +282,7 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
                 style={{ backgroundColor: isDark ? pal.dark : pal.light }}
                 className={cn(
                   'relative flex items-center justify-center transition-colors',
-                  isLast && 'ring-2 ring-inset ring-amber-400/80',
+                  isLast && `ring-2 ring-inset ${pal.lastRing}`,
                   isSelected && 'ring-4 ring-inset ring-sky-400 z-10',
                   isCheck && 'bg-red-500/80',
                   canAct && (piece?.color === state.turn || isTarget) ? 'cursor-pointer' : 'cursor-default',
@@ -180,18 +290,20 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
               >
                 {piece && (
                   <span
-                    className={cn(
-                      'text-[26px] sm:text-[34px] leading-none select-none font-normal',
-                      piece.color === 'w'
-                        ? 'text-white [text-shadow:0_1px_2px_#1E293B,0_0_2px_#0F172A]'
-                        : 'text-[#18181B] [text-shadow:0_1px_0_rgba(255,255,255,0.35)]',
-                    )}
+                    className="text-[26px] sm:text-[34px] leading-none select-none font-normal"
+                    style={{
+                      color: piece.color === 'w' ? pal.whitePiece : pal.blackPiece,
+                      textShadow: piece.color === 'w' ? pal.whiteShadow : pal.blackShadow,
+                    }}
                   >
-                    {piece.color === 'w' ? GLYPHS.b[piece.kind] : GLYPHS.b[piece.kind]}
+                    {GLYPHS.b[piece.kind]}
                   </span>
                 )}
                 {isTarget && !piece && (
-                  <span className="h-3 w-3 rounded-full bg-slate-900/35 pointer-events-none" />
+                  <span
+                    className="h-3 w-3 rounded-full pointer-events-none"
+                    style={{ backgroundColor: pal.dot }}
+                  />
                 )}
                 {isTarget && piece && (
                   <span className="absolute inset-0.5 rounded-full border-4 border-amber-400 pointer-events-none" />
