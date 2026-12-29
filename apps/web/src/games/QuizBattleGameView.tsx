@@ -1,10 +1,10 @@
-import React, { useEffect, useRef } from 'react';
-import { ArrowRight, CheckCircle2, Trophy, XCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Check, Heart, X } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import type { QuizBattleAction, QuizBattleState } from '@vinodam/game-quiz-battle';
-import { Badge, Button, cn } from '@vinodam/ui';
+import { Button, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
-import { useOptionalStage } from '../stage/GameStage';
+import { RaceBar, raceTones } from './RaceBar';
 
 type QuizThemeId = 'classic' | 'midnight' | 'royal' | 'mint';
 
@@ -26,160 +26,170 @@ const QUIZ_THEME_OPTIONS = QUIZ_THEME_IDS.map((id) => ({
   isDark: QUIZ_THEMES[id].isDark,
 }));
 
+const LETTERS = ['A', 'B', 'C', 'D'] as const;
+const TOPICS: Record<string, string> = { india: 'India', festivals: 'Festivals', science: 'Science', sports: 'Sports', fun: 'Fun and general' };
+
+const TimeBar: React.FC<{ endsAt: number; seconds: number; now: () => number; urgent: boolean }> = ({ endsAt, seconds, now, urgent }) => {
+  const [left, setLeft] = useState(seconds);
+  const clock = useRef(now);
+  clock.current = now;
+  useEffect(() => {
+    const sync = () => setLeft(Math.max(0, (endsAt - clock.current()) / 1000));
+    sync();
+    const t = setInterval(sync, 100);
+    return () => clearInterval(t);
+  }, [endsAt]);
+  const whole = Math.ceil(left);
+  useEffect(() => {
+    if (urgent && whole > 0 && whole <= 5) audioManager.playSfx('tick', 1 + (5 - whole) * 0.08);
+  }, [urgent, whole]);
+  return (
+    <div className="flex items-center gap-2" role="timer" aria-label={`${whole} seconds left`}>
+      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-black/40">
+        <div className="h-full origin-left rounded-full" style={{ transform: `scaleX(${Math.min(1, left / seconds)})`, transition: 'transform 100ms linear', background: urgent && left <= 5 ? '#FF5D5D' : 'var(--vt-primary)' }} />
+      </div>
+      <span className={cn('w-7 text-right font-display text-lg font-extrabold tabular-nums', urgent && left <= 5 ? 'text-[#FF9B9B]' : 'text-white')}>{whole}</span>
+    </div>
+  );
+};
+
 export interface QuizBattleGameViewProps {
   state: QuizBattleState;
   myPlayerId: string;
-  isHost: boolean;
   playerName: (id: string) => string;
+  /** The clock that `endsAt` is measured on */
+  now: () => number;
+  canAct: boolean;
   onAction: (action: QuizBattleAction) => void;
 }
 
-const OPTION_LETTERS = ['A', 'B', 'C', 'D'] as const;
-
-export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({
-  state,
-  myPlayerId,
-  isHost,
-  playerName,
-  onAction,
-}) => {
+export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({ state, myPlayerId, playerName, now, canAct, onAction }) => {
   const [themeId, setThemeId] = useBoardTheme<QuizThemeId>('vt_quiz_theme_v1', QUIZ_THEME_IDS, 'classic');
   const pal = QUIZ_THEMES[themeId];
-  const onStage = useOptionalStage() !== null;
-  const qIdx = state.currentQuestionIndex;
-  const q = state.questions[qIdx];
-  const roundAnswers = state.answers[qIdx] ?? {};
-  const myChoice = roundAnswers[myPlayerId];
-  const isReveal = state.phase === 'reveal';
-  const isFinished = state.phase === 'finished';
-  const prevPhaseRef = useRef(state.phase);
+  const at = state.currentQuestionIndex;
+  const q = state.questions[at]!;
+  const answers = state.answers[at] ?? {};
+  const mine = answers[myPlayerId];
+  const open = state.phase === 'answering';
+  const playing = state.playerOrder.includes(myPlayerId);
+  const choosing = open && canAct && playing && mine === undefined;
+  const half = state.halved[myPlayerId];
+  const hidden = half?.q === at ? half.hide : [];
+  const doubled = state.doubled[myPlayerId] === at;
+  const tones = raceTones(state.playerOrder, myPlayerId);
+  const gain = state.gains[myPlayerId] ?? 0;
 
+  const heard = useRef(state.phase);
   useEffect(() => {
-    if (state.phase === prevPhaseRef.current) return;
-    prevPhaseRef.current = state.phase;
-    if (state.phase === 'finished') {
-      audioManager.playSfx('winner');
-    } else if (state.phase === 'reveal') {
-      const right = q && myChoice === q.correctIndex;
-      audioManager.playSfx(right ? 'correct' : 'wrong');
-    }
-  }, [state.phase, q, myChoice]);
+    if (state.phase === heard.current) return;
+    heard.current = state.phase;
+    if (state.phase === 'reveal') audioManager.playSfx(mine === q.correctIndex ? 'correct' : 'wrong');
+  }, [state.phase, mine, q.correctIndex]);
 
-  const ranked = state.playerOrder
-    .slice()
-    .sort((a, b) => (state.scores[b] ?? 0) - (state.scores[a] ?? 0));
+  const answer = (i: number) => {
+    if (!choosing || hidden.includes(i)) return;
+    audioManager.playSfx('mark');
+    onAction({ type: 'answer', optionIndex: i });
+  };
+  const answerRef = useRef(answer);
+  answerRef.current = answer;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const i = 'abcd1234'.indexOf(e.key.toLowerCase());
+      if (i >= 0 && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) answerRef.current(i % 4);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
-  if (isFinished) {
-    return (
-      <div className="flex flex-col items-center gap-4 w-full max-w-[460px] mx-auto">
-        <Trophy className="h-12 w-12 text-amber-500" />
-        <h2 className="vt-heading text-2xl font-extrabold text-center">Quiz Complete!</h2>
-        <div className="w-full space-y-2">
-          {ranked.map((pid, idx) => (
-            <div
-              key={pid}
-              className={cn(
-                'flex items-center justify-between rounded-2xl border p-3 text-sm',
-                idx === 0 ? 'border-amber-500 bg-amber-500/15 font-extrabold' : 'border-[var(--vt-border)] bg-[var(--vt-bg)] font-bold',
-              )}
-            >
-              <span>#{idx + 1} · {playerName(pid)}</span>
-              <span className="tabular-nums text-[var(--vt-primary)]">{state.scores[pid] ?? 0} pts</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (!q) return null;
-
-  const answeredCount = Object.keys(roundAnswers).length;
+  const best = Math.max(...Object.values(state.scores));
+  const shown = [...state.playerOrder].sort((a, b) => Number(b === myPlayerId) - Number(a === myPlayerId) || state.scores[b]! - state.scores[a]!).slice(0, 8);
+  const lost = at + (open ? 0 : 1) - (state.correct[myPlayerId] ?? 0);
+  const left = state.lives - lost;
+  const streak = state.streaks[myPlayerId] ?? 0;
 
   return (
-    <div className="flex flex-col items-center gap-3 mx-auto w-full max-w-[640px]">
-      <BoardThemePills
-        options={QUIZ_THEME_OPTIONS}
-        value={themeId}
-        onChange={setThemeId}
-        compact
-        label="Quiz card style"
-      />
-
-      {/* Progress & Category */}
-      <div className="w-full flex items-center justify-between gap-2">
-        {!onStage && <Badge tone="primary">Q {qIdx + 1} / {state.questions.length}</Badge>}
-        <Badge tone="neutral" className="capitalize">{q.category}</Badge>
-        <Badge tone="accent">{state.scores[myPlayerId] ?? 0} pts</Badge>
+    <div className="vt-quiz">
+      <BoardThemePills options={QUIZ_THEME_OPTIONS} value={themeId} onChange={setThemeId} compact label="Quiz card style" />
+      <div className="vt-quiz-head space-y-2">
+        <RaceBar
+          racers={shown.map((id) => ({
+            id, name: playerName(id), tone: tones[id]!, value: state.scores[id] ?? 0, leading: best > 0 && state.scores[id] === best,
+            done: open && answers[id] !== undefined, note: !open && state.gains[id] ? (state.gains[id]! > 0 ? `+${state.gains[id]}` : state.gains[id]) : undefined,
+          }))}
+        />
+        {state.endsAt !== null && state.phase !== 'finished' && <TimeBar key={`${at}${state.phase}`} endsAt={state.endsAt} seconds={open ? state.answerSeconds : state.revealSeconds} now={now} urgent={choosing} />}
+        <div className="flex items-center justify-between gap-2 text-sm font-bold text-white">
+          <span>{TOPICS[q.category]}</span>
+          {state.lives > 0 && (
+            <span className="flex gap-1" role="img" aria-label={`${left} lives left`}>
+              {Array.from({ length: state.lives }, (_, i) => <Heart key={i} className={cn('h-5 w-5', i < left ? 'fill-[#FF5D7A] text-[#FF5D7A]' : 'text-white/45')} />)}
+            </span>
+          )}
+          <span className="tabular-nums">{streak > 1 ? `${streak} in a row, ` : ''}{state.scores[myPlayerId] ?? 0} points</span>
+        </div>
       </div>
 
-      {/* Question Card */}
-      <div
-        className="w-full rounded-3xl border-2 px-5 py-[min(1.75rem,4dvh)] text-center space-y-2 shadow-2xl sm:px-8 sm:py-[min(2.5rem,5dvh)]"
-        style={{ backgroundColor: pal.cardBg, borderColor: pal.cardBorder, color: pal.cardFg }}
-      >
+      <div key={at} className="vt-quiz-card vt-tile-pop" style={{ backgroundColor: pal.cardBg, borderColor: pal.cardBorder, color: pal.cardFg }}>
         <p className="font-display text-balance text-xl font-extrabold leading-snug sm:text-3xl">{q.prompt}</p>
-        {!isReveal && state.playerOrder.length > 1 && (
-          <p className="text-xs opacity-75">
-            {answeredCount}/{state.playerOrder.length} answered
-          </p>
-        )}
+        {doubled && <p className="mt-2 font-bold">This one counts double</p>}
       </div>
 
-      {/* Options */}
-      <div className="grid gap-2.5 sm:grid-cols-2 w-full">
-        {q.options.map((opt, idx) => {
-          const picked = myChoice === idx;
-          const isCorrect = isReveal && q.correctIndex === idx;
-          const isWrongPick = isReveal && picked && q.correctIndex !== idx;
+      <div className="vt-quiz-options">
+        {q.options.map((text, i) => {
+          const right = !open && q.correctIndex === i;
+          const wrong = !open && mine === i && !right;
+          const others = open ? [] : state.playerOrder.filter((id) => id !== myPlayerId && answers[id] === i);
           return (
             <button
-              key={idx}
+              key={`${at}${i}`}
               type="button"
-              disabled={isReveal || myChoice !== undefined}
-              onClick={() => onAction({ type: 'answer', optionIndex: idx })}
+              disabled={!choosing || hidden.includes(i)}
+              onClick={() => answer(i)}
               className={cn(
-                'flex items-center gap-3 rounded-2xl border-2 px-4 py-3 text-left text-base font-bold transition-colors duration-150 min-h-[60px]',
-                isCorrect
-                  ? 'border-emerald-600 bg-emerald-500/20 text-emerald-900 dark:text-emerald-100'
-                  : isWrongPick
-                    ? 'border-[#DC2626] bg-red-500/15 text-[#991B1B] dark:text-red-200'
-                    : picked
-                      ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)]/15'
-                      : 'border-[var(--vt-border-strong)] bg-[var(--vt-surface)] hover:border-[var(--vt-primary)]',
+                'vt-quiz-option',
+                right ? 'vt-quiz-right' : wrong ? 'vt-quiz-wrong vt-shake' : mine === i && 'vt-quiz-mine',
+                (hidden.includes(i) || (!open && !right && !wrong)) && 'opacity-45',
               )}
             >
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--vt-surface-muted)] text-xs font-extrabold">
-                {OPTION_LETTERS[idx]}
-              </span>
-              <span className="flex-1 leading-snug">{opt}</span>
-              {isCorrect && <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />}
-              {isWrongPick && <XCircle className="h-5 w-5 text-[#DC2626] shrink-0" />}
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black/30 text-sm font-extrabold">{right ? <Check className="h-5 w-5" /> : wrong ? <X className="h-5 w-5" /> : LETTERS[i]}</span>
+              <span className={cn('flex-1 leading-snug', hidden.includes(i) && 'line-through')}>{text}</span>
+              {others.length > 0 && (
+                <span className="flex -space-x-1" role="img" aria-label={`Also picked by ${others.map(playerName).join(', ')}`}>
+                  {others.slice(0, 4).map((id) => <span key={id} className="h-4 w-4 rounded-full border-2 border-white" style={{ background: tones[id] }} />)}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
 
-      {/* Reveal Fact & Next Button */}
-      {isReveal && (
-        <div className="w-full rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 space-y-2">
-          <p className="text-xs sm:text-sm font-semibold text-emerald-900 dark:text-emerald-100">
-            {q.fact}
-          </p>
-          {(isHost || state.playerOrder.length === 1) && (
-            <Button size="md" className="w-full" onClick={() => onAction({ type: 'next' })}>
-              {qIdx + 1 >= state.questions.length ? 'Show Final Scores' : 'Next Question'} <ArrowRight className="h-4 w-4" />
-            </Button>
-          )}
-        </div>
-      )}
-
-      {/* Host Reveal Early button in multiplayer */}
-      {!isReveal && isHost && state.playerOrder.length > 1 && answeredCount > 0 && (
-        <Button size="sm" variant="outline" onClick={() => onAction({ type: 'next' })}>
-          Lock &amp; Reveal Answer ({answeredCount}/{state.playerOrder.length})
-        </Button>
-      )}
+      <div className="vt-quiz-foot" aria-live="polite">
+        {open ? (
+          mine !== undefined ? (
+            <p className="text-center font-bold text-white">Locked in. Waiting for the others.</p>
+          ) : (
+            playing && (
+              <div className="flex justify-center gap-2">
+                <Button size="sm" variant="secondary" disabled={!choosing || Boolean(half)} onClick={() => { audioManager.playSfx('whoosh'); onAction({ type: 'halve' }); }}>Fifty-fifty</Button>
+                <Button size="sm" variant="secondary" disabled={!choosing || state.doubled[myPlayerId] !== undefined} onClick={() => { audioManager.playSfx('go'); onAction({ type: 'double' }); }}>Double or drop</Button>
+              </div>
+            )
+          )
+        ) : (
+          <div className="space-y-2.5">
+            <p className="text-pretty text-center text-base font-semibold text-white">
+              <strong className="text-[var(--vt-primary)]">{gain > 0 ? `+${gain}. ` : gain < 0 ? `${gain}. ` : mine === undefined && playing ? 'Time ran out. ' : ''}</strong>
+              {q.fact}
+            </p>
+            {state.phase === 'reveal' && playing && (
+              <Button className="w-full" disabled={!canAct || state.ready.includes(myPlayerId)} onClick={() => onAction({ type: 'next' })}>
+                {state.ready.includes(myPlayerId) ? 'Waiting for the others' : at + 1 >= state.questions.length || (state.lives > 0 && left <= 0) ? 'See the result' : 'Next question'} <ArrowRight className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

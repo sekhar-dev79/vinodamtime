@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import type { Battle2048State } from '@vinodam/game-battle-2048';
@@ -32,6 +32,7 @@ import { LudoGameView } from './LudoGameView';
 import { MazeRaceGameView } from './MazeRaceGameView';
 import { QuizBattleGameView } from './QuizBattleGameView';
 import { SnakeLadderGameView } from './SnakeLadderGameView';
+import { usePrediction } from './usePrediction';
 import { WordHuntGameView } from './WordHuntGameView';
 
 const SIMULTANEOUS_GAMES = new Set(['word-hunt', 'quiz-battle', 'maze-race', 'battle-2048']);
@@ -58,7 +59,7 @@ const TurnClock: React.FC<{ state: GenericGameStateDto; mine: boolean; name: str
   if (left === null && !away) return null;
   return (
     <p className={cn('self-center rounded-full px-3 py-1 text-sm font-bold tabular-nums', mine && left !== null && left <= 5 ? 'bg-[var(--vt-accent)] text-black' : 'bg-black/35 text-white')}>
-      {left === null ? `${name} is away, so the computer plays for them` : mine ? `${left} seconds left` : `${name}: ${left} seconds left`}
+      {left === null ? `${name} is away, so the computer plays for them` : mine ? `${left > 90 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `${left} seconds`} left` : `${name}: ${left} seconds left`}
     </p>
   );
 };
@@ -105,10 +106,16 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
         sock.emit('game:action', { roomCode: room.roomCode, gameId: state.gameId, action }, cb),
       );
       setGenericGameState(next);
+      return true;
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Move rejected.', 'warning');
+      return false;
     }
   };
+  const live = usePrediction(state, myPlayerId, sendAction);
+  // The server's clock, because a phone's own can be minutes off
+  const heardAt = useMemo(() => ({ server: state.serverNow ?? Date.now(), local: performance.now() }), [state]);
+  const serverNow = () => heardAt.server + performance.now() - heardAt.local;
 
   const handleRematch = async () => {
     const updated = await emitWithAck<RoomDto>((cb) =>
@@ -160,7 +167,7 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       const s = state.state as unknown as MazeRaceState;
       standings = s.playerOrder
         .slice()
-        .sort((a, b) => (s.steps[a] ?? 0) - (s.steps[b] ?? 0))
+        .sort((a, b) => Number(b === s.winnerPlayerId) - Number(a === s.winnerPlayerId) || (s.steps[a] ?? 0) - (s.steps[b] ?? 0))
         .map((id) => ({ id, name: playerName(id), metric: `${s.steps[id] ?? 0} steps`, isWinner: state.winnerPlayerIds.includes(id) }));
     } else if (state.gameType === 'ludo') {
       const s = state.state as unknown as LudoState;
@@ -225,7 +232,7 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
         </div>
         <FullscreenGameButton compact />
       </header>
-      {!completed && <TurnClock state={state} mine={isMyTurn} name={playerName(state.currentTurnPlayerId)} />}
+      {!completed && state.gameType !== 'quiz-battle' && <TurnClock state={state} mine={isMyTurn} name={playerName(state.currentTurnPlayerId)} />}
 
       {state.gameType === 'tic-tac-toe' && (
         <div className={cardCls}>
@@ -293,8 +300,10 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       {state.gameType === 'word-hunt' && (
         <div className={cardCls}>
           <WordHuntGameView
+            key={state.gameId}
             state={state.state as unknown as WordHuntState}
             playerName={playerName}
+            myPlayerId={myPlayerId}
             canAct={isMyTurn}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
@@ -304,9 +313,11 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       {state.gameType === 'quiz-battle' && (
         <div className={cardCls}>
           <QuizBattleGameView
+            key={state.gameId}
             state={state.state as unknown as QuizBattleState}
             myPlayerId={myPlayerId}
-            isHost={isHost}
+            now={serverNow}
+            canAct={isMyTurn}
             playerName={playerName}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
@@ -316,11 +327,12 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       {state.gameType === 'maze-race' && (
         <div className={cardCls}>
           <MazeRaceGameView
-            state={state.state as unknown as MazeRaceState}
+            key={state.gameId}
+            state={live.state as unknown as MazeRaceState}
             myPlayerId={myPlayerId}
             playerName={playerName}
             canAct={isMyTurn}
-            onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
+            onAction={(a) => live.act(a as unknown as Record<string, unknown>)}
           />
         </div>
       )}
@@ -328,11 +340,12 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       {state.gameType === 'battle-2048' && (
         <div className={cardCls}>
           <Battle2048GameView
-            state={state.state as unknown as Battle2048State}
+            key={state.gameId}
+            state={live.state as unknown as Battle2048State}
             myPlayerId={myPlayerId}
             playerName={playerName}
             canAct={isMyTurn}
-            onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
+            onAction={(a) => live.act(a as unknown as Record<string, unknown>)}
           />
         </div>
       )}

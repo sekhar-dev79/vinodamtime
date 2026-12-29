@@ -1,7 +1,7 @@
 export interface SlidingTile {
   id: number;
   val: number;
-  /** 0-15, row by row */
+  /** Counted row by row */
   idx: number;
   /** The tile that was absorbed by a merge. It glides under the winner and is dropped next move. */
   ghost?: boolean;
@@ -12,12 +12,12 @@ let nextId = 1;
 export const rebuildTiles = (grid: ReadonlyArray<number>): SlidingTile[] =>
   grid.flatMap((val, idx) => (val > 0 ? [{ id: nextId++, val, idx }] : []));
 
-// Each line of four cells, listed from the wall the tiles slide towards
-const DIRECTIONS: ReadonlyArray<(line: number, step: number) => number> = [
-  (line, step) => line * 4 + step, // left
-  (line, step) => line * 4 + 3 - step, // right
-  (line, step) => step * 4 + line, // up
-  (line, step) => (3 - step) * 4 + line, // down
+// Each line of cells, listed from the wall the tiles slide towards
+const DIRECTIONS: ReadonlyArray<(line: number, step: number, n: number) => number> = [
+  (line, step, n) => line * n + step, // left
+  (line, step, n) => line * n + n - 1 - step, // right
+  (line, step, n) => step * n + line, // up
+  (line, step, n) => (n - 1 - step) * n + line, // down
 ];
 
 /**
@@ -25,15 +25,16 @@ const DIRECTIONS: ReadonlyArray<(line: number, step: number) => number> = [
  * each tile's identity. That is what lets tiles glide and merge on screen instead of teleporting.
  */
 export function slideTiles(prev: ReadonlyArray<SlidingTile>, next: ReadonlyArray<number>): SlidingTile[] {
+  const n = Math.sqrt(next.length);
   const live = new Map(prev.filter((t) => !t.ghost).map((t) => [t.idx, t]));
   for (const cellAt of DIRECTIONS) {
     const out: SlidingTile[] = [];
-    const result = Array<number>(16).fill(0);
-    for (let line = 0; line < 4; line++) {
+    const result = Array<number>(next.length).fill(0);
+    for (let line = 0; line < n; line++) {
       let dest = 0;
       let last: SlidingTile | null = null;
-      for (let step = 0; step < 4; step++) {
-        const tile = live.get(cellAt(line, step));
+      for (let step = 0; step < n; step++) {
+        const tile = live.get(cellAt(line, step, n));
         if (!tile) continue;
         if (last && last.val === tile.val) {
           last.val *= 2;
@@ -41,7 +42,7 @@ export function slideTiles(prev: ReadonlyArray<SlidingTile>, next: ReadonlyArray
           out.push({ id: tile.id, val: tile.val, idx: last.idx, ghost: true });
           last = null;
         } else {
-          last = { id: tile.id, val: tile.val, idx: cellAt(line, dest++) };
+          last = { id: tile.id, val: tile.val, idx: cellAt(line, dest++, n) };
           result[last.idx] = last.val;
           out.push(last);
         }

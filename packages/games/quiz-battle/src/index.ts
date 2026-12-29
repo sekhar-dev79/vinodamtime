@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { fisherYatesShuffle } from '@vinodam/fairness';
-import type { GameModule } from '@vinodam/game-engine';
+import { fisherYatesShuffle, type RandomSource } from '@vinodam/fairness';
+import type { GameActionResult, GameModule } from '@vinodam/game-engine';
+import { MORE_QUESTIONS } from './more.js';
 
 export type QuizCategory = 'all' | 'india' | 'festivals' | 'science' | 'sports' | 'fun';
 
@@ -13,7 +14,6 @@ export interface QuizQuestion {
   fact: string;
 }
 
-/** Hand-verified, accurate family-friendly question bank */
 export const QUIZ_QUESTION_BANK: ReadonlyArray<QuizQuestion> = [
   // India & Culture
   { id: 'in1', category: 'india', prompt: 'What is the capital city of Telangana?', options: ['Hyderabad', 'Warangal', 'Vijayawada', 'Visakhapatnam'], correctIndex: 0, fact: 'Hyderabad is known as the City of Pearls.' },
@@ -58,224 +58,197 @@ export const QUIZ_QUESTION_BANK: ReadonlyArray<QuizQuestion> = [
   { id: 'fn4', category: 'fun', prompt: 'How many days are there in a leap year?', options: ['366', '365', '364', '367'], correctIndex: 0, fact: 'February gets a 29th day every leap year.' },
   { id: 'fn5', category: 'fun', prompt: 'What is the tallest land animal in the world?', options: ['Giraffe', 'Elephant', 'Camel', 'Ostrich'], correctIndex: 0, fact: 'Giraffes can grow up to 5.5 meters tall.' },
   { id: 'fn6', category: 'fun', prompt: 'Which continent has the largest human population?', options: ['Asia', 'Africa', 'Europe', 'South America'], correctIndex: 0, fact: 'Asia is home to more than half of the world’s people.' },
+  ...MORE_QUESTIONS,
 ];
 
 export const quizBattleConfigSchema = z.object({
   category: z.enum(['all', 'india', 'festivals', 'science', 'sports', 'fun']).default('all'),
-  questionCount: z.number().int().min(3).max(15).default(6),
+  questionCount: z.number().int().min(3).max(60).default(6),
+  /** Seconds to answer, or 0 for as long as it takes */
+  answerSeconds: z.number().int().min(0).max(60).default(20),
+  /** Seconds the answer stays up before the next question, or 0 to wait for everyone */
+  revealSeconds: z.number().int().min(0).max(30).default(8),
+  /** The quiz ends once everyone has got this many wrong. 0 plays every question. */
+  lives: z.number().int().min(0).max(5).default(0),
+  /** Questions to leave until the rest have been used */
+  seen: z.array(z.string()).max(500).default([]),
 });
 
 export type QuizBattleConfig = z.infer<typeof quizBattleConfigSchema>;
 
-export interface QuizRoundQuestion {
-  id: string;
-  category: Exclude<QuizCategory, 'all'>;
-  prompt: string;
-  options: [string, string, string, string];
-  correctIndex: number;
-  fact: string;
-}
-
 export interface QuizBattleState {
   playerOrder: string[];
-  questions: QuizRoundQuestion[];
+  questions: QuizQuestion[];
   currentQuestionIndex: number;
   phase: 'answering' | 'reveal' | 'finished';
+  answerSeconds: number;
+  revealSeconds: number;
+  lives: number;
+  /** When this question, or the look at its answer, is over */
+  endsAt: number | null;
   /** Map: questionIndex -> playerId -> chosen option index */
   answers: Record<number, Record<string, number>>;
+  /** Seconds left when each player answered the current question */
+  spare: Record<string, number>;
   scores: Record<string, number>;
+  /** Points from the question just answered */
+  gains: Record<string, number>;
   streaks: Record<string, number>;
+  correct: Record<string, number>;
+  /** Each player has both of these once: the question it was used on */
+  halved: Record<string, { q: number; hide: number[] }>;
+  doubled: Record<string, number>;
+  ready: string[];
   winnerPlayerIds: string[];
 }
 
-export type QuizBattleAction =
-  | { type: 'answer'; optionIndex: number }
-  | { type: 'next' };
+export type QuizBattleAction = { type: 'answer'; optionIndex: number } | { type: 'halve' } | { type: 'double' } | { type: 'next' };
+
+const going = (state: QuizBattleState): GameActionResult<QuizBattleState> => ({ state, winnerPlayerIds: [], isDraw: false, completed: false, currentTurnPlayerId: null });
+
+function reveal(state: QuizBattleState, now: number): QuizBattleState {
+  const at = state.currentQuestionIndex;
+  const given = state.answers[at] ?? {};
+  const next: QuizBattleState = {
+    ...state, phase: 'reveal', ready: [], gains: {}, scores: { ...state.scores }, streaks: { ...state.streaks }, correct: { ...state.correct },
+    endsAt: state.revealSeconds ? now + state.revealSeconds * 1000 : null,
+  };
+  for (const id of state.playerOrder) {
+    const right = given[id] === state.questions[at]!.correctIndex;
+    const doubled = state.doubled[id] === at;
+    const streak = right ? state.streaks[id]! + 1 : 0;
+    // Half as much again for a quick answer, and a little more for each one in a row
+    const speed = state.answerSeconds ? Math.round((50 * (state.spare[id] ?? 0)) / state.answerSeconds) : 0;
+    const gain = right ? (100 + speed + Math.min(3, streak - 1) * 25) * (doubled ? 2 : 1) : doubled ? -Math.min(100, state.scores[id]!) : 0;
+    next.streaks[id] = streak;
+    next.gains[id] = gain;
+    next.scores[id]! += gain;
+    if (right) next.correct[id]! += 1;
+  }
+  return next;
+}
+
+function advance(state: QuizBattleState, now: number): GameActionResult<QuizBattleState> {
+  const next = state.currentQuestionIndex + 1;
+  const out = state.lives > 0 && state.playerOrder.every((id) => next - state.correct[id]! >= state.lives);
+  if (next < state.questions.length && !out) {
+    return going({ ...state, currentQuestionIndex: next, phase: 'answering', ready: [], spare: {}, gains: {}, endsAt: state.answerSeconds ? now + state.answerSeconds * 1000 : null });
+  }
+  const top = Math.max(...Object.values(state.scores));
+  const winnerPlayerIds = state.playerOrder.filter((id) => state.scores[id] === top);
+  return { state: { ...state, phase: 'finished', endsAt: null, winnerPlayerIds }, winnerPlayerIds, isDraw: winnerPlayerIds.length > 1, completed: true, currentTurnPlayerId: null };
+}
+
+const mixed = (q: QuizQuestion, rng: RandomSource): QuizQuestion => {
+  const order = fisherYatesShuffle([0, 1, 2, 3], rng);
+  return { ...q, options: order.map((i) => q.options[i]!) as QuizQuestion['options'], correctIndex: order.indexOf(q.correctIndex) };
+};
 
 export const quizBattleModule: GameModule<QuizBattleConfig, QuizBattleState, QuizBattleAction> = {
   id: 'quiz-battle',
   name: 'Quiz Battle',
   description: 'Family-friendly trivia packs spanning festivals, India, science, sports, and fun.',
-  version: '1.0.0',
+  version: '2.0.0',
   supportedModes: ['online_private', 'solo', 'offline'],
   minPlayers: 1,
   maxPlayers: 30,
   offlineCapable: true,
   instructions: [
-    'Answer each multiple-choice trivia question accurately.',
-    'Correct answers award +100 points plus a streak bonus (+25 per consecutive hit).',
-    'In multiplayer, answers remain hidden until everyone locks in or the host advances!',
+    'Pick one of four answers before the time runs out.',
+    'A right answer is worth 100 points, up to 50 more for speed, and a bonus for each one in a row.',
+    'Once each: fifty-fifty takes away two wrong answers, and double counts the next answer twice but costs 100 if you miss.',
   ],
-  defaultConfig: { category: 'all', questionCount: 6 },
+  defaultConfig: { category: 'all', questionCount: 6, answerSeconds: 20, revealSeconds: 8, lives: 0, seen: [] },
   configSchema: quizBattleConfigSchema,
   createInitialState(config, ctx) {
-    const pool =
-      config.category === 'all'
-        ? [...QUIZ_QUESTION_BANK]
-        : QUIZ_QUESTION_BANK.filter((q) => q.category === config.category);
-    const chosen = fisherYatesShuffle(pool, ctx.rng).slice(0, Math.min(config.questionCount, pool.length));
-
-    // Shuffle options deterministically so correct answer isn't always index 0!
-    const questions: QuizRoundQuestion[] = chosen.map((q) => {
-      const tagged = q.options.map((text, idx) => ({ text, correct: idx === q.correctIndex }));
-      const mixed = fisherYatesShuffle(tagged, ctx.rng);
-      return {
-        id: q.id,
-        category: q.category,
-        prompt: q.prompt,
-        options: mixed.map((m) => m.text) as [string, string, string, string],
-        correctIndex: mixed.findIndex((m) => m.correct),
-        fact: q.fact,
-      };
-    });
-
-    const scores: Record<string, number> = {};
-    const streaks: Record<string, number> = {};
-    ctx.playerIds.forEach((p) => {
-      scores[p] = 0;
-      streaks[p] = 0;
-    });
-
+    const pool = QUIZ_QUESTION_BANK.filter((q) => config.category === 'all' || q.category === config.category);
+    const shuffled = fisherYatesShuffle(pool, ctx.rng);
+    const seen = new Set(config.seen);
+    const fresh = [...shuffled.filter((q) => !seen.has(q.id)), ...shuffled.filter((q) => seen.has(q.id))];
+    const zero = () => Object.fromEntries(ctx.playerIds.map((p) => [p, 0]));
+    const answerSeconds = config.answerSeconds ?? 0;
     return {
       state: {
         playerOrder: [...ctx.playerIds],
-        questions,
+        questions: fresh.slice(0, config.questionCount).map((q) => mixed(q, ctx.rng)),
         currentQuestionIndex: 0,
         phase: 'answering',
+        answerSeconds,
+        revealSeconds: config.revealSeconds ?? 0,
+        lives: config.lives ?? 0,
+        endsAt: answerSeconds ? Date.parse(ctx.nowIso) + answerSeconds * 1000 : null,
         answers: {},
-        scores,
-        streaks,
+        spare: {},
+        scores: zero(),
+        gains: {},
+        streaks: zero(),
+        correct: zero(),
+        halved: {},
+        doubled: {},
+        ready: [],
         winnerPlayerIds: [],
       },
       currentTurnPlayerId: null,
     };
   },
   validateAction(state, playerId, action) {
-    if (state.phase === 'finished') return { valid: false, reason: 'Quiz already completed.' };
-    if (action.type === 'answer') {
-      if (state.phase !== 'answering') return { valid: false, reason: 'Question already locked.' };
-      if (!Number.isInteger(action.optionIndex) || action.optionIndex < 0 || action.optionIndex > 3) {
-        return { valid: false, reason: 'Invalid option.' };
-      }
-      if (state.answers[state.currentQuestionIndex]?.[playerId] !== undefined) {
-        return { valid: false, reason: 'You already answered this question.' };
-      }
-      return { valid: true };
-    }
+    const no = (reason: string) => ({ valid: false, reason });
+    if (state.phase === 'finished') return no('The quiz is over.');
+    if (!state.playerOrder.includes(playerId)) return no('You are watching this one.');
+    if (action.type === 'next') return state.phase === 'reveal' && !state.ready.includes(playerId) ? { valid: true } : no('Waiting for the others.');
+    if (state.phase !== 'answering') return no('Time is up for this question.');
+    if (state.answers[state.currentQuestionIndex]?.[playerId] !== undefined) return no('You already answered this question.');
+    if (action.type === 'halve') return state.halved[playerId] ? no('You have used your fifty-fifty.') : { valid: true };
+    if (action.type === 'double') return state.doubled[playerId] !== undefined ? no('You have used your double.') : { valid: true };
+    if (action.type !== 'answer') return no('Unknown quiz action.');
+    if (![0, 1, 2, 3].includes(action.optionIndex)) return no('Invalid option.');
+    const half = state.halved[playerId];
+    return half?.q === state.currentQuestionIndex && half.hide.includes(action.optionIndex) ? no('That answer is out.') : { valid: true };
+  },
+  applyAction(state, playerId, action, _config, rng, now = Date.now()) {
+    const at = state.currentQuestionIndex;
     if (action.type === 'next') {
-      return { valid: true };
+      const ready = [...state.ready, playerId];
+      return ready.length >= state.playerOrder.length ? advance(state, now) : going({ ...state, ready });
     }
-    return { valid: false, reason: 'Unknown quiz action.' };
-  },
-  applyAction(state, playerId, action) {
-    const qIdx = state.currentQuestionIndex;
-    const q = state.questions[qIdx]!;
-
-    if (action.type === 'answer') {
-      const roundAns = { ...(state.answers[qIdx] ?? {}), [playerId]: action.optionIndex };
-      const allAnswered = state.playerOrder.every((pid) => roundAns[pid] !== undefined);
-      const answers = { ...state.answers, [qIdx]: roundAns };
-
-      if (!allAnswered) {
-        return {
-          state: { ...state, answers },
-          winnerPlayerIds: [],
-          isDraw: false,
-          completed: false,
-          currentTurnPlayerId: null,
-        };
-      }
-
-      // Score everyone once all answered
-      const scores = { ...state.scores };
-      const streaks = { ...state.streaks };
-      for (const pid of state.playerOrder) {
-        if (roundAns[pid] === q.correctIndex) {
-          const streak = (streaks[pid] ?? 0) + 1;
-          streaks[pid] = streak;
-          scores[pid] = (scores[pid] ?? 0) + 100 + Math.min(3, streak - 1) * 25;
-        } else {
-          streaks[pid] = 0;
-        }
-      }
-
-      return {
-        state: { ...state, answers, scores, streaks, phase: 'reveal' },
-        winnerPlayerIds: [],
-        isDraw: false,
-        completed: false,
-        currentTurnPlayerId: null,
-      };
+    if (action.type === 'double') return going({ ...state, doubled: { ...state.doubled, [playerId]: at } });
+    if (action.type === 'halve') {
+      const wrong = [0, 1, 2, 3].filter((i) => i !== state.questions[at]!.correctIndex);
+      wrong.splice(rng ? rng.int(0, 3) : 0, 1);
+      return going({ ...state, halved: { ...state.halved, [playerId]: { q: at, hide: wrong } } });
     }
-
-    // action.type === 'next': if still answering, score whoever answered & reveal first
-    if (state.phase === 'answering') {
-      const roundAns = state.answers[qIdx] ?? {};
-      const scores = { ...state.scores };
-      const streaks = { ...state.streaks };
-      for (const pid of state.playerOrder) {
-        if (roundAns[pid] === q.correctIndex) {
-          const streak = (streaks[pid] ?? 0) + 1;
-          streaks[pid] = streak;
-          scores[pid] = (scores[pid] ?? 0) + 100 + Math.min(3, streak - 1) * 25;
-        } else {
-          streaks[pid] = 0;
-        }
-      }
-      return {
-        state: { ...state, scores, streaks, phase: 'reveal' },
-        winnerPlayerIds: [],
-        isDraw: false,
-        completed: false,
-        currentTurnPlayerId: null,
-      };
-    }
-
-    // Advance from reveal to next question or finish
-    const nextIdx = qIdx + 1;
-    if (nextIdx >= state.questions.length) {
-      const top = Math.max(...Object.values(state.scores));
-      const winners = Object.entries(state.scores)
-        .filter(([, s]) => s === top)
-        .map(([id]) => id);
-      return {
-        state: { ...state, phase: 'finished', winnerPlayerIds: winners },
-        winnerPlayerIds: winners,
-        isDraw: winners.length > 1,
-        completed: true,
-        currentTurnPlayerId: null,
-      };
-    }
-
-    return {
-      state: { ...state, currentQuestionIndex: nextIdx, phase: 'answering' },
-      winnerPlayerIds: [],
-      isDraw: false,
-      completed: false,
-      currentTurnPlayerId: null,
+    const given = { ...state.answers[at], [playerId]: action.optionIndex };
+    const next: QuizBattleState = {
+      ...state,
+      answers: { ...state.answers, [at]: given },
+      spare: { ...state.spare, [playerId]: state.endsAt === null ? 0 : Math.max(0, Math.min(state.answerSeconds, (state.endsAt - now) / 1000)) },
     };
+    return going(state.playerOrder.every((id) => given[id] !== undefined) ? reveal(next, now) : next);
   },
-  /** Never expose correctIndex or fact of an unanswered active/future question over multiplayer sockets! */
+  deadline: (state) => (state.phase === 'finished' ? null : state.endsAt),
+  onDeadline: (state, _config, now) => (state.phase === 'answering' ? going(reveal(state, now)) : advance(state, now)),
+  /** Nobody is sent an answer, a coming question or what the others chose before the reveal */
   sanitizeStateForPlayer(state, playerId) {
-    const cur = state.currentQuestionIndex;
-    const sanitizedQuestions = state.questions.map((q, idx) => {
-      const revealed = idx < cur || (idx === cur && state.phase !== 'answering');
-      if (revealed) return q;
-      return { ...q, correctIndex: -1, fact: '' };
-    });
-    const sanitizedAnswers: Record<number, Record<string, number>> = {};
-    for (const [k, map] of Object.entries(state.answers)) {
-      const idx = Number(k);
-      if (idx < cur || (idx === cur && state.phase !== 'answering')) {
-        sanitizedAnswers[idx] = map;
-      } else {
-        sanitizedAnswers[idx] = map[playerId] !== undefined ? { [playerId]: map[playerId]! } : {};
-      }
-    }
+    const at = state.currentQuestionIndex;
+    const open = state.phase === 'answering';
+    const mine = state.answers[at]?.[playerId];
     return {
       ...state,
-      questions: sanitizedQuestions,
-      answers: sanitizedAnswers,
+      questions: state.questions.map((q, i) =>
+        i < at || (i === at && !open) ? q
+          : i === at ? { ...q, correctIndex: -1, fact: '' }
+            : { id: `q${i}`, category: q.category, prompt: '', options: ['', '', '', ''], correctIndex: -1, fact: '' }),
+      // The others only learn that somebody has answered
+      answers: open ? { ...state.answers, [at]: { ...Object.fromEntries(Object.keys(state.answers[at] ?? {}).map((id) => [id, -1])), ...(mine === undefined ? {} : { [playerId]: mine }) } } : state.answers,
+      halved: Object.fromEntries(Object.entries(state.halved).map(([id, h]) => [id, id === playerId || h.q < at || !open ? h : { ...h, hide: [] }])),
     };
+  },
+  getBotAction(state, botId, difficulty, _config, rng) {
+    const at = state.currentQuestionIndex;
+    if (state.phase === 'reveal') return state.ready.includes(botId) ? null : { type: 'next' };
+    if (state.phase !== 'answering' || state.answers[at]?.[botId] !== undefined) return null;
+    const right = state.questions[at]!.correctIndex;
+    if (rng.int(0, 100) < { easy: 40, medium: 60, hard: 78, difficult: 92 }[difficulty]) return { type: 'answer', optionIndex: right };
+    return { type: 'answer', optionIndex: (right + rng.int(1, 4)) % 4 };
   },
 };

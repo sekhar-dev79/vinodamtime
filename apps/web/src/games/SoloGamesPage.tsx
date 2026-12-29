@@ -13,13 +13,13 @@ import { MinesweeperGameView } from './MinesweeperGameView';
 import { SlidingPuzzleGameView } from './SlidingPuzzleGameView';
 import { SudokuGameView } from './SudokuGameView';
 import {
-  SoloBattle2048,
   SoloCarrom,
   SoloLudo,
-  SoloMazeRace,
-  SoloQuizBattle,
-  SoloWordHunt,
 } from './solo/BoardGames';
+import { SoloBattle2048 } from './solo/SoloBattle2048';
+import { SoloMazeRace } from './solo/SoloMazeRace';
+import { SoloQuizBattle } from './solo/SoloQuizBattle';
+import { SoloWordHunt } from './solo/SoloWordHunt';
 import { SoloColorRush } from './solo/SoloColorRush';
 import { SoloMemoryMatch } from './solo/SoloMemoryMatch';
 import { SoloNumberRush } from './solo/SoloNumberRush';

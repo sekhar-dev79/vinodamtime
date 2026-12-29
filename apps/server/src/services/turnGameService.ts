@@ -159,7 +159,7 @@ export class TurnGameService {
     }
 
     const rng = createNodeCsprng();
-    const res = mod.applyAction(game.genericState ?? {}, playerId, action, game.config, rng);
+    const res = mod.applyAction(game.genericState ?? {}, playerId, action, game.config, rng, Date.now());
     const updated = await this.save(game, res);
     // Talking to the other player (a draw offer, say) while it is someone's move does not restart their clock
     const running = this.turns.get(gameId);
@@ -207,10 +207,14 @@ export class TurnGameService {
   /** Who the table is waiting for, and why it will not wait forever */
   private async waitingFor(game: GameRecord): Promise<{ why: 'bot' | 'away' | 'clock'; delay: number } | null> {
     const turn = game.currentTurnPlayerId;
-    if (game.status !== 'IN_PROGRESS' || !turn || !turnGameRegistry.get(game.gameType)?.getBotAction) return null;
+    const mod = turnGameRegistry.get(game.gameType);
+    const ends = mod?.deadline?.(game.genericState ?? {}) ?? null;
+    if (game.status !== 'IN_PROGRESS' || (ends === null && (!turn || !mod?.getBotAction))) return null;
     const members = await this.store.listMemberships(game.roomCode);
     // Nobody is watching: leave the table exactly as it is
     if (!members.some((m) => m.isConnected && game.playerOrder.includes(m.playerId))) return null;
+    if (ends !== null) return { why: 'clock', delay: Math.max(0, ends - Date.now()) };
+    if (!turn) return null;
     // A finished round stays up long enough to be seen
     const pause = game.genericState?.roundResult ? 2600 : BOT_PAUSE_MS[game.gameType] ?? 1000;
     if (isBot(turn)) return { why: 'bot', delay: pause };
@@ -228,16 +232,22 @@ export class TurnGameService {
     if (wait && endsAt !== null) wait.delay = Math.max(0, endsAt - Date.now());
     this.clearTurn(game.gameId);
     if (!wait) return;
-    const timer = setTimeout(() => void this.standIn(game.gameId, game.stateVersion, game.currentTurnPlayerId!).catch(() => {}), wait.delay);
+    const timer = setTimeout(() => void this.standIn(game.gameId, game.stateVersion, game.currentTurnPlayerId).catch(() => {}), wait.delay);
     timer.unref();
     this.turns.set(game.gameId, { timer, why: wait.why, endsAt: wait.why === 'bot' ? null : Date.now() + wait.delay });
   }
 
-  private async standIn(gameId: string, version: number, turn: string): Promise<void> {
+  private async standIn(gameId: string, version: number, turn: string | null): Promise<void> {
     await this.withGameLock(gameId, async () => {
       const game = await this.store.getGame(gameId);
       if (!game || game.stateVersion !== version || game.status !== 'IN_PROGRESS' || game.currentTurnPlayerId !== turn) return;
       const mod = turnGameRegistry.get(game.gameType)!;
+      if (turn === null) {
+        const updated = await this.save(game, mod.onDeadline!(game.genericState ?? {}, game.config, Date.now()));
+        await this.schedule(updated);
+        await this.onAutoMove(updated);
+        return;
+      }
       const rng = createNodeCsprng();
       const action = mod.getBotAction!(game.genericState ?? {}, turn, 'medium', game.config, rng);
       if (!action || !mod.validateAction(game.genericState ?? {}, turn, action, game.config).valid) return;

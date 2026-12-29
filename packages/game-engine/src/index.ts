@@ -89,7 +89,12 @@ export interface GameModule<TConfig = Record<string, unknown>, TState = Record<s
     action: TAction,
     config: TConfig,
     rng?: RandomSource,
+    /** The time on the clock that `deadline` is measured against */
+    now?: number,
   ) => GameActionResult<TState>;
+  /** When the game moves on by itself, whoever is playing, or null if it waits for the players */
+  deadline?: (state: TState) => number | null;
+  onDeadline?: (state: TState, config: TConfig, now: number) => GameActionResult<TState>;
   sanitizeStateForPlayer?: (state: TState, playerId: string) => unknown;
   getBotAction?: (
     state: TState,

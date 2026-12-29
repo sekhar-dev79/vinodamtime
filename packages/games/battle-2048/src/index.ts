@@ -1,30 +1,47 @@
 import { z } from 'zod';
 import type { RandomSource } from '@vinodam/fairness';
-import type { GameModule } from '@vinodam/game-engine';
+import type { GameActionResult, GameModule } from '@vinodam/game-engine';
+import { choose2048Move } from './bot.js';
+import { hasAny2048Move, slide2048Grid, type Dir2048 } from './grid.js';
 
-export type Dir2048 = 'U' | 'D' | 'L' | 'R';
+export { hasAny2048Move, slide2048Grid, type Dir2048 } from './grid.js';
+export { choose2048Move } from './bot.js';
 
 export interface Board2048PlayerState {
-  grid: number[]; // length 16 (row-major 4×4, 0 = empty)
+  /** Row by row, 0 = empty */
+  grid: number[];
   score: number;
   maxTile: number;
   moves: number;
+  /** Nothing can move any more, or the goal is reached */
   done: boolean;
   reachedTarget: boolean;
 }
 
 export const battle2048ConfigSchema = z.object({
-  targetTile: z.union([z.literal(512), z.literal(1024), z.literal(2048)]).default(2048),
+  /** 0 plays on until the board is full */
+  targetTile: z.union([z.literal(0), z.literal(512), z.literal(1024), z.literal(2048)]).default(2048),
+  size: z.union([z.literal(4), z.literal(5)]).default(4),
+  timeLimit: z.number().int().min(0).max(900).default(0),
 });
 
 export type Battle2048Config = z.infer<typeof battle2048ConfigSchema>;
 
+interface Spawn {
+  pick: number;
+  value: 2 | 4;
+}
+
 export interface Battle2048State {
   playerOrder: string[];
   targetTile: number;
-  /** Shared spawn queue of { slotOffset, value } so every player plays with equivalent luck! */
-  spawnQueue: Array<{ slotPick: number; value: 2 | 4 }>;
+  size: number;
+  /** Everyone gets the same new tiles in the same order. Players only see the next few, enough to move without waiting. */
+  seed: number | null;
+  upcoming: { from: number; spawns: Spawn[] } | null;
   boards: Record<string, Board2048PlayerState>;
+  endsAt: number | null;
+  completed: boolean;
   winnerPlayerIds: string[];
 }
 
@@ -33,123 +50,65 @@ export interface Battle2048Action {
   dir: Dir2048;
 }
 
-function slideLineLeft(line: number[]): { line: number[]; gained: number; changed: boolean } {
-  const compact = line.filter((v) => v !== 0);
-  const out: number[] = [];
-  let gained = 0;
-  for (let i = 0; i < compact.length; i++) {
-    if (i + 1 < compact.length && compact[i] === compact[i + 1]) {
-      const merged = compact[i]! * 2;
-      out.push(merged);
-      gained += merged;
-      i++;
-    } else {
-      out.push(compact[i]!);
-    }
-  }
-  while (out.length < 4) out.push(0);
-  const changed = out.some((v, idx) => v !== line[idx]);
-  return { line: out, gained, changed };
+const AHEAD = 8;
+
+/** The n-th new tile of a match */
+function spawnAt(state: Pick<Battle2048State, 'seed' | 'upcoming'>, n: number): Spawn | undefined {
+  if (state.seed === null) return state.upcoming?.spawns[n - state.upcoming.from];
+  let x = (state.seed + Math.imul(n + 1, 0x9e3779b9)) | 0;
+  x = Math.imul(x ^ (x >>> 16), 0x21f0aaad);
+  x = Math.imul(x ^ (x >>> 15), 0x735a2d97);
+  x = (x ^ (x >>> 15)) >>> 0;
+  return { pick: x >>> 8, value: x % 10 === 0 ? 4 : 2 };
 }
 
-export function slide2048Grid(
-  gridInput: ReadonlyArray<number>,
-  dir: Dir2048,
-): { grid: number[]; gained: number; changed: boolean } {
-  const g = gridInput.slice();
-  let gained = 0;
-  let changed = false;
-
-  for (let k = 0; k < 4; k++) {
-    let indices: number[];
-    if (dir === 'L') indices = [k * 4, k * 4 + 1, k * 4 + 2, k * 4 + 3];
-    else if (dir === 'R') indices = [k * 4 + 3, k * 4 + 2, k * 4 + 1, k * 4];
-    else if (dir === 'U') indices = [k, k + 4, k + 8, k + 12];
-    else indices = [k + 12, k + 8, k + 4, k];
-
-    const line = indices.map((i) => g[i]!);
-    const res = slideLineLeft(line);
-    if (res.changed) changed = true;
-    gained += res.gained;
-    indices.forEach((cellIdx, pos) => {
-      g[cellIdx] = res.line[pos]!;
-    });
-  }
-  return { grid: g, gained, changed };
+function place(grid: number[], spawn: Spawn | undefined): void {
+  const empties = grid.flatMap((v, i) => (v === 0 ? [i] : []));
+  if (spawn && empties.length > 0) grid[empties[spawn.pick % empties.length]!] = spawn.value;
 }
 
-export function hasAny2048Move(grid: ReadonlyArray<number>): boolean {
-  if (grid.some((v) => v === 0)) return true;
-  for (let r = 0; r < 4; r++) {
-    for (let c = 0; c < 4; c++) {
-      const v = grid[r * 4 + c]!;
-      if (c < 3 && grid[r * 4 + c + 1] === v) return true;
-      if (r < 3 && grid[(r + 1) * 4 + c] === v) return true;
-    }
-  }
-  return false;
-}
-
-function spawnFromQueue(grid: number[], spawnQueue: ReadonlyArray<{ slotPick: number; value: 2 | 4 }>, moveIdx: number): void {
-  const empties = grid.map((v, i) => (v === 0 ? i : -1)).filter((i) => i >= 0);
-  if (empties.length === 0) return;
-  const entry = spawnQueue[moveIdx % spawnQueue.length]!;
-  const chosenCell = empties[entry.slotPick % empties.length]!;
-  grid[chosenCell] = entry.value;
-}
-
-function makeSpawnQueue(rng: RandomSource, len = 256): Array<{ slotPick: number; value: 2 | 4 }> {
-  const q: Array<{ slotPick: number; value: 2 | 4 }> = [];
-  for (let i = 0; i < len; i++) {
-    q.push({
-      slotPick: rng.int(0, 16),
-      value: rng.int(0, 10) === 0 ? 4 : 2,
-    });
-  }
-  return q;
-}
+const settle = (state: Battle2048State): GameActionResult<Battle2048State> => {
+  const boards = state.playerOrder.map((id) => ({ id, ...state.boards[id]! }));
+  const reached = boards.filter((b) => b.reachedTarget);
+  const pool = reached.length > 0 ? reached : boards;
+  const best = Math.max(...pool.map((b) => b.score));
+  const winnerPlayerIds = pool.filter((b) => b.score === best).map((b) => b.id);
+  return { state: { ...state, completed: true, winnerPlayerIds }, winnerPlayerIds, isDraw: winnerPlayerIds.length > 1, completed: true, currentTurnPlayerId: null };
+};
 
 export const battle2048Module: GameModule<Battle2048Config, Battle2048State, Battle2048Action> = {
   id: 'battle-2048',
   name: '2048 Battle',
   description: 'Merge matching tiles from equivalent starts to outscore family members.',
-  version: '1.0.0',
+  version: '2.0.0',
   supportedModes: ['online_private', 'solo', 'offline'],
   minPlayers: 1,
   maxPlayers: 10,
   offlineCapable: true,
   instructions: [
-    'Swipe or press arrow/WASD keys to slide all tiles in one direction.',
-    'Matching tiles merge into double their value (e.g., 2+2=4, 4+4=8).',
-    'In multiplayer, everyone starts with the exact same board and tile queue for fair competition!',
+    'Swipe or press the arrow keys to slide every tile one way.',
+    'Equal tiles merge into one worth double.',
+    'With other players, everyone starts from the same board and gets the same new tiles. First to the goal wins, or the best score if nobody gets there.',
   ],
-  defaultConfig: { targetTile: 2048 },
+  defaultConfig: { targetTile: 2048, size: 4, timeLimit: 0 },
   configSchema: battle2048ConfigSchema,
   createInitialState(config, ctx) {
-    const spawnQueue = makeSpawnQueue(ctx.rng, 256);
-    const startGrid = Array<number>(16).fill(0);
-    spawnFromQueue(startGrid, spawnQueue, 0);
-    spawnFromQueue(startGrid, spawnQueue, 1);
-    const startMax = Math.max(...startGrid);
-
-    const boards: Record<string, Board2048PlayerState> = {};
-    ctx.playerIds.forEach((p) => {
-      boards[p] = {
-        grid: startGrid.slice(),
-        score: 0,
-        maxTile: startMax,
-        moves: 0,
-        done: false,
-        reachedTarget: false,
-      };
-    });
-
+    const size = config.size ?? 4;
+    const seed = ctx.rng.int(0, 0x7fffffff);
+    const grid = Array<number>(size * size).fill(0);
+    place(grid, spawnAt({ seed, upcoming: null }, 0));
+    place(grid, spawnAt({ seed, upcoming: null }, 1));
+    const board: Board2048PlayerState = { grid, score: 0, maxTile: Math.max(...grid), moves: 0, done: false, reachedTarget: false };
     return {
       state: {
         playerOrder: [...ctx.playerIds],
         targetTile: config.targetTile,
-        spawnQueue,
-        boards,
+        size,
+        seed,
+        upcoming: null,
+        boards: Object.fromEntries(ctx.playerIds.map((p) => [p, { ...board, grid: grid.slice() }])),
+        endsAt: config.timeLimit ? Date.parse(ctx.nowIso) + config.timeLimit * 1000 : null,
+        completed: false,
         winnerPlayerIds: [],
       },
       currentTurnPlayerId: null,
@@ -157,49 +116,37 @@ export const battle2048Module: GameModule<Battle2048Config, Battle2048State, Bat
   },
   validateAction(state, playerId, action) {
     const b = state.boards[playerId];
-    if (!b) return { valid: false, reason: 'Player board not found.' };
-    if (b.done) return { valid: false, reason: 'Your board is finished.' };
-    if (action.type !== 'move') return { valid: false, reason: 'Invalid action.' };
-    const test = slide2048Grid(b.grid, action.dir);
-    if (!test.changed) return { valid: false, reason: 'No tiles can move that way.' };
-    return { valid: true };
+    if (!b) return { valid: false, reason: 'You are watching this one.' };
+    if (state.completed || b.done) return { valid: false, reason: 'Your board is finished.' };
+    if (action.type !== 'move' || !['U', 'D', 'L', 'R'].includes(action.dir)) return { valid: false, reason: 'Invalid action.' };
+    if (!slide2048Grid(b.grid, action.dir).changed) return { valid: false, reason: 'No tiles can move that way.' };
+    // The view from a player's own screen ends where the tiles they know about do
+    return spawnAt(state, b.moves + 2) ? { valid: true } : { valid: false, reason: 'Waiting for the next tile.' };
   },
   applyAction(state, playerId, action) {
     const b = state.boards[playerId]!;
-    const slid = slide2048Grid(b.grid, action.dir);
-    if (!slid.changed) {
-      return { state, winnerPlayerIds: [], isDraw: false, completed: false, currentTurnPlayerId: null };
-    }
-    const nextGrid = slid.grid;
-    const moves = b.moves + 1;
-    spawnFromQueue(nextGrid, state.spawnQueue, moves + 1);
-    const score = b.score + slid.gained;
-    const maxTile = Math.max(...nextGrid);
-    const reachedTarget = maxTile >= state.targetTile;
-    const done = reachedTarget || !hasAny2048Move(nextGrid);
-
-    const boards = {
-      ...state.boards,
-      [playerId]: { grid: nextGrid, score, maxTile, moves, done, reachedTarget },
-    };
-
-    const completed = reachedTarget || state.playerOrder.every((p) => boards[p]!.done);
-    let winnerPlayerIds: string[] = [];
-    if (completed) {
-      if (reachedTarget) {
-        winnerPlayerIds = [playerId];
-      } else {
-        const best = Math.max(...state.playerOrder.map((p) => boards[p]!.score));
-        winnerPlayerIds = state.playerOrder.filter((p) => boards[p]!.score === best);
-      }
-    }
-
-    return {
-      state: { ...state, boards, winnerPlayerIds },
-      winnerPlayerIds,
-      isDraw: completed && winnerPlayerIds.length > 1,
-      completed,
-      currentTurnPlayerId: null,
-    };
+    const { grid, gained } = slide2048Grid(b.grid, action.dir);
+    place(grid, spawnAt(state, b.moves + 2));
+    const maxTile = Math.max(...grid);
+    const reachedTarget = state.targetTile > 0 && maxTile >= state.targetTile;
+    const mine: Board2048PlayerState = { grid, score: b.score + gained, maxTile, moves: b.moves + 1, done: reachedTarget || !hasAny2048Move(grid), reachedTarget };
+    const next: Battle2048State = { ...state, boards: { ...state.boards, [playerId]: mine } };
+    const playing = state.playerOrder.filter((id) => !next.boards[id]!.done);
+    // The last board still moving wins as soon as it is ahead of the ones that filled up
+    const lastAhead = state.playerOrder.length > 1 && playing.length === 1
+      && state.playerOrder.every((id) => id === playing[0] || next.boards[id]!.score < next.boards[playing[0]!]!.score);
+    if (reachedTarget || playing.length === 0 || lastAhead) return settle(next);
+    return { state: next, winnerPlayerIds: [], isDraw: false, completed: false, currentTurnPlayerId: null };
+  },
+  deadline: (state) => (state.completed ? null : state.endsAt),
+  onDeadline: (state) => settle(state),
+  sanitizeStateForPlayer(state, playerId) {
+    const from = (state.boards[playerId]?.moves ?? 0) + 2;
+    return { ...state, seed: null, upcoming: { from, spawns: Array.from({ length: AHEAD }, (_, i) => spawnAt(state, from + i)!) } };
+  },
+  getBotAction(state, botId, difficulty, _config, rng: RandomSource) {
+    const b = state.boards[botId]!;
+    const dir = state.completed || b.done ? null : choose2048Move(b.grid, difficulty, rng);
+    return dir && { type: 'move', dir };
   },
 };

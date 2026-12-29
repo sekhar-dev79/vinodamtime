@@ -1,11 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
-import { resolveStraightLineCells, type WordHuntAction, type WordHuntState } from '@vinodam/game-word-hunt';
-import { Badge, cn } from '@vinodam/ui';
+import { resolveStraightLineCells, wordOnLine, type WordHuntAction, type WordHuntState } from '@vinodam/game-word-hunt';
+import { cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
-import { useOptionalStage } from '../stage/GameStage';
-import { useAppStore } from '../state/useAppStore';
+import { DuelTable, gridKeyDown } from './DuelTable';
+import { RaceBar, raceTones } from './RaceBar';
 
 type WordThemeId = 'classic' | 'parchment' | 'midnight' | 'emerald' | 'rose';
 
@@ -127,229 +127,167 @@ const WORD_THEME_OPTIONS = WORD_THEME_IDS.map((id) => ({
 export interface WordHuntGameViewProps {
   state: WordHuntState;
   playerName: (id: string) => string;
+  myPlayerId: string;
   canAct: boolean;
   onAction: (action: WordHuntAction) => void;
+  /** A square to point at */
+  hint?: number | null;
+  tools?: React.ReactNode;
 }
 
-export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({
-  state,
-  playerName,
-  canAct,
-  onAction,
-}) => {
-  const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+export const WordHuntGameView: React.FC<WordHuntGameViewProps> = ({ state, playerName, myPlayerId, canAct, onAction, hint = null, tools }) => {
   const [themeId, setThemeId] = useBoardTheme<WordThemeId>('vt_wordhunt_theme_v1', WORD_THEME_IDS, 'classic');
   const pal = WORD_THEMES[themeId];
-  const onStage = useOptionalStage() !== null;
-  const dragRef = useRef<{ from: number; to: number } | null>(null);
-  const [startIdx, setStartIdx] = useState<number | null>(null);
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const prevFoundRef = useRef(state.foundCount);
+  const n = state.gridSize;
+  const tones = raceTones(state.playerOrder, myPlayerId);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ from: number; id: number } | null>(null);
+  const [picked, setPicked] = useState<{ from: number; to: number } | null>(null);
+  const [miss, setMiss] = useState<number[] | null>(null);
+  const prevFound = useRef(state.foundCount);
 
   useEffect(() => {
-    if (state.foundCount > prevFoundRef.current) {
-      if (state.foundCount >= state.words.length) audioManager.playSfx('winner');
-      else audioManager.playSfx('word');
-    }
-    prevFoundRef.current = state.foundCount;
-  }, [state.foundCount, state.words.length]);
+    if (state.foundCount > prevFound.current) audioManager.playSfx(state.completed ? 'winner' : 'word', 1 + (state.foundCount / state.words.length) * 0.3);
+    prevFound.current = state.foundCount;
+  }, [state.foundCount, state.completed, state.words.length]);
+  useEffect(() => {
+    if (!miss) return undefined;
+    const t = setTimeout(() => setMiss(null), 380);
+    return () => clearTimeout(t);
+  }, [miss]);
 
-  const foundCellSet = useMemo(() => {
-    const s = new Set<number>();
-    state.words.forEach((w) => {
-      if (w.foundBy) w.cells.forEach((c) => s.add(c));
-    });
-    return s;
-  }, [state.words]);
-
-  const previewSet = useMemo(() => {
-    if (startIdx === null) return new Set<number>();
-    if (hoverIdx === null) return new Set<number>([startIdx]);
-    const line = resolveStraightLineCells(state.gridSize, startIdx, hoverIdx);
-    return new Set<number>(line ?? [startIdx]);
-  }, [startIdx, hoverIdx, state.gridSize]);
+  const line = picked ? resolveStraightLineCells(n, picked.from, picked.to) ?? [picked.from] : [];
+  const spelled = line.map((i) => state.grid[i]).join('');
 
   const claim = (from: number, to: number) => {
-    const line = resolveStraightLineCells(state.gridSize, from, to) ?? [];
-    const text = line.map((i) => state.grid[i]).join('');
-    const reversed = line.slice().reverse().map((i) => state.grid[i]).join('');
-    if (!state.words.some((w) => !w.foundBy && (w.word === text || w.word === reversed))) audioManager.playSfx('error');
-    onAction({ type: 'claim_word', startIdx: from, endIdx: to });
-    setStartIdx(null);
-    setHoverIdx(null);
+    const cells = resolveStraightLineCells(n, from, to);
+    setPicked(null);
+    if (!cells || cells.length < 2) return;
+    if (wordOnLine(state, cells)) onAction({ type: 'claim_word', startIdx: from, endIdx: to });
+    else {
+      audioManager.playSfx('error');
+      setMiss(cells);
+    }
   };
-
-  const cellFromPoint = (x: number, y: number): number | null => {
-    const cell = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-cell]');
-    return cell ? Number(cell.dataset.cell) : null;
+  /** The square under a point, or the nearest one when the finger strays off the edge */
+  const cellAt = (e: React.PointerEvent) => {
+    const r = boardRef.current!.getBoundingClientRect();
+    const at = (v: number, from: number, span: number) => Math.max(0, Math.min(n - 1, Math.floor(((v - from) / span) * n)));
+    return at(e.clientY, r.top, r.height) * n + at(e.clientX, r.left, r.width);
   };
-
   // Swipes are rarely perfectly straight, so pull the end onto the nearest of the eight directions
-  const snapToLine = (from: number, to: number): number => {
-    const n = state.gridSize;
+  const snap = (from: number, to: number): number => {
     const r0 = Math.floor(from / n);
     const c0 = from % n;
     const dr = Math.floor(to / n) - r0;
     const dc = (to % n) - c0;
     const angle = Math.round(Math.atan2(dr, dc) / (Math.PI / 4)) * (Math.PI / 4);
-    const stepR = Math.round(Math.sin(angle));
-    const stepC = Math.round(Math.cos(angle));
+    const sr = Math.round(Math.sin(angle));
+    const sc = Math.round(Math.cos(angle));
     let len = Math.max(Math.abs(dr), Math.abs(dc));
     const inside = (v: number) => v >= 0 && v < n;
-    while (len > 0 && !(inside(r0 + stepR * len) && inside(c0 + stepC * len))) len--;
-    return (r0 + stepR * len) * n + c0 + stepC * len;
+    while (len > 0 && !(inside(r0 + sr * len) && inside(c0 + sc * len))) len--;
+    return (r0 + sr * len) * n + c0 + sc * len;
+  };
+  const tap = (idx: number) => {
+    if (!canAct) return;
+    if (picked?.from === idx) setPicked(null);
+    else if (picked && resolveStraightLineCells(n, picked.from, idx)) claim(picked.from, idx);
+    else {
+      audioManager.playSfx('step');
+      setPicked({ from: idx, to: idx });
+    }
   };
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    const idx = cellFromPoint(e.clientX, e.clientY);
-    if (idx === null || !canAct) return;
-    dragRef.current = { from: idx, to: idx };
-    // Touch captures the first cell by default, which would hide the cells passed over
-    (e.target as Element).releasePointerCapture?.(e.pointerId);
+  const capsule = (cells: ReadonlyArray<number>, colour: string, key: string, extra?: React.SVGProps<SVGLineElement>) => {
+    const [a, b] = [cells[0]!, cells[cells.length - 1]!];
+    return (
+      <line key={key} x1={(a % n) + 0.5} y1={Math.floor(a / n) + 0.5} x2={(b % n) + 0.5 + (a === b ? 0.001 : 0)} y2={Math.floor(b / n) + 0.5} stroke={colour} strokeWidth="0.78" strokeLinecap="round" {...extra} />
+    );
   };
-  const onPointerMove = (e: React.PointerEvent) => {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const idx = cellFromPoint(e.clientX, e.clientY);
-    if (idx === null) return;
-    const to = snapToLine(drag.from, idx);
-    if (to === drag.to) return;
-    drag.to = to;
-    setStartIdx(drag.from);
-    setHoverIdx(to);
-    audioManager.playSfx('step');
-  };
-  const onPointerUp = () => {
-    const drag = dragRef.current;
-    dragRef.current = null;
-    if (!drag) return;
-    if (drag.from !== drag.to) claim(drag.from, drag.to);
-    else handleCellTap(drag.from);
-  };
-
-  const handleCellTap = (idx: number) => {
-    if (!canAct || state.foundCount >= state.words.length) return;
-    if (startIdx === null) {
-      setStartIdx(idx);
-      setHoverIdx(idx);
-      return;
-    }
-    if (startIdx === idx) {
-      setStartIdx(null);
-      setHoverIdx(null);
-      return;
-    }
-    const line = resolveStraightLineCells(state.gridSize, startIdx, idx);
-    if (line && line.length >= 2) {
-      claim(startIdx, idx);
-    } else {
-      // Switch selection cleanly to the new cell
-      setStartIdx(idx);
-      setHoverIdx(idx);
-    }
-  };
+  const top = Math.max(...Object.values(state.scores));
 
   return (
-    <div className="vt-split">
-      {!onStage && (
-        <div className="w-full max-w-[var(--vt-board,440px)] flex items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-2">
-          <span className="text-xs sm:text-sm font-extrabold truncate">{state.lastEvent}</span>
-          <Badge tone={state.foundCount >= state.words.length ? 'success' : 'primary'}>
-            {state.foundCount}/{state.words.length}
-          </Badge>
-        </div>
-      )}
-
-      <BoardThemePills
-        options={WORD_THEME_OPTIONS}
-        value={themeId}
-        onChange={setThemeId}
-        compact
-        label="Word Hunt board style"
-      />
-
-      {/* Letter / Grapheme Grid */}
-      <div
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => { dragRef.current = null; setStartIdx(null); setHoverIdx(null); }}
-        className="vt-split-board vt-cq grid touch-none select-none gap-1 rounded-2xl border-2 p-2 shadow-2xl"
-        style={{
-          gridTemplateColumns: `repeat(${state.gridSize}, minmax(0, 1fr))`,
-          backgroundColor: pal.frameBg,
-          borderColor: pal.frameBorder,
-        }}
-      >
-        {state.grid.map((ch, idx) => {
-          const isStart = startIdx === idx;
-          const isPreview = previewSet.has(idx);
-          const isFound = foundCellSet.has(idx);
-          return (
-            <button
-              key={idx}
-              type="button"
-              data-cell={idx}
-              // Pointers are handled on the grid; a click without one comes from the keyboard
-              onClick={(e) => { if (e.detail === 0) handleCellTap(idx); }}
-              onMouseEnter={() => { if (startIdx !== null) setHoverIdx(idx); }}
-              style={{
-                backgroundColor: isStart ? pal.startBg : isPreview ? pal.previewBg : isFound ? pal.foundBg : pal.cellBg,
-                borderColor: isStart ? pal.startBg : isPreview ? pal.previewFg : isFound ? pal.foundBorder : pal.cellBorder,
-                color: isStart ? pal.startFg : isPreview ? pal.previewFg : isFound ? pal.foundFg : pal.cellFg,
-              }}
-              className={cn(
-                'aspect-square flex items-center justify-center rounded-lg border text-[5cqw] font-extrabold leading-none transition-colors duration-100',
-                isStart && 'scale-105',
-              )}
-            >
-              {ch}
-            </button>
-          );
-        })}
-      </div>
-
-      {!gameFullscreen && (
-        <p className="text-[11px] text-[var(--vt-fg-muted)] text-center">
-          Tap the <strong>first letter</strong> and then the <strong>last letter</strong> of any word (horizontal, vertical, or diagonal).
-        </p>
-      )}
-
-      {/* Word Checklist */}
-      <div className="vt-split-side vt-words flex flex-wrap justify-center gap-1.5">
-        {state.words.map((w) => (
-          <span
-            key={w.word}
-            className={cn(
-              'inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold',
-              w.foundBy
-                ? 'border-emerald-500 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200 line-through'
-                : 'border-[var(--vt-border-strong)] bg-[var(--vt-surface)] text-[var(--vt-fg)]',
-            )}
+    <DuelTable
+      skins={<BoardThemePills options={WORD_THEME_OPTIONS} value={themeId} onChange={setThemeId} compact label="Word Hunt board style" />}
+      top={<RaceBar racers={state.playerOrder.map((id) => ({ id, name: playerName(id), tone: tones[id]!, value: state.scores[id] ?? 0, leading: top > 0 && state.scores[id] === top }))} />}
+      board={
+        <div className={cn('vt-cq rounded-2xl border-2 p-[2%] shadow-2xl', miss && 'vt-shake')} style={{ backgroundColor: pal.frameBg, borderColor: pal.frameBorder }}>
+          <div
+            ref={boardRef}
+            role="group"
+            aria-label="Letters"
+            className="relative grid touch-none select-none"
+            style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, fontSize: `${(state.language === 'en' ? 58 : 46) / n}cqw`, color: pal.cellFg }}
+            onKeyDown={gridKeyDown(n)}
+            onPointerDown={(e) => {
+              if (!canAct) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              drag.current = { from: cellAt(e), id: e.pointerId };
+            }}
+            onPointerMove={(e) => {
+              const d = drag.current;
+              if (!d || d.id !== e.pointerId) return;
+              const to = snap(d.from, cellAt(e));
+              if (to === (picked?.from === d.from ? picked.to : d.from)) return;
+              audioManager.playSfx('step', 1 + Math.abs(to - d.from) / (n * n));
+              setPicked({ from: d.from, to });
+            }}
+            onPointerUp={(e) => {
+              const d = drag.current;
+              drag.current = null;
+              if (!d) return;
+              const to = snap(d.from, cellAt(e));
+              if (to === d.from) tap(d.from);
+              else claim(d.from, to);
+            }}
+            onPointerCancel={() => { drag.current = null; setPicked(null); }}
           >
-            {w.foundBy && <CheckCircle2 className="h-3 w-3 shrink-0" />}
-            <span>{w.word}</span>
-            {w.foundBy && state.playerOrder.length > 1 && (
-              <span className="no-underline text-[10px] opacity-80">({playerName(w.foundBy)})</span>
-            )}
-          </span>
-        ))}
-      </div>
-
-      {/* Live Scores */}
-      {state.playerOrder.length > 1 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 w-full max-w-[var(--vt-board,440px)]">
-          {state.playerOrder
-            .slice()
-            .sort((a, b) => (state.scores[b] ?? 0) - (state.scores[a] ?? 0))
-            .map((pid) => (
-              <div key={pid} className="flex items-center justify-between rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-1.5 text-xs">
-                <span className="font-bold truncate">{playerName(pid)}</span>
-                <span className="font-extrabold text-[var(--vt-primary)] tabular-nums">{state.scores[pid] ?? 0}</span>
-              </div>
+            <svg viewBox={`0 0 ${n} ${n}`} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+              {state.words.map((w) =>
+                w.foundBy ? capsule(w.cells, tones[w.foundBy] ?? pal.foundBg, w.word, { className: 'vt-capsule', opacity: 0.5 })
+                  // Words nobody found are shown once the time is up
+                  : state.completed && w.cells.length > 0 ? capsule(w.cells, pal.cellFg, w.word, { opacity: 0.18 }) : null)}
+              {hint !== null && <circle cx={(hint % n) + 0.5} cy={Math.floor(hint / n) + 0.5} r="0.42" fill="none" stroke="#F59E0B" strokeWidth="0.1" className="animate-pulse" />}
+              {line.length > 0 && capsule(line, pal.startBg, 'now', { opacity: 0.55 })}
+              {miss && capsule(miss, '#DC2626', 'miss', { opacity: 0.5 })}
+            </svg>
+            {state.grid.map((ch, idx) => (
+              <button
+                key={idx}
+                type="button"
+                data-cell={idx}
+                tabIndex={idx === 0 ? 0 : -1}
+                // Pointers are handled on the grid; a click without one comes from the keyboard
+                onClick={(e) => e.detail === 0 && tap(idx)}
+                aria-label={`${ch}, row ${Math.floor(idx / n) + 1}, column ${(idx % n) + 1}`}
+                className="relative flex aspect-square items-center justify-center rounded-lg font-extrabold leading-none focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-current"
+              >
+                {ch}
+              </button>
             ))}
+          </div>
         </div>
-      )}
-    </div>
+      }
+      me={null}
+      note={spelled && <span className="vt-heading text-xl tracking-wide">{spelled}</span>}
+      tools={tools}
+      log={
+        <ul className="vt-words flex flex-wrap justify-center gap-1.5" aria-label="Words to find">
+          {state.words.map((w) => (
+            <li
+              key={w.word}
+              className={cn('inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-bold', w.foundBy ? 'text-white line-through decoration-2' : 'bg-black/35 text-white')}
+              style={w.foundBy ? { background: `color-mix(in srgb, ${tones[w.foundBy]} 45%, #0b1a1d)` } : undefined}
+              title={w.foundBy ? `Found by ${playerName(w.foundBy)}` : undefined}
+            >
+              {w.foundBy && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+              {w.word}
+              {w.foundBy && <span className="sr-only"> found by {playerName(w.foundBy)}</span>}
+            </li>
+          ))}
+        </ul>
+      }
+    />
   );
 };

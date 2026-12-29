@@ -183,7 +183,7 @@ describe('All 14 Games Available & Engine Invariants', () => {
   it('Word Hunt places words accurately in EN, TE, and HI and scores valid straight lines', () => {
     for (const language of ['en', 'te', 'hi'] as const) {
       const init = wordHuntModule.createInitialState(
-        { gridSize: 8, language, category: 'mixed', wordCount: 5 },
+        { ...wordHuntModule.defaultConfig, language, wordCount: 5 },
         { playerIds: ['p1'], rng, nowIso: new Date().toISOString() },
       );
       expect(init.state.words.length).toBeGreaterThanOrEqual(4);
@@ -192,7 +192,7 @@ describe('All 14 Games Available & Engine Invariants', () => {
       const end = target.cells[target.cells.length - 1]!;
       expect(resolveStraightLineCells(8, start, end)).toEqual(target.cells);
 
-      const res = wordHuntModule.applyAction(init.state, 'p1', { type: 'claim_word', startIdx: start, endIdx: end }, { gridSize: 8, language, category: 'mixed', wordCount: 5 });
+      const res = wordHuntModule.applyAction(init.state, 'p1', { type: 'claim_word', startIdx: start, endIdx: end }, { ...wordHuntModule.defaultConfig, language, wordCount: 5 });
       expect(res.state.foundCount).toBe(1);
       expect(res.state.scores.p1).toBeGreaterThanOrEqual(10);
     }
@@ -201,7 +201,7 @@ describe('All 14 Games Available & Engine Invariants', () => {
   it('Quiz Battle has accurate bank, scores streaks, and hides answers via sanitizeStateForPlayer', () => {
     expect(QUIZ_QUESTION_BANK.length).toBeGreaterThanOrEqual(30);
     const init = quizBattleModule.createInitialState(
-      { category: 'all', questionCount: 5 },
+      { ...quizBattleModule.defaultConfig, answerSeconds: 0, questionCount: 5 },
       { playerIds: ['p1', 'p2'], rng, nowIso: new Date().toISOString() },
     );
     const sanitized = quizBattleModule.sanitizeStateForPlayer!(init.state, 'p1') as typeof init.state;
@@ -209,8 +209,8 @@ describe('All 14 Games Available & Engine Invariants', () => {
     expect(sanitized.questions[0]!.fact).toBe('');
 
     const rightOpt = init.state.questions[0]!.correctIndex;
-    const step1 = quizBattleModule.applyAction(init.state, 'p1', { type: 'answer', optionIndex: rightOpt }, { category: 'all', questionCount: 5 });
-    const step2 = quizBattleModule.applyAction(step1.state, 'p2', { type: 'answer', optionIndex: (rightOpt + 1) % 4 }, { category: 'all', questionCount: 5 });
+    const step1 = quizBattleModule.applyAction(init.state, 'p1', { type: 'answer', optionIndex: rightOpt }, { ...quizBattleModule.defaultConfig, answerSeconds: 0, questionCount: 5 });
+    const step2 = quizBattleModule.applyAction(step1.state, 'p2', { type: 'answer', optionIndex: (rightOpt + 1) % 4 }, { ...quizBattleModule.defaultConfig, answerSeconds: 0, questionCount: 5 });
     expect(step2.state.phase).toBe('reveal');
     expect(step2.state.scores.p1).toBe(100);
     expect(step2.state.scores.p2).toBe(0);
@@ -219,7 +219,7 @@ describe('All 14 Games Available & Engine Invariants', () => {
   });
 
   it('Maze Race generates guaranteed solvable perfect mazes via BFS', () => {
-    const init = mazeRaceModule.createInitialState({ size: 11 }, { playerIds: ['p1', 'p2'], rng, nowIso: new Date().toISOString() });
+    const init = mazeRaceModule.createInitialState(mazeRaceModule.defaultConfig, { playerIds: ['p1', 'p2'], rng, nowIso: new Date().toISOString() });
     const { walls, size, goalIdx } = init.state;
     const seen = new Set<number>([0]);
     const queue = [0];
@@ -246,7 +246,7 @@ describe('All 14 Games Available & Engine Invariants', () => {
     expect(noMerge.changed).toBe(false);
     expect(hasAny2048Move(noMerge.grid)).toBe(false);
 
-    const init = battle2048Module.createInitialState({ targetTile: 2048 }, { playerIds: ['p1', 'p2'], rng, nowIso: new Date().toISOString() });
+    const init = battle2048Module.createInitialState(battle2048Module.defaultConfig, { playerIds: ['p1', 'p2'], rng, nowIso: new Date().toISOString() });
     expect(init.state.boards.p1!.grid).toEqual(init.state.boards.p2!.grid);
   });
 

@@ -152,8 +152,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFD58A', keyEdge: '#93611A', keyInk: '#2B1B02', accent: '#8BE8C9',
     particles: 'dust', particleColors: ['#FFE7B8', '#BFEFE5'], pattern: 'none',
     music: { root: 53, scale: SHIVARANJANI, tempo: 72, voice: 'bell', density: 0.34 },
-    howTo: ['Swipe across a word from first letter to last.', 'Or tap the first letter, then the last.', 'Words run across, down and diagonally.'],
-    reserve: 250,
+    howTo: ['Swipe across a word, from either end.', 'Or tap the first letter, then the last.', 'Longer words are worth more, and against a rival whoever finds a word first keeps it.'],
+    reserve: 325, countdown: true,
   },
   'quiz-battle': {
     scene: 'Lights down. Spotlight up. This one is for the family name.',
@@ -161,7 +161,7 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFD447', keyEdge: '#987100', keyInk: '#271C00', accent: '#7DE3FF',
     particles: 'stars', particleColors: ['#FFE68A', '#C8C3FF'], pattern: 'beams',
     music: { root: 48, scale: KIRAVANI, tempo: 88, voice: 'soft', density: 0.4, pulse: true },
-    howTo: ['Read the question and pick one answer.', 'Correct answers score points.', 'Every answer comes with a fact worth keeping.'],
+    howTo: ['Pick one of four answers. A right one is worth 100 points, and up to 50 more if you are quick.', 'Several right in a row add a bonus.', 'Once each: fifty-fifty takes away two wrong answers, and double or drop counts the next answer twice but costs 100 if you miss.'],
     reserve: 260,
   },
   'maze-race': {
@@ -170,8 +170,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFA94D', keyEdge: '#94500A', keyInk: '#2B1500', accent: '#7FD6FF',
     particles: 'embers', particleColors: ['#FFB866', '#FF7E3D'], pattern: 'none',
     music: { root: 45, scale: MAYAMALAVAGOWLA, tempo: 84, voice: 'soft', density: 0.4, pulse: true },
-    howTo: ['Swipe, use the arrow pad, or press arrow keys.', 'Find the flag in the far corner.', 'Fewer steps make a better run.'],
-    reserve: 330,
+    howTo: ['Swipe, use the arrow pad or press the arrow keys. You run on until there is a choice to make.', 'One long drag can take several turns.', 'By torchlight you only see the cells around you and the way you came.'],
+    reserve: 330, countdown: true,
   },
   'battle-2048': {
     scene: 'Dunes at sunset. Every merge burns a little brighter.',
@@ -179,8 +179,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#FFD166', keyEdge: '#9C6A09', keyInk: '#2C1C00', accent: '#FF8C69',
     particles: 'dust', particleColors: ['#FFD9A0', '#FFB37A'], pattern: 'none',
     music: { root: 50, scale: HAMSADHWANI, tempo: 84, voice: 'bell', density: 0.36 },
-    howTo: ['Swipe or press arrow keys to slide every tile.', 'Equal tiles merge and double.', 'Reach your goal tile before the board fills up.'],
-    reserve: 330,
+    howTo: ['Swipe or press arrow keys to slide every tile.', 'Equal tiles merge and double.', 'Reach your goal tile before the board fills up, then play on if you like.', 'Against a rival you both get the same new tiles. First to the goal wins, or the better score if nobody gets there.'],
+    reserve: 290,
   },
   sudoku: {
     scene: 'A raked garden at dawn. Nine rows, nine breaths.',

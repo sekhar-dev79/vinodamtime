@@ -10,7 +10,7 @@ import { useStagePrefs } from './useStagePrefs';
 
 export type StagePhase = 'title' | 'countdown' | 'playing' | 'paused' | 'over';
 
-interface StageContextValue {
+export interface StageContextValue {
   gameId: GameId;
   phase: StagePhase;
   /** True only while the match is live. Bots, timers and key handlers must wait for it. */

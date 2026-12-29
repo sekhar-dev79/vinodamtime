@@ -53,7 +53,7 @@ describe('2048 tile tracking', () => {
         return min + (seed % (max - min));
       },
     };
-    const cfg = { targetTile: 2048 as const };
+    const cfg = battle2048Module.defaultConfig;
     for (let game = 0; game < 5; game++) {
       let state = battle2048Module.createInitialState(cfg, { playerIds: ['p'], rng, nowIso: AT }).state;
       let tiles = rebuildTiles(state.boards.p!.grid);

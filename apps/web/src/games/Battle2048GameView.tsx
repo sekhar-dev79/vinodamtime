@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import type { Battle2048Action, Battle2048State, Dir2048 } from '@vinodam/game-battle-2048';
-import { Badge } from '@vinodam/ui';
+import { cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
-import { useOptionalStage } from '../stage/GameStage';
+import { DuelTable } from './DuelTable';
 import { rebuildTiles, slideTiles, type SlidingTile } from './slideTiles';
 
 type Theme2048Id = 'classic' | 'midnight' | 'ocean' | 'forest' | 'candy';
@@ -147,184 +146,157 @@ const THEME_2048_OPTIONS = THEME_2048_IDS.map((id) => ({
   isDark: THEMES_2048[id].isDark,
 }));
 
+const KEY_DIR: Record<string, Dir2048> = { ArrowUp: 'U', w: 'U', ArrowDown: 'D', s: 'D', ArrowLeft: 'L', a: 'L', ArrowRight: 'R', d: 'R' };
+const ARROW: Record<Dir2048, string> = { U: 'M50 78V24M28 46l22-22 22 22', D: 'M50 22v54M28 54l22 22 22-22', L: 'M78 50H24M46 28 24 50l22 22', R: 'M22 50h54M54 28l22 22-22 22' };
+
 export interface Battle2048GameViewProps {
   state: Battle2048State;
   myPlayerId: string;
   playerName: (id: string) => string;
   canAct: boolean;
   onAction: (action: Battle2048Action) => void;
+  hint?: Dir2048 | null;
+  tools?: React.ReactNode;
+  /** Shown over the board, e.g. when the goal is reached */
+  overlay?: React.ReactNode;
+  best?: number;
 }
 
-export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({
-  state,
-  myPlayerId,
-  playerName,
-  canAct,
-  onAction,
-}) => {
+export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({ state, myPlayerId, playerName, canAct, onAction, hint, tools, overlay, best }) => {
   const [themeId, setThemeId] = useBoardTheme<Theme2048Id>('vt_2048_theme_v1', THEME_2048_IDS, 'classic');
   const pal = THEMES_2048[themeId];
-  const onStage = useOptionalStage() !== null;
-  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
-  const myBoard = state.boards[myPlayerId] ?? state.boards[state.playerOrder[0]!]!;
-  const [slide, setSlide] = useState<{ grid: ReadonlyArray<number>; tiles: SlidingTile[] }>(() => ({
-    grid: myBoard.grid,
-    tiles: rebuildTiles(myBoard.grid),
-  }));
-  if (slide.grid !== myBoard.grid) setSlide({ grid: myBoard.grid, tiles: slideTiles(slide.tiles, myBoard.grid) });
-  const prevScoreRef = useRef(myBoard.score);
-  const prevMovesRef = useRef(myBoard.moves);
+  const n = state.size;
+  const cell = 100 / n;
+  const swipe = useRef<{ x: number; y: number } | null>(null);
+  const mine = state.boards[myPlayerId] ?? state.boards[state.playerOrder[0]!]!;
+  const code = mine.grid.join();
+  const [slide, setSlide] = useState<{ code: string; tiles: SlidingTile[] }>(() => ({ code, tiles: rebuildTiles(mine.grid) }));
+  if (slide.code !== code) setSlide({ code, tiles: slideTiles(slide.tiles, mine.grid) });
 
+  const prev = useRef({ score: mine.score, moves: mine.moves, max: mine.maxTile });
+  const [gain, setGain] = useState<{ n: number; at: number } | null>(null);
   useEffect(() => {
-    if (myBoard.moves === prevMovesRef.current) return;
-    prevMovesRef.current = myBoard.moves;
-    if (myBoard.reachedTarget) audioManager.playSfx('winner');
-    else if (myBoard.score > prevScoreRef.current) audioManager.playSfx('merge');
+    const was = prev.current;
+    prev.current = { score: mine.score, moves: mine.moves, max: mine.maxTile };
+    if (mine.moves <= was.moves) {
+      setGain(null);
+      return;
+    }
+    const n2 = mine.score - was.score;
+    if (n2 > 0) setGain({ n: n2, at: mine.moves });
+    if (mine.reachedTarget) audioManager.playSfx('winner');
+    else if (n2 > 0) audioManager.playSfx('merge', 0.8 + Math.min(1, Math.log2(n2) / 11));
     else audioManager.playSfx('step');
-    prevScoreRef.current = myBoard.score;
-  }, [myBoard.moves, myBoard.score, myBoard.reachedTarget]);
+  }, [mine.moves, mine.score, mine.reachedTarget, mine.maxTile]);
 
+  const go = (dir: Dir2048) => {
+    if (canAct && !mine.done && state.boards[myPlayerId]) onAction({ type: 'move', dir });
+  };
+  const goRef = useRef(go);
+  goRef.current = go;
   useEffect(() => {
-    if (!canAct || myBoard.done) return;
     const onKey = (e: KeyboardEvent) => {
-      let dir: Dir2048 | null = null;
-      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') dir = 'U';
-      else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') dir = 'D';
-      else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') dir = 'L';
-      else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dir = 'R';
-      if (dir) {
-        e.preventDefault();
-        onAction({ type: 'move', dir });
-      }
+      const dir = KEY_DIR[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+      if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
+      e.preventDefault();
+      goRef.current(dir);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [canAct, myBoard.done, onAction]);
+  }, []);
 
-  const onPointerDown = (e: React.PointerEvent) => {
-    dragStartRef.current = { x: e.clientX, y: e.clientY };
-    e.currentTarget.setPointerCapture(e.pointerId);
-  };
-
-  // Fires as soon as the swipe is clear, not on release, so the board feels attached to the finger
-  const onPointerMove = (e: React.PointerEvent) => {
-    const s = dragStartRef.current;
-    if (!s || !canAct || myBoard.done) return;
-    const dx = e.clientX - s.x;
-    const dy = e.clientY - s.y;
-    if (Math.hypot(dx, dy) < 26) return;
-    dragStartRef.current = null;
-    onAction({ type: 'move', dir: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : dy > 0 ? 'D' : 'U' });
-  };
-
-  const ranked = state.playerOrder
-    .slice()
-    .sort((a, b) => (state.boards[b]?.score ?? 0) - (state.boards[a]?.score ?? 0));
+  const tileOf = (v: number) => pal.tiles[v] ?? pal.fallback;
+  const rivals = state.playerOrder.filter((id) => id !== myPlayerId).sort((a, b) => state.boards[b]!.score - state.boards[a]!.score);
+  const box = 'relative min-w-0 flex-1 rounded-xl px-2 py-1.5 text-center';
 
   return (
-    <div className="flex flex-col items-center gap-2.5 w-full">
-      <BoardThemePills
-        options={THEME_2048_OPTIONS}
-        value={themeId}
-        onChange={setThemeId}
-        compact
-        label="2048 board style"
-      />
-
-      {/* Header Metrics */}
-      <div className="w-full max-w-[var(--vt-board,360px)] flex items-center justify-between gap-2">
-        <div className="rounded-xl px-3 py-1.5 text-center" style={{ backgroundColor: pal.hudBg, color: pal.hudFg }}>
-          <span className="block text-[9px] font-bold uppercase opacity-85">Score</span>
-          <span className="font-display text-lg font-extrabold tabular-nums">{myBoard.score}</span>
+    <DuelTable
+      skins={<BoardThemePills options={THEME_2048_OPTIONS} value={themeId} onChange={setThemeId} compact label="2048 board style" />}
+      top={
+        <div className="flex gap-2" style={{ color: pal.hudFg }}>
+          {([['Score', mine.score.toLocaleString()], state.targetTile ? ['Goal', state.targetTile] : ['Biggest', mine.maxTile], ...(best ? [['Best', Math.max(best, mine.score).toLocaleString()]] : [])] as const).map(([label, value], i) => (
+            <div key={label} className={box} style={{ backgroundColor: pal.hudBg }}>
+              <span className="block text-xs font-bold">{label}</span>
+              <span className="font-display text-xl font-extrabold leading-tight tabular-nums">{value}</span>
+              {i === 0 && gain && <span key={gain.at} className="vt-gain">+{gain.n}</span>}
+            </div>
+          ))}
         </div>
-        <Badge tone={myBoard.reachedTarget ? 'success' : myBoard.done ? 'warning' : 'primary'}>
-          {myBoard.reachedTarget ? `Reached ${state.targetTile}!` : myBoard.done ? 'No Moves Left' : `Goal: ${state.targetTile}`}
-        </Badge>
-        <div className="rounded-xl px-3 py-1.5 text-center" style={{ backgroundColor: pal.hudBg, color: pal.hudFg }}>
-          <span className="block text-[9px] font-bold uppercase opacity-85">Best Tile</span>
-          <span className="font-display text-lg font-extrabold tabular-nums">{myBoard.maxTile}</span>
-        </div>
-      </div>
-
-      {/* Classic 4×4 Board */}
-      <div
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={() => { dragStartRef.current = null; }}
-        style={{ backgroundColor: pal.boardBg }}
-        className="vt-cq w-full max-w-[var(--vt-board,360px)] aspect-square cursor-grab touch-none select-none rounded-2xl p-[2%] shadow-2xl active:cursor-grabbing"
-        role="img"
-        aria-label={`2048 board, score ${myBoard.score}, best tile ${myBoard.maxTile}`}
-      >
-        <div className="relative h-full w-full">
-          <div className="grid h-full w-full grid-cols-4 grid-rows-4">
-            {myBoard.grid.map((_, idx) => (
-              <div key={idx} className="p-[4%]">
-                <div className="h-full w-full rounded-xl" style={{ backgroundColor: (pal.tiles[0] ?? pal.fallback).bg }} />
-              </div>
-            ))}
-          </div>
-          {slide.tiles.map((tile) => {
-            const style = pal.tiles[tile.val] ?? pal.fallback;
-            return (
-              <div
-                key={tile.id}
-                className="absolute left-0 top-0 h-1/4 w-1/4 p-[1%] transition-transform duration-[110ms] ease-out"
-                style={{
-                  transform: `translate(${(tile.idx % 4) * 100}%, ${Math.floor(tile.idx / 4) * 100}%)`,
-                  zIndex: tile.ghost ? 1 : 2,
-                }}
-              >
+      }
+      board={
+        <div
+          onPointerDown={(e) => {
+            swipe.current = { x: e.clientX, y: e.clientY };
+            if (!(e.target as Element).closest('button')) e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          // Fires as soon as the swipe is clear, not on release, so the board feels attached to the finger
+          onPointerMove={(e) => {
+            const s = swipe.current;
+            if (!s) return;
+            const dx = e.clientX - s.x;
+            const dy = e.clientY - s.y;
+            if (Math.hypot(dx, dy) < 26) return;
+            swipe.current = null;
+            go(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'R' : 'L') : dy > 0 ? 'D' : 'U');
+          }}
+          onPointerUp={() => { swipe.current = null; }}
+          onPointerCancel={() => { swipe.current = null; }}
+          style={{ backgroundColor: pal.boardBg }}
+          className="vt-cq relative aspect-square cursor-grab touch-none select-none rounded-2xl p-[1.6%] shadow-2xl active:cursor-grabbing"
+        >
+          <div className="relative h-full w-full" role="img" aria-label={`Score ${mine.score}. ${Array.from({ length: n }, (_, r) => `Row ${r + 1}: ${mine.grid.slice(r * n, r * n + n).map((v) => v || 'empty').join(', ')}`).join('. ')}`}>
+            <div className="grid h-full w-full" style={{ gridTemplateColumns: `repeat(${n}, 1fr)` }}>
+              {mine.grid.map((_, i) => (
+                <div key={i} className="p-[6%]"><div className="h-full w-full rounded-xl" style={{ backgroundColor: tileOf(0).bg }} /></div>
+              ))}
+            </div>
+            {slide.tiles.map((tile) => {
+              const look = tileOf(tile.val);
+              const digits = String(tile.val).length;
+              return (
                 <div
-                  key={tile.val}
-                  style={{
-                    backgroundColor: style.bg,
-                    color: style.fg,
-                    fontSize: tile.val >= 1000 ? '7.6cqw' : tile.val >= 100 ? '9.4cqw' : '11.5cqw',
-                  }}
-                  className="vt-tile-pop flex h-full w-full items-center justify-center rounded-xl font-display font-extrabold leading-none tabular-nums shadow-sm"
+                  key={tile.id}
+                  className="absolute left-0 top-0 transition-transform duration-[110ms] ease-out"
+                  style={{ width: `${cell}%`, height: `${cell}%`, padding: `${cell * 0.06}%`, transform: `translate(${(tile.idx % n) * 100}%, ${Math.floor(tile.idx / n) * 100}%)`, zIndex: tile.ghost ? 1 : 2 }}
                 >
-                  {tile.val}
+                  <div
+                    key={tile.val}
+                    style={{ backgroundColor: look.bg, color: look.fg, fontSize: `${(digits > 4 ? 25 : digits > 3 ? 31 : digits > 2 ? 38 : 47) / n}cqw` }}
+                    className="vt-tile-pop flex h-full w-full items-center justify-center rounded-xl font-display font-extrabold leading-none tabular-nums shadow-md"
+                  >
+                    {tile.val}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+            {hint && <svg viewBox="0 0 100 100" className="vt-tile-pop pointer-events-none absolute inset-[30%] z-10 h-[40%] w-[40%]" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#0009" /><path d={ARROW[hint]} fill="none" stroke="#FFD166" strokeWidth="10" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          </div>
+          {overlay && <div className="absolute inset-0 z-20 flex items-center justify-center rounded-2xl bg-black/60 p-4">{overlay}</div>}
         </div>
-      </div>
-
-      {/* Touch Arrows */}
-      {!onStage && canAct && !myBoard.done && (
-        <div className="grid grid-cols-3 gap-2 w-48" aria-label="2048 controls">
-          <div />
-          <button type="button" aria-label="Slide Up" onClick={() => onAction({ type: 'move', dir: 'U' })} className="flex h-11 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95">
-            <ArrowUp className="h-5 w-5" />
-          </button>
-          <div />
-          <button type="button" aria-label="Slide Left" onClick={() => onAction({ type: 'move', dir: 'L' })} className="flex h-11 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95">
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <button type="button" aria-label="Slide Down" onClick={() => onAction({ type: 'move', dir: 'D' })} className="flex h-11 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95">
-            <ArrowDown className="h-5 w-5" />
-          </button>
-          <button type="button" aria-label="Slide Right" onClick={() => onAction({ type: 'move', dir: 'R' })} className="flex h-11 items-center justify-center rounded-xl border-2 border-[var(--vt-border-strong)] bg-[var(--vt-surface)] active:scale-95">
-            <ArrowRight className="h-5 w-5" />
-          </button>
-        </div>
-      )}
-
-      {state.playerOrder.length > 1 && (
-        <div className="w-full max-w-[360px] space-y-1.5">
-          {ranked.map((pid, idx) => {
-            const b = state.boards[pid]!;
-            return (
-              <div key={pid} className="flex items-center justify-between rounded-xl border border-[var(--vt-border)] bg-[var(--vt-bg)] px-3 py-1.5 text-xs">
-                <span className="font-bold">#{idx + 1} · {playerName(pid)} (max {b.maxTile})</span>
-                <span className="font-extrabold text-[var(--vt-primary)] tabular-nums">{b.score}</span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
+      }
+      me={
+        rivals.length > 0 && (
+          <ul className="flex justify-center gap-3 overflow-x-auto">
+            {rivals.map((id) => {
+              const b = state.boards[id]!;
+              return (
+                <li key={id} className="flex shrink-0 items-center gap-2 rounded-xl bg-black/35 p-1.5 pr-3">
+                  <div className="grid w-[72px] shrink-0 gap-[2px] rounded-md p-[3px]" style={{ gridTemplateColumns: `repeat(${n}, 1fr)`, backgroundColor: pal.boardBg }} aria-hidden="true">
+                    {b.grid.map((v, i) => <span key={i} className="flex aspect-square items-center justify-center rounded-[3px]" style={{ backgroundColor: tileOf(v).bg }} />)}
+                  </div>
+                  <p className="text-sm font-bold leading-tight text-white">
+                    <span className="block max-w-[7rem] truncate">{playerName(id)}</span>
+                    <span className={cn('block font-display text-lg tabular-nums', b.score > mine.score && 'text-[var(--vt-accent)]')}>{b.score.toLocaleString()}</span>
+                    <span className="block text-white/85">{b.done && !b.reachedTarget ? 'Board full' : `Biggest ${b.maxTile}`}</span>
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        )
+      }
+      note={mine.done && !mine.reachedTarget && !state.completed ? 'Your board is full. The others play on.' : null}
+      tools={tools}
+    />
   );
 };

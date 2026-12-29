@@ -58,11 +58,25 @@ export const MATCH_OPTIONS: Partial<Record<GameId, ReadonlyArray<MatchOption>>> 
     TURN_TIME,
   ],
   'word-hunt': [
-    { key: 'category', label: 'Words about', choices: [{ value: 'mixed', label: 'Everything' }, { value: 'festivals', label: 'Festivals' }, { value: 'family', label: 'Family' }, { value: 'nature', label: 'Nature' }, { value: 'india', label: 'India' }] },
+    { key: 'category', label: 'Words about', choices: [{ value: 'mixed', label: 'Everything' }, { value: 'festivals', label: 'Festivals' }, { value: 'family', label: 'Family' }, { value: 'nature', label: 'Nature' }, { value: 'india', label: 'India' }, { value: 'food', label: 'Food' }, { value: 'animals', label: 'Animals' }] },
+    { key: 'gridSize', label: 'Grid', choices: [{ value: 10, label: '10×10, 9 words' }, { value: 8, label: '8×8, 6 words' }, { value: 12, label: '12×12, 12 words' }] },
+    { key: 'level', label: 'Words run', choices: [{ value: 'normal', label: 'Across, down, diagonally' }, { value: 'easy', label: 'Across and down' }, { value: 'hard', label: 'Backwards too' }] },
     { key: 'language', label: 'Language', choices: [{ value: 'en', label: 'English' }, { value: 'te', label: 'Telugu' }, { value: 'hi', label: 'Hindi' }] },
+    { key: 'timeLimit', label: 'Time limit', choices: [{ value: 300, label: '5 minutes' }, { value: 180, label: '3 minutes' }, { value: 600, label: '10 minutes' }] },
   ],
   'quiz-battle': [
     { key: 'category', label: 'Questions about', choices: [{ value: 'all', label: 'Everything' }, { value: 'india', label: 'India' }, { value: 'festivals', label: 'Festivals' }, { value: 'science', label: 'Science' }, { value: 'sports', label: 'Sports' }, { value: 'fun', label: 'Fun' }] },
     { key: 'questionCount', label: 'Questions', choices: [{ value: 6, label: '6' }, { value: 10, label: '10' }, { value: 15, label: '15' }] },
+    { key: 'answerSeconds', label: 'Time to answer', choices: [{ value: 20, label: '20 seconds' }, { value: 10, label: '10 seconds' }, { value: 30, label: '30 seconds' }] },
+  ],
+  'maze-race': [
+    { key: 'size', label: 'Maze', choices: [{ value: 13, label: 'Medium' }, { value: 9, label: 'Small' }, { value: 17, label: 'Large' }, { value: 21, label: 'Huge' }] },
+    { key: 'loops', label: 'Ways to the flag', choices: YES_NO('More than one', 'Only one') },
+    { key: 'torch', label: 'Light', choices: [{ value: false, label: 'Whole maze' }, { value: true, label: 'Torch only' }] },
+  ],
+  'battle-2048': [
+    { key: 'timeLimit', label: 'Time limit', choices: [{ value: 180, label: '3 minutes' }, { value: 300, label: '5 minutes' }, { value: 600, label: '10 minutes' }] },
+    { key: 'targetTile', label: 'First to make', choices: [{ value: 1024, label: '1024' }, { value: 512, label: '512' }, { value: 2048, label: '2048' }, { value: 0, label: 'Nothing, the best score wins' }] },
+    { key: 'size', label: 'Board', choices: [{ value: 4, label: '4×4' }, { value: 5, label: '5×5' }] },
   ],
 };

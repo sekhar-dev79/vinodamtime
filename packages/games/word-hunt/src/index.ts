@@ -1,35 +1,43 @@
 import { z } from 'zod';
 import { fisherYatesShuffle, type RandomSource } from '@vinodam/fairness';
-import type { GameModule } from '@vinodam/game-engine';
+import type { GameActionResult, GameModule } from '@vinodam/game-engine';
 
 export type WordHuntLanguage = 'en' | 'te' | 'hi';
-export type WordHuntCategory = 'mixed' | 'festivals' | 'family' | 'nature' | 'india';
+export type WordHuntCategory = 'mixed' | 'festivals' | 'family' | 'nature' | 'india' | 'food' | 'animals';
+/** Easy words only run right and down, normal adds the diagonals, hard also hides them backwards */
+export type WordHuntLevel = 'easy' | 'normal' | 'hard';
 
 export interface WordPlacement {
   word: string;
-  /** Grapheme cells forming this word */
+  /** Where the word runs, first letter first. Players only learn this once it is found. */
   cells: number[];
   foundBy: string | null;
 }
 
 export const WORD_BANKS: Record<WordHuntLanguage, Record<Exclude<WordHuntCategory, 'mixed'>, ReadonlyArray<string>>> = {
   en: {
-    festivals: ['DIWALI', 'SANKRANTI', 'HOLI', 'UGADI', 'PONGAL', 'ONAM', 'LAMPS', 'SWEETS', 'RANGOLI', 'DANCE'],
-    family: ['SMILE', 'LAUGH', 'TOGETHER', 'COUSIN', 'STORY', 'DINNER', 'GAMES', 'MUSIC', 'HOME', 'LOVE'],
-    nature: ['LOTUS', 'RIVER', 'OCEAN', 'MANGO', 'BANYAN', 'BREEZE', 'RAIN', 'CLOUD', 'PEACOCK', 'SUN'],
-    india: ['INDIA', 'DECCAN', 'MUMBAI', 'CHENNAI', 'DELHI', 'KERALA', 'JAIPUR', 'KITE', 'SPICE', 'LOTUS'],
+    festivals: ['DIWALI', 'SANKRANTI', 'HOLI', 'UGADI', 'PONGAL', 'ONAM', 'LAMPS', 'SWEETS', 'RANGOLI', 'DANCE', 'KITES', 'BONFIRE', 'NAVRATRI', 'BAISAKHI', 'GARLAND', 'DRUMS'],
+    family: ['SMILE', 'LAUGH', 'TOGETHER', 'COUSIN', 'STORY', 'DINNER', 'GAMES', 'MUSIC', 'HOME', 'LOVE', 'GRANDMA', 'BROTHER', 'SISTER', 'PICNIC', 'PHOTO', 'WEDDING'],
+    nature: ['LOTUS', 'RIVER', 'OCEAN', 'MANGO', 'BANYAN', 'BREEZE', 'RAIN', 'CLOUD', 'PEACOCK', 'FOREST', 'JASMINE', 'MONSOON', 'SUNRISE', 'VALLEY', 'COCONUT'],
+    india: ['INDIA', 'DECCAN', 'MUMBAI', 'CHENNAI', 'DELHI', 'KERALA', 'JAIPUR', 'GANGA', 'SPICE', 'KOLKATA', 'MYSURU', 'CRICKET', 'HAMPI', 'NILGIRI', 'GOA'],
+    food: ['DOSA', 'IDLI', 'BIRYANI', 'SAMOSA', 'PANEER', 'CHUTNEY', 'PICKLE', 'LADDU', 'JALEBI', 'PAKORA', 'SAMBAR', 'LASSI', 'PAPAD', 'HALWA', 'TAMARIND'],
+    animals: ['TIGER', 'ELEPHANT', 'MONKEY', 'PARROT', 'COBRA', 'CAMEL', 'LEOPARD', 'BUFFALO', 'RABBIT', 'TORTOISE', 'SQUIRREL', 'LION', 'HORSE', 'DEER'],
   },
   te: {
     festivals: ['ఉగాది', 'దీపావళి', 'సంక్రాంతి', 'పండగ', 'రంగు', 'ముగ్గు', 'దీపం', 'పాట'],
     family: ['కుటుంబం', 'అమ్మ', 'నాన్న', 'తాత', 'బామ్మ', 'ఇల్లు', 'నవ్వు', 'కథ'],
     nature: ['నది', 'చెట్టు', 'పువ్వు', 'మబ్బు', 'వాన', 'పక్షి', 'సూర్యుడు', 'నెమలి'],
-    india: ['భారతం', 'తెలుగు', 'తిరుపతి', 'విజయవాడ', 'కాకినాడ', 'మధుర', 'కవిత', 'ఆట'],
+    india: ['భారతం', 'తెలుగు', 'తిరుపతి', 'విజయవాడ', 'కాకినాడ', 'మధుర', 'కవిత', 'హైదరాబాద్'],
+    food: ['ఇడ్లీ', 'దోశ', 'పులిహోర', 'అన్నం', 'పప్పు', 'పెరుగు', 'లడ్డు', 'ఆవకాయ', 'సాంబారు', 'పాయసం'],
+    animals: ['ఏనుగు', 'సింహం', 'కుక్క', 'పిల్లి', 'కోతి', 'గుర్రం', 'నక్క', 'జింక', 'కుందేలు', 'తాబేలు'],
   },
   hi: {
     festivals: ['दिवाली', 'होली', 'पोंगल', 'रंगोली', 'दीपक', 'मिठाई', 'खुशी', 'गाना'],
     family: ['परिवार', 'माता', 'पिता', 'दादा', 'दादी', 'घर', 'हंसी', 'कहानी'],
     nature: ['कमल', 'नदी', 'बारिश', 'बादल', 'आम', 'मोर', 'सूरज', 'फूल'],
-    india: ['भारत', 'हिंदी', 'जयपुर', 'मुंबई', 'दिल्ली', 'केरल', 'खेल', 'मेल'],
+    india: ['भारत', 'हिंदी', 'जयपुर', 'मुंबई', 'दिल्ली', 'केरल', 'कोलकाता', 'हिमालय'],
+    food: ['रोटी', 'चावल', 'समोसा', 'जलेबी', 'लड्डू', 'पनीर', 'पराठा', 'कचौड़ी', 'अचार', 'हलवा'],
+    animals: ['हाथी', 'कुत्ता', 'बिल्ली', 'बंदर', 'घोड़ा', 'हिरण', 'खरगोश', 'कछुआ', 'गिलहरी', 'तोता'],
   },
 };
 
@@ -39,20 +47,29 @@ const FILL_ALPHABETS: Record<WordHuntLanguage, ReadonlyArray<string>> = {
   hi: ['अ', 'आ', 'इ', 'क', 'ग', 'च', 'ज', 'त', 'द', 'न', 'प', 'ब', 'म', 'य', 'र', 'ल', 'व', 'स', 'ह', 'का', 'दी', 'रा', 'मा', 'ना'],
 };
 
-/** Split word into user-perceived grapheme clusters so Telugu/Hindi vowel signs never break apart */
+const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const VIRAMA = /[\u094D\u0C4D]$/;
+/** Split a word into the letters a reader sees, so Telugu and Hindi vowel signs and joined consonants never break apart */
 export function splitGraphemes(text: string): string[] {
-  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
-    const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-    return Array.from(seg.segment(text), (s) => s.segment);
+  const out: string[] = [];
+  for (const { segment } of segmenter.segment(text)) {
+    // Older browsers split a joined consonant after its first half
+    if (out.length > 0 && VIRAMA.test(out[out.length - 1]!)) out[out.length - 1] += segment;
+    else out.push(segment);
   }
-  return Array.from(text);
+  return out;
 }
 
+const CATEGORIES = ['mixed', 'festivals', 'family', 'nature', 'india', 'food', 'animals'] as const satisfies ReadonlyArray<WordHuntCategory>;
+
 export const wordHuntConfigSchema = z.object({
-  gridSize: z.union([z.literal(8), z.literal(10)]).default(8),
+  gridSize: z.union([z.literal(8), z.literal(10), z.literal(12)]).default(8),
   language: z.enum(['en', 'te', 'hi']).default('en'),
-  category: z.enum(['mixed', 'festivals', 'family', 'nature', 'india']).default('mixed'),
-  wordCount: z.number().int().min(4).max(8).default(6),
+  category: z.enum(CATEGORIES).default('mixed'),
+  wordCount: z.number().int().min(4).max(14).optional(),
+  level: z.enum(['easy', 'normal', 'hard']).default('normal'),
+  /** Seconds until the hunt ends, or 0 to play until every word is found */
+  timeLimit: z.number().int().min(0).max(900).default(0),
 });
 
 export type WordHuntConfig = z.infer<typeof wordHuntConfigSchema>;
@@ -65,7 +82,8 @@ export interface WordHuntState {
   playerOrder: string[];
   scores: Record<string, number>;
   foundCount: number;
-  lastEvent: string;
+  endsAt: number | null;
+  completed: boolean;
   winnerPlayerIds: string[];
 }
 
@@ -75,67 +93,56 @@ export interface WordHuntAction {
   endIdx: number;
 }
 
-const DIRS: ReadonlyArray<readonly [number, number]> = [
-  [0, 1],   // right
-  [1, 0],   // down
-  [1, 1],   // diag down-right
-  [1, -1],  // diag down-left
-];
+const STRAIGHT = [[0, 1], [1, 0]] as const;
+const DIRECTIONS: Record<WordHuntLevel, ReadonlyArray<readonly [number, number]>> = {
+  easy: STRAIGHT,
+  normal: [...STRAIGHT, [1, 1], [-1, 1]],
+  hard: [...STRAIGHT, [1, 1], [-1, 1], [0, -1], [-1, 0], [-1, -1], [1, -1]],
+};
+const WORDS_FOR_SIZE: Record<number, number> = { 8: 6, 10: 9, 12: 12 };
 
-export function generateWordHuntBoard(
-  config: WordHuntConfig,
-  rng: RandomSource,
-): { grid: string[]; words: WordPlacement[] } {
+function layWords(config: WordHuntConfig, rng: RandomSource): { grid: Array<string | null>; words: WordPlacement[] } {
   const size = config.gridSize;
   const bank = WORD_BANKS[config.language];
-  const rawPool =
-    config.category === 'mixed'
-      ? [...bank.festivals, ...bank.family, ...bank.nature, ...bank.india]
-      : [...bank[config.category]];
-  const unique = Array.from(new Set(rawPool)).filter((w) => splitGraphemes(w).length <= size);
-  const shuffled = fisherYatesShuffle(unique, rng);
-
-  const grid: Array<string | null> = Array<string | null>(size * size).fill(null);
-  const placed: WordPlacement[] = [];
-
-  for (const word of shuffled) {
-    if (placed.length >= config.wordCount) break;
-    const chars = splitGraphemes(word);
-    let success = false;
-    for (let attempt = 0; attempt < 80; attempt++) {
-      const [dr, dc] = DIRS[rng.int(0, DIRS.length)]!;
-      const rev = rng.int(0, 2) === 1;
-      const letters = rev ? chars.slice().reverse() : chars;
+  const pool = config.category === 'mixed' ? Object.values(bank).flat() : bank[config.category];
+  const wanted = config.wordCount ?? WORDS_FOR_SIZE[size]!;
+  const grid = Array<string | null>(size * size).fill(null);
+  const words: WordPlacement[] = [];
+  for (const word of fisherYatesShuffle([...new Set(pool)], rng)) {
+    if (words.length >= wanted) break;
+    const letters = splitGraphemes(word);
+    if (letters.length > size || words.some((w) => w.word.includes(word) || word.includes(w.word))) continue;
+    let best: { cells: number[]; crossed: number } | null = null;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      const [dr, dc] = DIRECTIONS[config.level][rng.int(0, DIRECTIONS[config.level].length)]!;
       const r0 = rng.int(0, size);
       const c0 = rng.int(0, size);
-      const rEnd = r0 + dr * (letters.length - 1);
-      const cEnd = c0 + dc * (letters.length - 1);
-      if (rEnd < 0 || rEnd >= size || cEnd < 0 || cEnd >= size) continue;
-
-      let fits = true;
-      const cells: number[] = [];
-      for (let k = 0; k < letters.length; k++) {
-        const idx = (r0 + dr * k) * size + (c0 + dc * k);
-        if (grid[idx] !== null && grid[idx] !== letters[k]) {
-          fits = false;
-          break;
-        }
-        cells.push(idx);
-      }
-      if (!fits) continue;
-      cells.forEach((idx, k) => {
-        grid[idx] = letters[k]!;
-      });
-      placed.push({ word, cells, foundBy: null });
-      success = true;
-      break;
+      const r1 = r0 + dr * (letters.length - 1);
+      const c1 = c0 + dc * (letters.length - 1);
+      if (r1 < 0 || r1 >= size || c1 < 0 || c1 >= size) continue;
+      const cells = letters.map((_, k) => (r0 + dr * k) * size + c0 + dc * k);
+      if (cells.some((c, k) => grid[c] !== null && grid[c] !== letters[k])) continue;
+      // Words that cross each other make a better puzzle, so a crossing beats an empty stretch
+      const crossed = cells.filter((c) => grid[c] !== null).length;
+      if (!best || crossed > best.crossed) best = { cells, crossed };
+      if (attempt >= 20 && best) break;
     }
-    if (!success) continue;
+    if (!best) continue;
+    best.cells.forEach((c, k) => { grid[c] = letters[k]!; });
+    words.push({ word, cells: best.cells, foundBy: null });
   }
+  return { grid, words };
+}
 
+export function generateWordHuntBoard(config: WordHuntConfig, rng: RandomSource): { grid: string[]; words: WordPlacement[] } {
+  let laid = layWords(config, rng);
+  const wanted = config.wordCount ?? WORDS_FOR_SIZE[config.gridSize]!;
+  for (let i = 0; i < 12 && laid.words.length < wanted; i++) {
+    const again = layWords(config, rng);
+    if (again.words.length > laid.words.length) laid = again;
+  }
   const fill = FILL_ALPHABETS[config.language];
-  const filledGrid = grid.map((cell) => cell ?? fill[rng.int(0, fill.length)]!);
-  return { grid: filledGrid, words: placed };
+  return { grid: laid.grid.map((cell) => cell ?? fill[rng.int(0, fill.length)]!), words: laid.words };
 }
 
 export function resolveStraightLineCells(size: number, startIdx: number, endIdx: number): number[] | null {
@@ -158,26 +165,40 @@ export function resolveStraightLineCells(size: number, startIdx: number, endIdx:
   return line;
 }
 
+/** The word a line spells, read either way, if it is still to be found */
+export function wordOnLine(state: Pick<WordHuntState, 'grid' | 'words'>, line: ReadonlyArray<number>): { index: number; cells: number[] } | null {
+  const forward = line.map((i) => state.grid[i]!).join('');
+  const back = line.slice().reverse();
+  const backward = back.map((i) => state.grid[i]!).join('');
+  const index = state.words.findIndex((w) => !w.foundBy && (w.word === forward || w.word === backward));
+  return index < 0 ? null : { index, cells: state.words[index]!.word === forward ? [...line] : back };
+}
+
+const finish = (state: WordHuntState): GameActionResult<WordHuntState> => {
+  const top = Math.max(...Object.values(state.scores));
+  const winnerPlayerIds = state.playerOrder.filter((id) => state.scores[id] === top);
+  const draw = winnerPlayerIds.length > 1;
+  return { state: { ...state, completed: true, winnerPlayerIds }, winnerPlayerIds, isDraw: draw, completed: true, currentTurnPlayerId: null };
+};
+
 export const wordHuntModule: GameModule<WordHuntConfig, WordHuntState, WordHuntAction> = {
   id: 'word-hunt',
   name: 'Word Hunt',
   description: 'Find hidden themed words across letter grids in English, Telugu, or Hindi.',
-  version: '1.0.0',
+  version: '2.0.0',
   supportedModes: ['online_private', 'solo', 'offline'],
   minPlayers: 1,
   maxPlayers: 12,
   offlineCapable: true,
   instructions: [
-    'Look for the hidden words horizontally, vertically, or diagonally (forward or backward).',
-    'Tap the first letter and then the last letter of a word to claim it!',
-    'In multiplayer, the first player to find each word earns points based on word length.',
+    'Words run across, down and diagonally. On hard they can also run backwards.',
+    'Swipe across a word, or tap its first letter and then its last.',
+    'With other players, whoever finds a word first scores for it. Longer words score more.',
   ],
-  defaultConfig: { gridSize: 8, language: 'en', category: 'mixed', wordCount: 6 },
+  defaultConfig: { gridSize: 8, language: 'en', category: 'mixed', level: 'normal', timeLimit: 0 },
   configSchema: wordHuntConfigSchema,
   createInitialState(config, ctx) {
     const { grid, words } = generateWordHuntBoard(config, ctx.rng);
-    const scores: Record<string, number> = {};
-    ctx.playerIds.forEach((p) => { scores[p] = 0; });
     return {
       state: {
         gridSize: config.gridSize,
@@ -185,75 +206,44 @@ export const wordHuntModule: GameModule<WordHuntConfig, WordHuntState, WordHuntA
         grid,
         words,
         playerOrder: [...ctx.playerIds],
-        scores,
+        scores: Object.fromEntries(ctx.playerIds.map((p) => [p, 0])),
         foundCount: 0,
-        lastEvent: `Find all ${words.length} hidden words!`,
+        endsAt: config.timeLimit ? Date.parse(ctx.nowIso) + config.timeLimit * 1000 : null,
+        completed: false,
         winnerPlayerIds: [],
       },
-      currentTurnPlayerId: null, // Simultaneous race!
+      currentTurnPlayerId: null, // Everyone hunts at once
     };
   },
-  validateAction(state, _playerId, action) {
-    if (state.foundCount >= state.words.length) return { valid: false, reason: 'All words already found!' };
+  validateAction(state, playerId, action) {
+    if (state.completed) return { valid: false, reason: 'The hunt is over.' };
+    if (!state.playerOrder.includes(playerId)) return { valid: false, reason: 'You are watching this one.' };
     if (action.type !== 'claim_word') return { valid: false, reason: 'Invalid action.' };
     const line = resolveStraightLineCells(state.gridSize, action.startIdx, action.endIdx);
-    if (!line || line.length < 2) return { valid: false, reason: 'Select a straight horizontal, vertical, or diagonal line.' };
+    if (!line || line.length < 2) return { valid: false, reason: 'Words run in a straight line.' };
     return { valid: true };
   },
   applyAction(state, playerId, action) {
-    const line = resolveStraightLineCells(state.gridSize, action.startIdx, action.endIdx) ?? [];
-    const lineKey = line.join(',');
-    const revKey = line.slice().reverse().join(',');
-    const textForward = line.map((i) => state.grid[i]!).join('');
-    const textReverse = line.slice().reverse().map((i) => state.grid[i]!).join('');
-
-    const matchIdx = state.words.findIndex((w) => {
-      if (w.foundBy) return false;
-      const wKey = w.cells.join(',');
-      if (wKey === lineKey || wKey === revKey) return true;
-      return w.word === textForward || w.word === textReverse;
-    });
-
-    if (matchIdx === -1) {
-      return {
-        state: { ...state, lastEvent: 'Not one of the remaining target words — try again!' },
-        winnerPlayerIds: [],
-        isDraw: false,
-        completed: false,
-        currentTurnPlayerId: null,
-      };
-    }
-
-    const words = state.words.map((w, idx) => (idx === matchIdx ? { ...w, foundBy: playerId } : w));
-    const word = words[matchIdx]!;
-    const pts = Math.max(10, splitGraphemes(word.word).length * 3);
-    const scores = { ...state.scores, [playerId]: (state.scores[playerId] ?? 0) + pts };
-    const foundCount = words.filter((w) => w.foundBy !== null).length;
-    const completed = foundCount >= words.length;
-
-    let winnerPlayerIds: string[] = [];
-    if (completed) {
-      const topScore = Math.max(...Object.values(scores));
-      winnerPlayerIds = Object.entries(scores)
-        .filter(([, s]) => s === topScore)
-        .map(([id]) => id);
-    }
-
-    return {
-      state: {
-        ...state,
-        words,
-        scores,
-        foundCount,
-        winnerPlayerIds,
-        lastEvent: completed
-          ? `All words found! Final word: ${word.word} (+${pts})`
-          : `Found "${word.word}" (+${pts} pts)!`,
-      },
-      winnerPlayerIds,
-      isDraw: completed && winnerPlayerIds.length > 1,
-      completed,
-      currentTurnPlayerId: null,
+    const hit = wordOnLine(state, resolveStraightLineCells(state.gridSize, action.startIdx, action.endIdx) ?? []);
+    if (!hit) return { state, winnerPlayerIds: [], isDraw: false, completed: false, currentTurnPlayerId: null };
+    const words = state.words.map((w, i) => (i === hit.index ? { ...w, cells: hit.cells, foundBy: playerId } : w));
+    const next: WordHuntState = {
+      ...state,
+      words,
+      scores: { ...state.scores, [playerId]: state.scores[playerId]! + hit.cells.length * 10 },
+      foundCount: state.foundCount + 1,
     };
+    return next.foundCount >= words.length ? finish(next) : { state: next, winnerPlayerIds: [], isDraw: false, completed: false, currentTurnPlayerId: null };
+  },
+  deadline: (state) => (state.completed ? null : state.endsAt),
+  onDeadline: (state) => finish(state),
+  sanitizeStateForPlayer: (state) => ({ ...state, words: state.words.map((w) => (w.foundBy || state.completed ? w : { ...w, cells: [] })) }),
+  getBotAction(state, _botId, difficulty, _config, rng) {
+    const left = state.words.filter((w) => !w.foundBy);
+    if (state.completed || left.length === 0) return null;
+    // Weaker rivals spot the short words first, and leave the long ones to you
+    left.sort((a, b) => a.cells.length - b.cells.length);
+    const { cells } = left[difficulty === 'easy' ? 0 : rng.int(0, left.length)]!;
+    return { type: 'claim_word', startIdx: cells[0]!, endIdx: cells[cells.length - 1]! };
   },
 };
