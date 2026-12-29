@@ -49,6 +49,22 @@ body {
   transition: background-color 220ms ease, color 220ms ease;
 }
 
+/* Hide visible scrollbars everywhere while preserving smooth touch/wheel/keyboard scrolling */
+html,
+body,
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 /* Global heading personality per theme */
 h1,
 h2,

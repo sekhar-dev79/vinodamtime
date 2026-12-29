@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Lock, Star } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import {
+  getLudoGeometry,
   getTokenBoardCoord,
   LUDO_SAFE_SQUARES,
   LUDO_TRACK_COORDS,
@@ -13,6 +14,7 @@ import { Badge, Button, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { Dice3D } from '../components/Dice3D';
 import { useAppStore } from '../state/useAppStore';
+import { LudoRadialBoard } from './LudoRadialBoard';
 
 type LudoBoardThemeId =
   | 'classic'
@@ -38,6 +40,10 @@ const DEFAULT_COLOR_HEX: Record<LudoColor, LudoTokenStyle> = {
   green: { bg: '#16A34A', dark: '#14532D', light: '#DCFCE7', gloss: '#86EFAC', text: '#FFFFFF', pinBody: '#FFFFFF' },
   yellow: { bg: '#EAB308', dark: '#854D0E', light: '#FEF9C3', gloss: '#FEF08A', text: '#422006', pinBody: '#FFFFFF' },
   blue: { bg: '#2563EB', dark: '#1E3A8A', light: '#DBEAFE', gloss: '#93C5FD', text: '#FFFFFF', pinBody: '#FFFFFF' },
+  pink: { bg: '#EC4899', dark: '#9D174D', light: '#FCE7F3', gloss: '#F9A8D4', text: '#FFFFFF', pinBody: '#FFFFFF' },
+  orange: { bg: '#F97316', dark: '#9A3412', light: '#FFEDD5', gloss: '#FDBA74', text: '#FFFFFF', pinBody: '#FFFFFF' },
+  purple: { bg: '#9333EA', dark: '#581C87', light: '#F3E8FF', gloss: '#D8B4FE', text: '#FFFFFF', pinBody: '#FFFFFF' },
+  teal: { bg: '#0D9488', dark: '#115E59', light: '#CCFBF1', gloss: '#5EEAD4', text: '#FFFFFF', pinBody: '#FFFFFF' },
 };
 
 const LUDO_THEMES: Record<
@@ -118,6 +124,10 @@ const LUDO_THEMES: Record<
       green: { bg: '#34D399', dark: '#D1FAE5', light: '#064E3B', gloss: '#ECFDF5', text: '#022C22', pinBody: '#ECFDF5' },
       yellow: { bg: '#FDE047', dark: '#FEF9C3', light: '#422006', gloss: '#FFFFFF', text: '#422006', pinBody: '#FEFCE8' },
       blue: { bg: '#38BDF8', dark: '#E0F2FE', light: '#0C4A6E', gloss: '#F0F9FF', text: '#082F49', pinBody: '#F0F9FF' },
+      pink: { bg: '#F472B6', dark: '#FCE7F3', light: '#500724', gloss: '#FDF2F8', text: '#500724', pinBody: '#FDF2F8' },
+      orange: { bg: '#FB923C', dark: '#FFEDD5', light: '#431407', gloss: '#FFF7ED', text: '#431407', pinBody: '#FFF7ED' },
+      purple: { bg: '#C084FC', dark: '#F3E8FF', light: '#3B0764', gloss: '#FAF5FF', text: '#3B0764', pinBody: '#FAF5FF' },
+      teal: { bg: '#2DD4BF', dark: '#CCFBF1', light: '#042F2E', gloss: '#F0FDFA', text: '#042F2E', pinBody: '#F0FDFA' },
     },
   },
   'midnight-gold': {
@@ -138,6 +148,10 @@ const LUDO_THEMES: Record<
       green: { bg: '#10B981', dark: '#A7F3D0', light: '#022C22', gloss: '#D1FAE5', text: '#FFFFFF', pinBody: '#FEF3C7' },
       yellow: { bg: '#FACC15', dark: '#FEF08A', light: '#451A03', gloss: '#FFFFFF', text: '#422006', pinBody: '#FEF3C7' },
       blue: { bg: '#60A5FA', dark: '#DBEAFE', light: '#172554', gloss: '#EFF6FF', text: '#0F172A', pinBody: '#FEF3C7' },
+      pink: { bg: '#EC4899', dark: '#FBCFE8', light: '#500724', gloss: '#FCE7F3', text: '#FFFFFF', pinBody: '#FEF3C7' },
+      orange: { bg: '#F97316', dark: '#FED7AA', light: '#431407', gloss: '#FFEDD5', text: '#FFFFFF', pinBody: '#FEF3C7' },
+      purple: { bg: '#A855F7', dark: '#E9D5FF', light: '#2E1065', gloss: '#F3E8FF', text: '#FFFFFF', pinBody: '#FEF3C7' },
+      teal: { bg: '#14B8A6', dark: '#99F6E4', light: '#042F2E', gloss: '#CCFBF1', text: '#042F2E', pinBody: '#FEF3C7' },
     },
   },
   'emerald-royal': {
@@ -158,6 +172,10 @@ const LUDO_THEMES: Record<
       green: { bg: '#4ADE80', dark: '#DCFCE7', light: '#052E16', gloss: '#F0FDF4', text: '#052E16', pinBody: '#FFFBEB' },
       yellow: { bg: '#FDE047', dark: '#FEF9C3', light: '#422006', gloss: '#FFFFFF', text: '#422006', pinBody: '#FFFBEB' },
       blue: { bg: '#7DD3FC', dark: '#E0F2FE', light: '#0C4A6E', gloss: '#F0F9FF', text: '#0C4A6E', pinBody: '#FFFBEB' },
+      pink: { bg: '#F9A8D4', dark: '#FCE7F3', light: '#500724', gloss: '#FDF2F8', text: '#500724', pinBody: '#FFFBEB' },
+      orange: { bg: '#FDBA74', dark: '#FFEDD5', light: '#431407', gloss: '#FFF7ED', text: '#431407', pinBody: '#FFFBEB' },
+      purple: { bg: '#D8B4FE', dark: '#F3E8FF', light: '#3B0764', gloss: '#FAF5FF', text: '#3B0764', pinBody: '#FFFBEB' },
+      teal: { bg: '#5EEAD4', dark: '#CCFBF1', light: '#042F2E', gloss: '#F0FDFA', text: '#042F2E', pinBody: '#FFFBEB' },
     },
   },
   festival: {
@@ -178,6 +196,10 @@ const LUDO_THEMES: Record<
       green: { bg: '#0F766E', dark: '#115E59', light: '#CCFBF1', gloss: '#5EEAD4', text: '#FFFFFF', pinBody: '#FFFFFF' },
       yellow: { bg: '#D97706', dark: '#78350F', light: '#FEF3C7', gloss: '#FDE68A', text: '#FFFFFF', pinBody: '#FFFFFF' },
       blue: { bg: '#6D28D9', dark: '#4C1D95', light: '#EDE9FE', gloss: '#C4B5FD', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      pink: { bg: '#E11D48', dark: '#9F1239', light: '#FFE4E6', gloss: '#FDA4AF', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      orange: { bg: '#C2410C', dark: '#7C2D12', light: '#FFEDD5', gloss: '#FDBA74', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      purple: { bg: '#7E22CE', dark: '#581C87', light: '#F3E8FF', gloss: '#D8B4FE', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      teal: { bg: '#047857', dark: '#064E3B', light: '#D1FAE5', gloss: '#6EE7B7', text: '#FFFFFF', pinBody: '#FFFFFF' },
     },
   },
   crystal: {
@@ -198,6 +220,10 @@ const LUDO_THEMES: Record<
       green: { bg: '#0D9488', dark: '#115E59', light: '#CCFBF1', gloss: '#5EEAD4', text: '#FFFFFF', pinBody: '#FFFFFF' },
       yellow: { bg: '#F59E0B', dark: '#92400E', light: '#FEF3C7', gloss: '#FDE68A', text: '#422006', pinBody: '#FFFFFF' },
       blue: { bg: '#0284C7', dark: '#075985', light: '#E0F2FE', gloss: '#7DD3FC', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      pink: { bg: '#DB2777', dark: '#9D174D', light: '#FCE7F3', gloss: '#F9A8D4', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      orange: { bg: '#EA580C', dark: '#9A3412', light: '#FFEDD5', gloss: '#FDBA74', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      purple: { bg: '#7C3AED', dark: '#5B21B6', light: '#EDE9FE', gloss: '#C4B5FD', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      teal: { bg: '#0F766E', dark: '#134E4A', light: '#CCFBF1', gloss: '#5EEAD4', text: '#FFFFFF', pinBody: '#FFFFFF' },
     },
   },
 };
@@ -367,7 +393,8 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
     }
 
     const mv = moving;
-    const finishedHome = mv.to === 56;
+    const finishedPos = getLudoGeometry(cur.boardVariant ?? 'cross4').finishedPos;
+    const finishedHome = mv.to === finishedPos;
     const gotBonus = !cur.winnerPlayerId && cur.phase === 'roll' && cur.currentTurnPlayerId === mv.pid;
     if (gotBonus) {
       if (capturedAny) setBonusBanner('💥 Capture! Bonus Roll — Roll Again!');
@@ -422,6 +449,10 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
 
   const theme = LUDO_THEMES[boardTheme];
   const colorMap = theme.palette ?? DEFAULT_COLOR_HEX;
+  const variant = state.boardVariant ?? (state.playerOrder.length > 6 ? 'radial8' : state.playerOrder.length > 4 ? 'radial6' : 'cross4');
+  const isRadial = variant !== 'cross4';
+  const finishedPos = getLudoGeometry(variant).finishedPos;
+  const controlledPid = state.actingForPlayerId ?? state.currentTurnPlayerId;
   const activeColor = state.colors[state.currentTurnPlayerId] ?? 'red';
   const curName = playerName(state.currentTurnPlayerId);
   const isBotTurn = state.currentTurnPlayerId.startsWith('Bot');
@@ -430,8 +461,8 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
 
   const targetCellToToken = useMemo(() => {
     const map = new Map<string, number>();
-    if (!canAct || isAnimating || state.phase !== 'move' || state.winnerPlayerId) return map;
-    const pid = state.currentTurnPlayerId;
+    if (isRadial || !canAct || isAnimating || state.phase !== 'move' || state.winnerPlayerId) return map;
+    const pid = controlledPid;
     const col = state.colors[pid]!;
     const dice = state.lastDice ?? 1;
     const arr = state.tokens[pid] ?? [];
@@ -442,28 +473,30 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
       map.set(`${dr},${dc}`, idx);
     }
     return map;
-  }, [canAct, isAnimating, state.phase, state.winnerPlayerId, state.currentTurnPlayerId, state.colors, state.lastDice, state.tokens, state.movableTokenIndices]);
+  }, [isRadial, canAct, isAnimating, state.phase, state.winnerPlayerId, controlledPid, state.colors, state.lastDice, state.tokens, state.movableTokenIndices]);
 
   const tokensByCell = new Map<
     string,
     Array<{ pid: string; color: LudoColor; idx: number; movable: boolean; hopping: boolean }>
   >();
-  for (const pid of state.playerOrder) {
-    const color = state.colors[pid]!;
-    const arr = displayTokens[pid] ?? state.tokens[pid]!;
-    arr.forEach((relPos, idx) => {
-      const [r, c] = getTokenBoardCoord(color, relPos, idx);
-      const key = `${r},${c}`;
-      const movable =
-        canAct &&
-        !isAnimating &&
-        state.phase === 'move' &&
-        state.currentTurnPlayerId === pid &&
-        state.movableTokenIndices.includes(idx);
-      const list = tokensByCell.get(key) ?? [];
-      list.push({ pid, color, idx, movable, hopping: hoppingKey === `${pid}-${idx}` });
-      tokensByCell.set(key, list);
-    });
+  if (!isRadial) {
+    for (const pid of state.playerOrder) {
+      const color = state.colors[pid]!;
+      const arr = displayTokens[pid] ?? state.tokens[pid]!;
+      arr.forEach((relPos, idx) => {
+        const [r, c] = getTokenBoardCoord(color, relPos, idx);
+        const key = `${r},${c}`;
+        const movable =
+          canAct &&
+          !isAnimating &&
+          state.phase === 'move' &&
+          controlledPid === pid &&
+          state.movableTokenIndices.includes(idx);
+        const list = tokensByCell.get(key) ?? [];
+        list.push({ pid, color, idx, movable, hopping: hoppingKey === `${pid}-${idx}` });
+        tokensByCell.set(key, list);
+      });
+    }
   }
 
   const playerByColor = (color: LudoColor) =>
@@ -473,7 +506,9 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
     const pid = playerByColor(color);
     const c = colorMap[color];
     const active = pid !== null && state.currentTurnPlayerId === pid && !state.winnerPlayerId;
-    const homeCnt = pid ? (state.tokens[pid] ?? []).filter((p) => p === 56).length : 0;
+    const homeCnt = pid ? (state.tokens[pid] ?? []).filter((p) => p === finishedPos).length : 0;
+    const killCnt = pid ? (state.captures?.[pid] ?? 0) : 0;
+    const teamTag = pid && state.mode === 'team' && state.teams ? `T${state.teams[pid]! + 1}` : null;
     const isRollReady = active && rollUnlocked;
     const isBot = pid?.startsWith('Bot') ?? false;
     const isMe = pid !== null && myPlayerId === pid;
@@ -542,8 +577,10 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
                   ? 'Rolling...'
                   : state.phase === 'roll'
                     ? bonusBanner ? 'Bonus Roll!' : 'Tap dice!'
-                    : 'Move pawn!'
-              : `${homeCnt}/${state.tokensPerPlayer} home`}
+                    : controlledPid !== pid
+                      ? `Move ${state.colors[controlledPid]}!`
+                      : 'Move pawn!'
+              : `${teamTag ? `${teamTag} · ` : ''}${homeCnt}/${state.tokensPerPlayer} home${(state.mode === 'quick' || state.mode === 'master') ? ` · ⚔${killCnt}` : ''}`}
           </p>
         </div>
       </div>
@@ -592,13 +629,77 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
         </div>
       )}
 
-      {/* Top Corner Docks (Red & Green) */}
-      <div className="grid grid-cols-2 gap-2 w-full max-w-[460px]">
-        {renderCornerDock('red', 'left')}
-        {renderCornerDock('green', 'right')}
-      </div>
+      {/* Mode Badge (Team / Quick / Master) */}
+      {(state.mode === 'team' || state.mode === 'quick' || state.mode === 'master' || isRadial) && (
+        <div className="flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-extrabold">
+          {state.mode === 'team' && (
+            <>
+              <Badge tone="primary">Team 1: Red + Yellow</Badge>
+              <Badge tone="accent">Team 2: Green + Blue</Badge>
+            </>
+          )}
+          {state.mode === 'quick' && <Badge tone="warning">Quick Mode: 1 Kill + 1 Home Wins</Badge>}
+          {state.mode === 'master' && <Badge tone="danger">Master: Blockades + Kill to Enter Home</Badge>}
+          {isRadial && <Badge tone="neutral">{state.playerOrder.length}P {variant === 'radial6' ? 'Hex' : 'Octagon'} Board</Badge>}
+        </div>
+      )}
 
-      {/* Straight Flat 2D Top-Down Ludo Board — border frame sits cleanly BEHIND tokens (zero clipping at edges!) */}
+      {/* Top Corner Docks (2-4P Cross) OR Active Dice Dock (5-8P Radial) */}
+      {!isRadial ? (
+        <div className="grid grid-cols-2 gap-2 w-full max-w-[460px]">
+          {renderCornerDock('red', 'left')}
+          {renderCornerDock('green', 'right')}
+        </div>
+      ) : (
+        <div className="w-full max-w-[460px] flex items-center justify-between gap-2 rounded-2xl border-2 px-3 py-1.5"
+          style={{
+            borderColor: colorMap[activeColor].bg,
+            backgroundColor: theme.isDark ? colorMap[activeColor].light : colorMap[activeColor].light,
+          }}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="h-4 w-4 rounded-full border border-white shrink-0" style={{ backgroundColor: colorMap[activeColor].bg }} />
+            <span className={cn('text-xs font-extrabold truncate', theme.isDark ? 'text-white' : 'text-slate-900')}>
+              {curName} ({activeColor.toUpperCase()})
+            </span>
+          </div>
+          <div className={cn('flex h-10 w-10 items-center justify-center rounded-xl border bg-white/95', rollUnlocked && 'ring-2 ring-amber-400')}>
+            <Dice3D
+              value={state.lastDice}
+              rollTick={diceTick}
+              size={32}
+              accentColor={theme.isDark ? '#0F172A' : colorMap[activeColor].dark}
+              disabled={!rollUnlocked}
+              onClick={rollUnlocked ? () => onAction({ type: 'roll' }) : undefined}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Board: Authentic 5-8P Radial SVG OR Classic 2-4P Cross */}
+      {isRadial ? (
+        <div className={cn('w-full max-w-[460px]', gameFullscreen && 'max-w-[min(460px,100vw-16px)]')}>
+          <LudoRadialBoard
+            arms={variant === 'radial6' ? 6 : 8}
+            state={state}
+            displayTokens={displayTokens}
+            colorMap={colorMap}
+            isDark={theme.isDark}
+            frameBg={theme.frame}
+            boardBg={theme.boardBg}
+            trackBg={theme.track}
+            gridLine={theme.gridLine}
+            centerBg={theme.centerBg}
+            centerStarBg={theme.centerStarBg}
+            centerStarFg={theme.centerStarFg}
+            canAct={canAct}
+            isAnimating={isAnimating}
+            hoppingKey={hoppingKey}
+            controlledPlayerId={controlledPid}
+            onMoveToken={(idx) => onAction({ type: 'move', tokenIndex: idx })}
+          />
+        </div>
+      ) : (
       <div className={cn('w-full max-w-[460px]', gameFullscreen && 'max-w-[min(460px,100vw-16px)]')}>
         <div
           className="relative w-full aspect-square rounded-2xl p-2.5 sm:p-3 overflow-visible"
@@ -773,12 +874,37 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
-      {/* Bottom Corner Docks (Blue & Yellow) */}
-      <div className="grid grid-cols-2 gap-2 w-full max-w-[460px]">
-        {renderCornerDock('blue', 'left')}
-        {renderCornerDock('yellow', 'right')}
-      </div>
+      {/* Bottom Corner Docks (2-4P Cross) OR Compact Player Chips (5-8P Radial) */}
+      {!isRadial ? (
+        <div className="grid grid-cols-2 gap-2 w-full max-w-[460px]">
+          {renderCornerDock('blue', 'left')}
+          {renderCornerDock('yellow', 'right')}
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 w-full max-w-[460px]">
+          {state.playerOrder.map((pid) => {
+            const col = state.colors[pid]!;
+            const p = colorMap[col];
+            const active = pid === state.currentTurnPlayerId && !state.winnerPlayerId;
+            const homeCnt = (state.tokens[pid] ?? []).filter((v) => v === finishedPos).length;
+            return (
+              <div
+                key={pid}
+                className={cn(
+                  'flex items-center gap-1 rounded-xl border px-2 py-1 text-[10px] font-bold min-w-0',
+                  active ? 'border-amber-400 bg-[var(--vt-surface)] shadow-sm' : 'border-[var(--vt-border)] bg-[var(--vt-bg)] opacity-80',
+                )}
+              >
+                <span className="h-2.5 w-2.5 rounded-full shrink-0 border border-white" style={{ backgroundColor: p.bg }} />
+                <span className="truncate flex-1">{playerName(pid)}</span>
+                <span className="tabular-nums text-[var(--vt-fg-muted)]">{homeCnt}/{state.tokensPerPlayer}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Compact Event & Action Bar */}
       <div className="w-full max-w-[460px] flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-surface)] px-3 py-2.5 shadow-sm">

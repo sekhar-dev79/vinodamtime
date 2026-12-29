@@ -4,6 +4,7 @@ import type { GameModule } from '@vinodam/game-engine';
 
 export type CarromCoinKind = 'white' | 'black' | 'queen';
 export type CarromSpeedMode = 'slow' | 'normal' | 'fast' | 'turbo';
+export type CarromGameStyle = 'classic' | 'freestyle' | 'disc-pool';
 
 export const CARROM_SPEED_MULTIPLIERS: Record<CarromSpeedMode, number> = {
   slow: 0.72,
@@ -36,7 +37,8 @@ export const CARROM_POCKETS: ReadonlyArray<readonly [number, number]> = [
 ];
 
 export const carromConfigSchema = z.object({
-  targetScore: z.number().int().min(3).max(29).default(9),
+  gameStyle: z.enum(['classic', 'freestyle', 'disc-pool']).default('classic'),
+  targetScore: z.number().int().min(3).max(200).default(9),
 });
 
 export type CarromConfig = z.infer<typeof carromConfigSchema>;
@@ -57,6 +59,8 @@ export interface CarromShotFrame {
 export interface CarromState {
   playerOrder: string[];
   sides: Record<string, 'white' | 'black'>;
+  gameStyle?: CarromGameStyle;
+  targetScore?: number;
   coins: CarromDisc[];
   scores: Record<string, number>;
   currentTurnPlayerId: string;
@@ -84,12 +88,14 @@ export interface CarromAction {
   speedMode?: CarromSpeedMode;
 }
 
-/** Standard hexagonal Carrom initial rack: 1 Queen center, 6 inner ring, 12 outer ring */
-export function createInitialCarromRack(): CarromDisc[] {
+/** Standard hexagonal Carrom initial rack: 1 Queen center (omitted in Disc Pool!), 6 inner ring, 12 outer ring */
+export function createInitialCarromRack(includeQueen = true): CarromDisc[] {
   const cx = 50;
   const cy = 50;
   const d = CARROM_COIN_RADIUS * 2.06;
-  const coins: CarromDisc[] = [{ id: 'q0', kind: 'queen', x: cx, y: cy, vx: 0, vy: 0, pocketed: false }];
+  const coins: CarromDisc[] = includeQueen
+    ? [{ id: 'q0', kind: 'queen', x: cx, y: cy, vx: 0, vy: 0, pocketed: false }]
+    : [];
 
   let wIdx = 0;
   let bIdx = 0;
@@ -454,9 +460,10 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
     'White coins belong to Player 1 and Black coins to Player 2. Pocket the Queen (+3) and cover it on the same or next shot.',
     'Pocketing the striker is a foul: lose one coin to the center and forfeit your turn.',
   ],
-  defaultConfig: { targetScore: 9 },
+  defaultConfig: { gameStyle: 'classic', targetScore: 9 },
   configSchema: carromConfigSchema,
-  createInitialState(_config, ctx) {
+  createInitialState(config, ctx) {
+    const gameStyle: CarromGameStyle = config.gameStyle ?? 'classic';
     const players = ctx.playerIds.slice(0, 4);
     if (players.length === 1) players.push('Bot');
     const sides: Record<string, 'white' | 'black'> = {};
@@ -466,16 +473,24 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
       scores[p] = 0;
     });
     const first = players[0]!;
+    const targetScore = gameStyle === 'freestyle' ? 120 : 9;
     return {
       state: {
         playerOrder: players,
         sides,
-        coins: createInitialCarromRack(),
+        gameStyle,
+        targetScore,
+        coins: createInitialCarromRack(gameStyle !== 'disc-pool'),
         scores,
         currentTurnPlayerId: first,
         queenOwner: null,
         queenPendingCoverBy: null,
-        lastEvent: 'Drag striker along line, pull back & release!',
+        lastEvent:
+          gameStyle === 'freestyle'
+            ? 'Free Style! White = 20, Black = 10, Queen = 50. First to 120 wins!'
+            : gameStyle === 'disc-pool'
+              ? 'Disc Pool! No Queen — clear all 9 of your coins first!'
+              : 'Drag striker along line, pull back & release!',
         shotsCount: 0,
         winnerPlayerId: null,
         lastShotSummary: null,
@@ -494,12 +509,16 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
   },
   applyAction(state, playerId, action) {
     const side = state.sides[playerId]!;
+    const gameStyle: CarromGameStyle = state.gameStyle ?? 'classic';
+    const targetScore = state.targetScore ?? (gameStyle === 'freestyle' ? 120 : 9);
     const speedMode: CarromSpeedMode = action.speedMode ?? 'fast';
     const sim = simulateCarromShot(state.coins, side, { ...action, speedMode }, false);
     const nextCoins = sim.coins;
     const pocketedObjs = nextCoins.filter((c) => sim.pocketedIds.includes(c.id));
     const pocketedKinds = pocketedObjs.map((c) => c.kind);
 
+    const whitesPocketed = pocketedObjs.filter((c) => c.kind === 'white').length;
+    const blacksPocketed = pocketedObjs.filter((c) => c.kind === 'black').length;
     const ownPocketed = pocketedObjs.filter((c) => c.kind === side).length;
     const oppKind: 'white' | 'black' = side === 'white' ? 'black' : 'white';
     const oppPocketed = pocketedObjs.filter((c) => c.kind === oppKind).length;
@@ -511,54 +530,123 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
     let msg = `${side.toUpperCase()} took a shot.`;
     let extraTurn = false;
 
-    if (sim.strikerPocketed) {
-      msg = `Foul! Striker pocketed by ${side.toUpperCase()}.`;
-      if ((scores[playerId] ?? 0) > 0) {
-        scores[playerId] = Math.max(0, (scores[playerId] ?? 0) - 1);
-        returnCoinToCenter(nextCoins, side);
-      }
-      if (queenPocketed || queenPendingCoverBy === side) {
-        returnCoinToCenter(nextCoins, 'queen');
-        queenPendingCoverBy = null;
-      }
-    } else {
-      if (ownPocketed > 0) {
-        scores[playerId] = (scores[playerId] ?? 0) + ownPocketed;
-        extraTurn = true;
-        msg = `${side.toUpperCase()} pocketed ${ownPocketed} ${side} coin${ownPocketed > 1 ? 's' : ''}!`;
-      }
-      if (oppPocketed > 0) {
-        const oppPlayer = state.playerOrder.find((p) => state.sides[p] === oppKind);
-        if (oppPlayer) scores[oppPlayer] = (scores[oppPlayer] ?? 0) + oppPocketed;
-      }
-      if (queenPocketed) {
-        if (ownPocketed > 0) {
-          queenOwner = side;
-          queenPendingCoverBy = null;
-          scores[playerId] = (scores[playerId] ?? 0) + 3;
-          msg = `👑 ${side.toUpperCase()} pocketed & covered the Queen (+3)!`;
-        } else {
-          queenPendingCoverBy = side;
-          extraTurn = true;
-          msg = `👑 Queen pocketed! Pocket a ${side} coin now to cover it!`;
-        }
-      } else if (queenPendingCoverBy === side) {
-        if (ownPocketed > 0) {
-          queenOwner = side;
-          queenPendingCoverBy = null;
-          scores[playerId] = (scores[playerId] ?? 0) + 3;
-          msg = `👑 Queen covered by ${side.toUpperCase()} (+3 bonus)!`;
-        } else {
+    if (gameStyle === 'freestyle') {
+      // Exact Carrom Pool Free Style rules: White = 20, Black = 10, Queen = 50 (with cover), first to 120 wins!
+      const gained = whitesPocketed * 20 + blacksPocketed * 10;
+      if (sim.strikerPocketed) {
+        msg = `Foul! Striker pocketed (-10 pts).`;
+        scores[playerId] = Math.max(0, (scores[playerId] ?? 0) - 10);
+        returnCoinToCenter(nextCoins, blacksPocketed > 0 ? 'black' : 'white');
+        if (queenPocketed || queenPendingCoverBy === side) {
           returnCoinToCenter(nextCoins, 'queen');
           queenPendingCoverBy = null;
-          msg = `Queen not covered — returned to center!`;
+        }
+      } else {
+        if (gained > 0) {
+          scores[playerId] = (scores[playerId] ?? 0) + gained;
+          extraTurn = true;
+          msg = `🔥 +${gained} pts! (${whitesPocketed}W, ${blacksPocketed}B)`;
+        }
+        if (queenPocketed) {
+          if (whitesPocketed + blacksPocketed > 0) {
+            queenOwner = side;
+            queenPendingCoverBy = null;
+            scores[playerId] = (scores[playerId] ?? 0) + 50;
+            msg = `👑 Queen covered! +${gained + 50} pts!`;
+          } else {
+            queenPendingCoverBy = side;
+            extraTurn = true;
+            msg = `👑 Queen pocketed! Sink ANY coin now to claim +50 pts!`;
+          }
+        } else if (queenPendingCoverBy === side) {
+          if (whitesPocketed + blacksPocketed > 0) {
+            queenOwner = side;
+            queenPendingCoverBy = null;
+            scores[playerId] = (scores[playerId] ?? 0) + 50;
+            msg = `👑 Queen covered! +${gained + 50} pts!`;
+          } else {
+            returnCoinToCenter(nextCoins, 'queen');
+            queenPendingCoverBy = null;
+            msg = `Queen not covered — returned to center!`;
+          }
+        }
+      }
+    } else if (gameStyle === 'disc-pool') {
+      // Disc Pool (No Queen): pure fast race to pocket all 9 of your own color!
+      if (sim.strikerPocketed) {
+        msg = `Foul! Striker pocketed by ${side.toUpperCase()}.`;
+        if ((scores[playerId] ?? 0) > 0) {
+          scores[playerId] = Math.max(0, (scores[playerId] ?? 0) - 1);
+          returnCoinToCenter(nextCoins, side);
+        }
+      } else {
+        if (ownPocketed > 0) {
+          scores[playerId] = (scores[playerId] ?? 0) + ownPocketed;
+          extraTurn = true;
+          msg = `${side.toUpperCase()} sunk ${ownPocketed} ${side} disc${ownPocketed > 1 ? 's' : ''}!`;
+        }
+        if (oppPocketed > 0) {
+          const oppPlayer = state.playerOrder.find((p) => state.sides[p] === oppKind);
+          if (oppPlayer) scores[oppPlayer] = (scores[oppPlayer] ?? 0) + oppPocketed;
+        }
+      }
+    } else {
+      // Classic Carrom (with Queen +3 cover rule)
+      if (sim.strikerPocketed) {
+        msg = `Foul! Striker pocketed by ${side.toUpperCase()}.`;
+        if ((scores[playerId] ?? 0) > 0) {
+          scores[playerId] = Math.max(0, (scores[playerId] ?? 0) - 1);
+          returnCoinToCenter(nextCoins, side);
+        }
+        if (queenPocketed || queenPendingCoverBy === side) {
+          returnCoinToCenter(nextCoins, 'queen');
+          queenPendingCoverBy = null;
+        }
+      } else {
+        if (ownPocketed > 0) {
+          scores[playerId] = (scores[playerId] ?? 0) + ownPocketed;
+          extraTurn = true;
+          msg = `${side.toUpperCase()} pocketed ${ownPocketed} ${side} coin${ownPocketed > 1 ? 's' : ''}!`;
+        }
+        if (oppPocketed > 0) {
+          const oppPlayer = state.playerOrder.find((p) => state.sides[p] === oppKind);
+          if (oppPlayer) scores[oppPlayer] = (scores[oppPlayer] ?? 0) + oppPocketed;
+        }
+        if (queenPocketed) {
+          if (ownPocketed > 0) {
+            queenOwner = side;
+            queenPendingCoverBy = null;
+            scores[playerId] = (scores[playerId] ?? 0) + 3;
+            msg = `👑 ${side.toUpperCase()} pocketed & covered the Queen (+3)!`;
+          } else {
+            queenPendingCoverBy = side;
+            extraTurn = true;
+            msg = `👑 Queen pocketed! Pocket a ${side} coin now to cover it!`;
+          }
+        } else if (queenPendingCoverBy === side) {
+          if (ownPocketed > 0) {
+            queenOwner = side;
+            queenPendingCoverBy = null;
+            scores[playerId] = (scores[playerId] ?? 0) + 3;
+            msg = `👑 Queen covered by ${side.toUpperCase()} (+3 bonus)!`;
+          } else {
+            returnCoinToCenter(nextCoins, 'queen');
+            queenPendingCoverBy = null;
+            msg = `Queen not covered — returned to center!`;
+          }
         }
       }
     }
 
     const whitesLeft = nextCoins.filter((c) => c.kind === 'white' && !c.pocketed).length;
     const blacksLeft = nextCoins.filter((c) => c.kind === 'black' && !c.pocketed).length;
-    const completed = whitesLeft === 0 || blacksLeft === 0;
+    const freestyleReachedTarget =
+      gameStyle === 'freestyle' &&
+      (state.playerOrder.some((p) => (scores[p] ?? 0) >= targetScore) || (whitesLeft === 0 && blacksLeft === 0));
+    const completed =
+      gameStyle === 'freestyle'
+        ? freestyleReachedTarget
+        : whitesLeft === 0 || blacksLeft === 0;
 
     let winnerPlayerId: string | null = null;
     if (completed) {
@@ -606,9 +694,14 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
   getBotAction(state, botId, difficulty, _config, rng: RandomSource) {
     if (state.winnerPlayerId || state.currentTurnPlayerId !== botId) return null;
     const side = state.sides[botId]!;
+    const gameStyle: CarromGameStyle = state.gameStyle ?? 'classic';
     const baselineY = side === 'white' ? 84.5 : 15.5;
     const targets = state.coins.filter(
-      (c) => !c.pocketed && (c.kind === side || (c.kind === 'queen' && (state.queenPendingCoverBy === null || state.queenPendingCoverBy === side))),
+      (c) =>
+        !c.pocketed &&
+        (gameStyle === 'freestyle' ||
+          c.kind === side ||
+          (c.kind === 'queen' && (state.queenPendingCoverBy === null || state.queenPendingCoverBy === side))),
     );
     const pool = targets.length > 0 ? targets : state.coins.filter((c) => !c.pocketed);
     if (pool.length === 0) return null;

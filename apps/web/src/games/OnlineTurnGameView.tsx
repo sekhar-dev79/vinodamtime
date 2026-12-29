@@ -6,7 +6,7 @@ import type { CarromState } from '@vinodam/game-carrom';
 import type { CheckersState } from '@vinodam/game-checkers';
 import type { ChessState } from '@vinodam/game-chess';
 import type { ConnectFourState } from '@vinodam/game-connect-four';
-import type { LudoState } from '@vinodam/game-ludo';
+import { getLudoGeometry, type LudoState } from '@vinodam/game-ludo';
 import type { MazeRaceState } from '@vinodam/game-maze-race';
 import type { QuizBattleState } from '@vinodam/game-quiz-battle';
 import type { SnakeLadderState } from '@vinodam/game-snake-and-ladder';
@@ -144,18 +144,19 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
         .map((id) => ({ id, name: playerName(id), metric: `${s.steps[id] ?? 0} steps`, isWinner: state.winnerPlayerIds.includes(id) }));
     } else if (state.gameType === 'ludo') {
       const s = state.state as unknown as LudoState;
+      const fin = getLudoGeometry(s.boardVariant ?? 'cross4').finishedPos;
       standings = s.playerOrder
         .slice()
         .sort((a, b) => {
           const ra = s.rankings.indexOf(a);
           const rb = s.rankings.indexOf(b);
           if (ra >= 0 || rb >= 0) return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb);
-          return s.tokens[b]!.filter((p) => p === 56).length - s.tokens[a]!.filter((p) => p === 56).length;
+          return s.tokens[b]!.filter((p) => p === fin).length - s.tokens[a]!.filter((p) => p === fin).length;
         })
         .map((id) => ({
           id,
           name: playerName(id),
-          metric: `${s.tokens[id]!.filter((p) => p === 56).length}/${s.tokensPerPlayer} home`,
+          metric: `${s.tokens[id]!.filter((p) => p === fin).length}/${s.tokensPerPlayer} home`,
           isWinner: state.winnerPlayerIds.includes(id),
         }));
     } else {

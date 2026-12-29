@@ -5,7 +5,12 @@ import { audioManager } from '@vinodam/audio';
 import { GAME_CATALOG, GAME_CATEGORIES_META, TICKET_THEMES } from '@vinodam/config';
 import { fisherYatesShuffle, generateNumberSequence, type RandomSource } from '@vinodam/fairness';
 import { battle2048Module, type Battle2048Action, type Battle2048State } from '@vinodam/game-battle-2048';
-import { carromModule, type CarromAction, type CarromState } from '@vinodam/game-carrom';
+import {
+  carromModule,
+  type CarromAction,
+  type CarromGameStyle,
+  type CarromState,
+} from '@vinodam/game-carrom';
 import { checkersModule, type CheckersAction, type CheckersState } from '@vinodam/game-checkers';
 import { chessModule, type ChessAction, type ChessState } from '@vinodam/game-chess';
 import { createColorRushPrompt, COLOR_OPTIONS } from '@vinodam/game-color-rush';
@@ -15,7 +20,13 @@ import {
   evaluatePattern,
   generateTambolaTicket,
 } from '@vinodam/game-jaldi-five';
-import { ludoModule, type LudoAction, type LudoState } from '@vinodam/game-ludo';
+import {
+  getLudoGeometry,
+  ludoModule,
+  type LudoAction,
+  type LudoMode,
+  type LudoState,
+} from '@vinodam/game-ludo';
 import { mazeRaceModule, type MazeRaceAction, type MazeRaceState } from '@vinodam/game-maze-race';
 import { createMemoryDeck, type MemoryCard, type MemoryTheme } from '@vinodam/game-memory-match';
 import { createNumberRushBoard, getNextExpectedNumber } from '@vinodam/game-number-rush';
@@ -1041,41 +1052,53 @@ const SoloReactionBattle: React.FC = () => {
   );
 };
 
-/* --- 8. Ludo (Solo vs Bots with TRUE step-by-step Bot turns + Pass & Play 2P/4P) --- */
+/* --- 8. Ludo (Ludo King-style: 2–8 Players, 1–7 Bots, 2v2 Team Up, Quick, Master, Classic!) --- */
 const SoloLudo: React.FC = () => {
   const gameFullscreen = useAppStore((s) => s.gameFullscreen);
-  const [mode, setMode] = useState<'bot' | 'local2' | 'local4'>('bot');
+  const [ludoMode, setLudoMode] = useState<LudoMode>('classic');
+  const [playerCount, setPlayerCount] = useState<number>(4);
+  const [vsBots, setVsBots] = useState<boolean>(true);
   const [difficulty, setDifficulty] = useState<BotDifficulty>('medium');
   const [animating, setAnimating] = useState(false);
 
-  const makeState = (m: 'bot' | 'local2' | 'local4') => {
-    const ids =
-      m === 'bot' ? ['You', 'Bot-1', 'Bot-2', 'Bot-3']
-      : m === 'local2' ? ['Player 1', 'Player 2']
-      : ['Player 1', 'Player 2', 'Player 3', 'Player 4'];
-    return ludoModule.createInitialState(ludoModule.defaultConfig, {
-      playerIds: ids,
-      rng: browserRng,
-      nowIso: new Date().toISOString(),
-    }).state;
+  const buildIds = (modeVal: LudoMode, count: number, useBots: boolean): string[] => {
+    const n = modeVal === 'team' ? 4 : Math.max(2, Math.min(8, count));
+    if (!useBots) {
+      return Array.from({ length: n }, (_, i) => `Player ${i + 1}`);
+    }
+    return ['You', ...Array.from({ length: n - 1 }, (_, i) => `Bot-${i + 1}`)];
   };
-  const [state, setState] = useState<LudoState>(() => makeState('bot'));
-  const reset = (m: 'bot' | 'local2' | 'local4' = mode) => {
-    setMode(m);
+
+  const makeState = (modeVal: LudoMode, count: number, useBots: boolean) =>
+    ludoModule.createInitialState(
+      { ...ludoModule.defaultConfig, mode: modeVal },
+      {
+        playerIds: buildIds(modeVal, count, useBots),
+        rng: browserRng,
+        nowIso: new Date().toISOString(),
+      },
+    ).state;
+
+  const [state, setState] = useState<LudoState>(() => makeState('classic', 4, true));
+  const reset = (modeVal: LudoMode = ludoMode, count: number = playerCount, useBots: boolean = vsBots) => {
+    const effectiveCount = modeVal === 'team' ? 4 : count;
+    setLudoMode(modeVal);
+    setPlayerCount(effectiveCount);
+    setVsBots(useBots);
     setAnimating(false);
-    setState(makeState(m));
+    setState(makeState(modeVal, effectiveCount, useBots));
   };
 
   const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
-  const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId.startsWith('Bot');
+  const isBotTurn = vsBots && !state.winnerPlayerId && state.currentTurnPlayerId.startsWith('Bot');
   const isLocked = state.movesCount > 0 && !state.winnerPlayerId;
+  const cfg = useMemo(() => ({ ...ludoModule.defaultConfig, mode: ludoMode }), [ludoMode]);
 
   // TRUE asynchronous turn-by-turn Bot runner — each Bot rolls its OWN dice and moves step-by-step!
   useEffect(() => {
     if (!isBotTurn || animating) return undefined;
-    const delayMs = state.phase === 'roll' ? 780 : 620;
+    const delayMs = state.phase === 'roll' ? 760 : 600;
     const t = setTimeout(() => {
-      const cfg = ludoModule.defaultConfig;
       const botId = state.currentTurnPlayerId;
       const botAct = ludoModule.getBotAction?.(state, botId, difficulty, cfg, browserRng);
       if (!botAct) return;
@@ -1084,16 +1107,16 @@ const SoloLudo: React.FC = () => {
       setState(res.state);
     }, delayMs);
     return () => clearTimeout(t);
-  }, [isBotTurn, animating, state, difficulty]);
+  }, [isBotTurn, animating, state, difficulty, cfg]);
 
   const runAction = (action: LudoAction) => {
     if (isBotTurn || animating) return;
-    const cfg = ludoModule.defaultConfig;
     if (!ludoModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
     const res = ludoModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
     setState(res.state);
   };
 
+  const finishedPos = getLudoGeometry(state.boardVariant ?? 'cross4').finishedPos;
   if (state.winnerPlayerId && !animating) {
     const standings = state.playerOrder
       .slice()
@@ -1101,21 +1124,39 @@ const SoloLudo: React.FC = () => {
         const ra = state.rankings.indexOf(a);
         const rb = state.rankings.indexOf(b);
         if (ra >= 0 || rb >= 0) return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb);
-        return state.tokens[b]!.filter((p) => p === 56).length - state.tokens[a]!.filter((p) => p === 56).length;
+        return state.tokens[b]!.filter((p) => p === finishedPos).length - state.tokens[a]!.filter((p) => p === finishedPos).length;
       })
       .map((id) => ({
         id,
-        name: id.replace('-', ' '),
-        metric: `${state.tokens[id]!.filter((p) => p === 56).length}/${state.tokensPerPlayer} home`,
-        isWinner: id === state.winnerPlayerId,
+        name: state.mode === 'team' && state.teams
+          ? `${id.replace('-', ' ')} (T${state.teams[id]! + 1})`
+          : id.replace('-', ' '),
+        metric: `${state.tokens[id]!.filter((p) => p === finishedPos).length}/${state.tokensPerPlayer} home`,
+        isWinner:
+          state.mode === 'team' && state.winningTeam !== null && state.teams
+            ? state.teams[id] === state.winningTeam
+            : id === state.winnerPlayerId,
       }));
+    const headline =
+      state.mode === 'team' && state.winningTeam !== null && state.winningTeam !== undefined
+        ? `Team ${state.winningTeam === 0 ? '1 (Red + Yellow)' : '2 (Green + Blue)'} Wins!`
+        : `${state.winnerPlayerId.replace('-', ' ')} Wins!`;
     return (
       <GameResultsCard
-        gameName="Ludo"
-        headline={`${state.winnerPlayerId.replace('-', ' ')} Wins!`}
-        subtitle="All tokens brought safely home!"
+        gameName={`Ludo (${ludoMode.toUpperCase()})`}
+        headline={headline}
+        subtitle={
+          state.mode === 'quick'
+            ? 'First to capture & reach home!'
+            : state.mode === 'team'
+              ? 'All 8 team tokens safely home!'
+              : 'All tokens brought safely home!'
+        }
         standings={standings}
-        stats={[{ label: 'Total Rolls', value: state.movesCount }]}
+        stats={[
+          { label: 'Total Rolls', value: state.movesCount },
+          { label: 'Players', value: state.playerOrder.length },
+        ]}
         onPlayAgain={() => reset()}
         secondaryLinkTo="/solo"
         secondaryLinkLabel="Solo Games"
@@ -1124,24 +1165,70 @@ const SoloLudo: React.FC = () => {
   }
 
   return (
-    <Card className={gameFullscreen ? 'p-1 sm:p-2 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+    <Card className={gameFullscreen ? 'p-1 sm:p-2 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-2.5'}>
       {!gameFullscreen && (
         <>
           <h1 className="vt-heading text-2xl font-extrabold">Ludo</h1>
-          <div className="flex flex-wrap justify-center gap-2">
-            <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('bot')}>Vs 3 Bots</Button>
-            <Button size="sm" variant={mode === 'local2' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('local2')}>2P Pass &amp; Play</Button>
-            <Button size="sm" variant={mode === 'local4' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('local4')}>4P Pass &amp; Play</Button>
+          {/* Mode Row */}
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {([
+              ['classic', 'Classic'],
+              ['quick', 'Quick'],
+              ['master', 'Master'],
+              ['team', '2v2 Team'],
+            ] as const).map(([mId, label]) => (
+              <Button
+                key={mId}
+                size="sm"
+                variant={ludoMode === mId ? 'primary' : 'outline'}
+                disabled={isLocked}
+                onClick={() => reset(mId, mId === 'team' ? 4 : playerCount, vsBots)}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
+
+          {/* Player Count (2P - 8P) */}
+          {ludoMode !== 'team' && (
+            <div className="flex flex-wrap justify-center gap-1">
+              {[2, 3, 4, 5, 6, 7, 8].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  disabled={isLocked}
+                  onClick={() => reset(ludoMode, n, vsBots)}
+                  className={cn(
+                    'rounded-lg border px-2.5 py-1 text-[11px] font-extrabold transition-all disabled:opacity-50 disabled:cursor-not-allowed',
+                    playerCount === n
+                      ? 'border-[var(--vt-primary)] bg-[var(--vt-primary)] text-[var(--vt-primary-fg)]'
+                      : 'border-[var(--vt-border)] bg-[var(--vt-bg)] text-[var(--vt-fg-muted)] hover:bg-[var(--vt-surface-muted)]',
+                  )}
+                >
+                  {n}P
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Bots vs Pass & Play */}
+          <div className="flex flex-wrap justify-center gap-1.5">
+            <Button size="sm" variant={vsBots ? 'accent' : 'outline'} disabled={isLocked} onClick={() => reset(ludoMode, playerCount, true)}>
+              {ludoMode === 'team' ? 'You+Bot vs 2 Bots' : `Vs ${playerCount - 1} ${playerCount - 1 === 1 ? 'Bot' : 'Bots'}`}
+            </Button>
+            <Button size="sm" variant={!vsBots ? 'accent' : 'outline'} disabled={isLocked} onClick={() => reset(ludoMode, playerCount, false)}>
+              Pass &amp; Play
+            </Button>
             <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Ludo"><RotateCcw className="h-4 w-4" /></Button>
           </div>
-          {mode === 'bot' && <BotDifficultyPicker locked={isLocked} value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
+          {vsBots && <BotDifficultyPicker locked={isLocked} value={difficulty} onChange={(lv) => setDifficulty(lv)} />}
           <MatchLockHint locked={isLocked} />
         </>
       )}
       <LudoGameView
         state={state}
         playerName={(id) => id.replace('-', ' ')}
-        myPlayerId={mode === 'bot' ? 'You' : undefined}
+        myPlayerId={vsBots ? 'You' : undefined}
         canAct={!state.winnerPlayerId && !isBotTurn && !animating}
         botThinking={isBotTurn}
         onAction={runAction}
@@ -1250,59 +1337,64 @@ const SoloSnakeLadder: React.FC = () => {
   );
 };
 
-/* --- 10. Carrom (Real 3-Phase Choreographed Bot + 4 AI Levels + 360° Aim!) --- */
+/* --- 10. Carrom (Classic / Free Style / Disc Pool + 16 Styled Boards + 3-Phase Bot!) --- */
 const SoloCarrom: React.FC = () => {
   const gameFullscreen = useAppStore((s) => s.gameFullscreen);
+  const [gameStyle, setGameStyle] = useState<CarromGameStyle>('classic');
   const [mode, setMode] = useState<'bot' | 'local'>('bot');
   const [difficulty, setDifficulty] = useState<BotDifficulty>('hard');
   const [animating, setAnimating] = useState(false);
   const [pendingBotShot, setPendingBotShot] = useState<CarromAction | null>(null);
 
-  const makeState = (m: 'bot' | 'local') =>
-    carromModule.createInitialState(carromModule.defaultConfig, {
+  const makeCfg = (st: CarromGameStyle) => ({
+    gameStyle: st,
+    targetScore: st === 'freestyle' ? 120 : 9,
+  });
+
+  const makeState = (m: 'bot' | 'local', st: CarromGameStyle) =>
+    carromModule.createInitialState(makeCfg(st), {
       playerIds: m === 'bot' ? ['You', 'Bot'] : ['Player 1', 'Player 2'],
       rng: browserRng,
       nowIso: new Date().toISOString(),
     }).state;
-  const [state, setState] = useState<CarromState>(() => makeState('bot'));
-  const reset = (m: 'bot' | 'local' = mode) => {
+  const [state, setState] = useState<CarromState>(() => makeState('bot', 'classic'));
+  const reset = (m: 'bot' | 'local' = mode, st: CarromGameStyle = gameStyle) => {
     setMode(m);
+    setGameStyle(st);
     setAnimating(false);
     setPendingBotShot(null);
-    setState(makeState(m));
+    setState(makeState(m, st));
   };
   const handleAnimatingChange = useCallback((busy: boolean) => setAnimating(busy), []);
 
   const isBotTurn = mode === 'bot' && !state.winnerPlayerId && state.currentTurnPlayerId === 'Bot';
   const isLocked = state.shotsCount > 0 && !state.winnerPlayerId;
+  const cfg = useMemo(() => makeCfg(gameStyle), [gameStyle]);
 
   // Wait until player's shot animation COMPLETELY finishes, then queue Bot's visible Slide→Aim→Shoot!
   useEffect(() => {
     if (!isBotTurn || animating || pendingBotShot) return undefined;
     const t = setTimeout(() => {
-      const cfg = carromModule.defaultConfig;
       const botAct = carromModule.getBotAction?.(state, 'Bot', difficulty, cfg, browserRng);
       if (!botAct) return;
       setPendingBotShot(botAct);
     }, 550);
     return () => clearTimeout(t);
-  }, [isBotTurn, animating, pendingBotShot, state, difficulty]);
+  }, [isBotTurn, animating, pendingBotShot, state, difficulty, cfg]);
 
   const handleBotShotReady = useCallback(
     (shot: CarromAction) => {
       setPendingBotShot(null);
-      const cfg = carromModule.defaultConfig;
       setState((prev) => {
         if (prev.winnerPlayerId || prev.currentTurnPlayerId !== 'Bot') return prev;
         return carromModule.applyAction(prev, 'Bot', shot, cfg, browserRng).state;
       });
     },
-    [],
+    [cfg],
   );
 
   const runAction = (action: CarromAction) => {
     if (isBotTurn || animating || pendingBotShot) return;
-    const cfg = carromModule.defaultConfig;
     if (!carromModule.validateAction(state, state.currentTurnPlayerId, action, cfg).valid) return;
     const res = carromModule.applyAction(state, state.currentTurnPlayerId, action, cfg, browserRng);
     setState(res.state);
@@ -1320,9 +1412,9 @@ const SoloCarrom: React.FC = () => {
       }));
     return (
       <GameResultsCard
-        gameName="Carrom"
+        gameName={`Carrom (${gameStyle === 'freestyle' ? 'Free Style' : gameStyle === 'disc-pool' ? 'Disc Pool' : 'Classic'})`}
         headline={`${state.winnerPlayerId} Wins!`}
-        subtitle={state.queenOwner ? `Queen won by ${state.queenOwner}!` : 'Great strikes!'}
+        subtitle={state.queenOwner ? `Queen covered by ${state.queenOwner}!` : gameStyle === 'disc-pool' ? 'Cleared all discs first!' : 'Great strikes!'}
         standings={standings}
         stats={[{ label: 'Total Shots', value: state.shotsCount }]}
         onPlayAgain={() => reset()}
@@ -1333,13 +1425,24 @@ const SoloCarrom: React.FC = () => {
   }
 
   return (
-    <Card className={gameFullscreen ? 'p-1 sm:p-2 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-3'}>
+    <Card className={gameFullscreen ? 'p-1 sm:p-2 flex flex-col items-center gap-2 border-0 shadow-none bg-transparent' : 'p-3 sm:p-5 flex flex-col items-center gap-2.5'}>
       {!gameFullscreen && (
         <>
           <h1 className="vt-heading text-2xl font-extrabold">Carrom</h1>
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {([
+              ['classic', 'Classic'],
+              ['freestyle', 'Free Style'],
+              ['disc-pool', 'Disc Pool'],
+            ] as const).map(([st, label]) => (
+              <Button key={st} size="sm" variant={gameStyle === st ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset(mode, st)}>
+                {label}
+              </Button>
+            ))}
+          </div>
           <div className="flex flex-wrap justify-center gap-2">
-            <Button size="sm" variant={mode === 'bot' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('bot')}>Vs Bot</Button>
-            <Button size="sm" variant={mode === 'local' ? 'primary' : 'outline'} disabled={isLocked} onClick={() => reset('local')}>2P Pass &amp; Play</Button>
+            <Button size="sm" variant={mode === 'bot' ? 'accent' : 'outline'} disabled={isLocked} onClick={() => reset('bot', gameStyle)}>Vs Bot</Button>
+            <Button size="sm" variant={mode === 'local' ? 'accent' : 'outline'} disabled={isLocked} onClick={() => reset('local', gameStyle)}>2P Pass &amp; Play</Button>
             <Button size="sm" variant="ghost" onClick={() => reset()} aria-label="Restart Carrom"><RotateCcw className="h-4 w-4" /></Button>
           </div>
           {mode === 'bot' && <BotDifficultyPicker locked={isLocked} value={difficulty} onChange={(lv) => setDifficulty(lv)} />}

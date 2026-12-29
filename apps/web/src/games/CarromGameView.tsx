@@ -27,7 +27,13 @@ type BoardSkinId =
   | 'marble-gold'
   | 'sandstone-ivory'
   | 'bamboo-zen'
-  | 'sunset-mahogany';
+  | 'sunset-mahogany'
+  | 'lotus-mandala'
+  | 'jaipur-heritage'
+  | 'carbon-pro'
+  | 'galaxy-nebula'
+  | 'artdeco-gold'
+  | 'royal-peacock';
 type StrikerSkinId = 'ocean-pearl' | 'ivory-gold' | 'ruby-star' | 'jade-disc' | 'obsidian-pro';
 type CoinSkinId = 'turned-wood' | 'royal-engraved' | 'festival' | 'cyan-frost' | 'gold-pearl';
 
@@ -48,6 +54,7 @@ interface BoardSkin {
   pocketBg: string;
   baselineCircle: string;
   marble?: boolean;
+  pattern?: 'lotus' | 'jaipur' | 'carbon' | 'galaxy' | 'artdeco' | 'peacock';
 }
 
 const BOARD_SKINS: ReadonlyArray<BoardSkin> = [
@@ -214,6 +221,112 @@ const BOARD_SKINS: ReadonlyArray<BoardSkin> = [
     pocketBg: '#1C1917',
     baselineCircle: '#0F766E',
     marble: true,
+  },
+  {
+    id: 'lotus-mandala',
+    label: 'Lotus Mandala',
+    backdrop: 'radial-gradient(circle at 50% 35%, #065F46 0%, #022C22 80%, #011913 100%)',
+    frameOuter: '#064E3B',
+    frameInner: '#B45309',
+    cornerCap: '#FACC15',
+    cornerCapHighlight: '#FEF9C3',
+    surface: '#F6E8CC',
+    surfaceInner: '#FFF8E7',
+    grainColor: 'rgba(180, 83, 9, 0.07)',
+    lineColor: '#0F766E',
+    accentColor: '#BE185D',
+    pocketBg: '#041E17',
+    baselineCircle: '#D97706',
+    pattern: 'lotus',
+  },
+  {
+    id: 'jaipur-heritage',
+    label: 'Jaipur Heritage',
+    backdrop: 'radial-gradient(circle at 50% 35%, #9A3412 0%, #431407 80%, #200902 100%)',
+    frameOuter: '#7C2D12',
+    frameInner: '#D97706',
+    cornerCap: '#F59E0B',
+    cornerCapHighlight: '#FEF3C7',
+    surface: '#FDE8CD',
+    surfaceInner: '#FFF5E6',
+    grainColor: 'rgba(194, 65, 12, 0.07)',
+    lineColor: '#9A3412',
+    accentColor: '#0F766E',
+    pocketBg: '#270A03',
+    baselineCircle: '#BE185D',
+    pattern: 'jaipur',
+  },
+  {
+    id: 'carbon-pro',
+    label: 'Carbon Pro',
+    isDark: true,
+    backdrop: 'radial-gradient(circle at 50% 35%, #27272A 0%, #09090B 82%, #000000 100%)',
+    frameOuter: '#09090B',
+    frameInner: '#3F3F46',
+    cornerCap: '#F97316',
+    cornerCapHighlight: '#FED7AA',
+    surface: '#18181B',
+    surfaceInner: '#27272A',
+    grainColor: 'rgba(255, 255, 255, 0.055)',
+    lineColor: '#FB923C',
+    accentColor: '#22D3EE',
+    pocketBg: '#000000',
+    baselineCircle: '#F97316',
+    pattern: 'carbon',
+  },
+  {
+    id: 'galaxy-nebula',
+    label: 'Galaxy Nebula',
+    isDark: true,
+    backdrop: 'radial-gradient(circle at 50% 35%, #4C1D95 0%, #0F0A24 78%, #020617 100%)',
+    frameOuter: '#1E1B4B',
+    frameInner: '#6D28D9',
+    cornerCap: '#38BDF8',
+    cornerCapHighlight: '#E0F2FE',
+    surface: '#121033',
+    surfaceInner: '#261854',
+    grainColor: 'rgba(196, 181, 253, 0.14)',
+    lineColor: '#67E8F9',
+    accentColor: '#F472B6',
+    pocketBg: '#020617',
+    baselineCircle: '#C084FC',
+    pattern: 'galaxy',
+  },
+  {
+    id: 'artdeco-gold',
+    label: 'Art Deco Gold',
+    isDark: true,
+    backdrop: 'radial-gradient(circle at 50% 35%, #292524 0%, #0C0A09 82%, #000000 100%)',
+    frameOuter: '#1C1917',
+    frameInner: '#CA8A04',
+    cornerCap: '#FACC15',
+    cornerCapHighlight: '#FEF9C3',
+    surface: '#141416',
+    surfaceInner: '#232328',
+    grainColor: 'rgba(250, 204, 21, 0.09)',
+    lineColor: '#EAB308',
+    accentColor: '#38BDF8',
+    pocketBg: '#000000',
+    baselineCircle: '#FACC15',
+    pattern: 'artdeco',
+  },
+  {
+    id: 'royal-peacock',
+    label: 'Royal Peacock',
+    isDark: true,
+    backdrop: 'radial-gradient(circle at 50% 35%, #115E59 0%, #042F2E 80%, #021C1B 100%)',
+    frameOuter: '#042F2E',
+    frameInner: '#D4AF37',
+    cornerCap: '#2DD4BF',
+    cornerCapHighlight: '#CCFBF1',
+    surface: '#0B3B3A',
+    surfaceInner: '#135756',
+    grainColor: 'rgba(94, 234, 212, 0.08)',
+    lineColor: '#FDE047',
+    accentColor: '#2DD4BF',
+    pocketBg: '#021514',
+    baselineCircle: '#F59E0B',
+    pattern: 'peacock',
   },
 ];
 
@@ -658,7 +771,72 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         octx.save();
         drawRoundedRect(octx, pad, pad, S - pad * 2, S - pad * 2, innerR);
         octx.clip();
-        if (boardSkin.marble) {
+        if (boardSkin.pattern === 'carbon') {
+          octx.strokeStyle = 'rgba(255,255,255,0.06)';
+          octx.lineWidth = scale(0.9);
+          for (let d = -S; d < S * 2; d += scale(2.8)) {
+            octx.beginPath();
+            octx.moveTo(d, 0);
+            octx.lineTo(d + S, S);
+            octx.stroke();
+          }
+          octx.strokeStyle = 'rgba(0,0,0,0.34)';
+          for (let d = -S; d < S * 2; d += scale(2.8)) {
+            octx.beginPath();
+            octx.moveTo(d + S, 0);
+            octx.lineTo(d, S);
+            octx.stroke();
+          }
+        } else if (boardSkin.pattern === 'galaxy') {
+          for (let i = 0; i < 95; i++) {
+            const sx = pad + (((i * 97) % 100) / 100) * (S - pad * 2);
+            const sy = pad + (((i * 53 + 17) % 100) / 100) * (S - pad * 2);
+            const sr = scale(0.18 + (i % 3) * 0.14);
+            octx.fillStyle = i % 5 === 0 ? '#67E8F9' : i % 7 === 0 ? '#F9A8D4' : '#FFFFFF';
+            octx.globalAlpha = 0.28 + (i % 4) * 0.16;
+            octx.beginPath();
+            octx.arc(sx, sy, sr, 0, Math.PI * 2);
+            octx.fill();
+          }
+          octx.globalAlpha = 1;
+        } else if (boardSkin.pattern === 'artdeco') {
+          octx.save();
+          octx.translate(S / 2, S / 2);
+          octx.strokeStyle = 'rgba(234, 179, 8, 0.16)';
+          octx.lineWidth = scale(0.42);
+          for (let r = 0; r < 24; r++) {
+            octx.rotate(Math.PI / 12);
+            octx.beginPath();
+            octx.moveTo(scale(16), 0);
+            octx.lineTo(scale(48), 0);
+            octx.stroke();
+          }
+          octx.restore();
+        } else if (boardSkin.pattern === 'lotus' || boardSkin.pattern === 'peacock') {
+          octx.save();
+          octx.translate(S / 2, S / 2);
+          const count = boardSkin.pattern === 'lotus' ? 16 : 12;
+          for (let i = 0; i < count; i++) {
+            octx.rotate((Math.PI * 2) / count);
+            octx.beginPath();
+            octx.ellipse(0, -scale(19), scale(2.8), scale(6.4), 0, 0, Math.PI * 2);
+            octx.fillStyle = boardSkin.pattern === 'lotus' ? 'rgba(190, 24, 93, 0.14)' : 'rgba(45, 212, 191, 0.14)';
+            octx.fill();
+            octx.strokeStyle = boardSkin.lineColor;
+            octx.globalAlpha = 0.36;
+            octx.lineWidth = 1.2;
+            octx.stroke();
+          }
+          octx.restore();
+          octx.globalAlpha = 1;
+        } else if (boardSkin.pattern === 'jaipur') {
+          octx.strokeStyle = 'rgba(154, 52, 18, 0.22)';
+          octx.lineWidth = scale(0.45);
+          for (let i = 10; i <= 90; i += 8) {
+            octx.strokeRect(scale(i - 1.2), pad + scale(1.2), scale(2.4), scale(2.4));
+            octx.strokeRect(scale(i - 1.2), S - pad - scale(3.6), scale(2.4), scale(2.4));
+          }
+        } else if (boardSkin.marble) {
           octx.strokeStyle = boardSkin.grainColor;
           octx.lineWidth = scale(0.45);
           for (let v = 0; v < 10; v++) {
@@ -1241,9 +1419,20 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({
         </div>
       </div>
 
-      {/* Collapsible 10-Board / 5-Striker / 5-Coin Studio (normal screen only!) */}
+      {/* Style Badge */}
+      <div className="flex items-center justify-center gap-1.5 text-[10px] font-extrabold text-white/95">
+        <span className="rounded-full border border-white/25 bg-black/30 px-2.5 py-0.5 uppercase tracking-wide">
+          {state.gameStyle === 'freestyle'
+            ? 'Free Style · W:20 B:10 Q:50 → 120'
+            : state.gameStyle === 'disc-pool'
+              ? 'Disc Pool · No Queen'
+              : 'Classic Carrom'}
+        </span>
+      </div>
+
+      {/* Collapsible 16-Board / 5-Striker / 5-Coin Studio (normal screen only!) */}
       {!gameFullscreen && showCustom && (
-        <div className="rounded-2xl border border-white/20 bg-black/75 p-3 space-y-2 text-[11px] text-white">
+        <div className="rounded-2xl border border-white/20 bg-black/75 p-3 space-y-2 text-[11px] text-white max-h-[260px] overflow-y-auto">
           <div>
             <span className="block font-bold text-amber-200 mb-1">Board Finish ({BOARD_SKINS.length})</span>
             <div className="flex flex-wrap gap-1.5">
