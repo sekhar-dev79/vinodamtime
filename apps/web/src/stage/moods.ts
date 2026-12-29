@@ -188,8 +188,8 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     key: '#CDE7B0', keyEdge: '#5F803B', keyInk: '#172508', accent: '#F2C6A0',
     particles: 'petals', particleColors: ['#F7C9D4', '#FBE3E8'], pattern: 'rings',
     music: { root: 53, scale: SHIVARANJANI, tempo: 50, voice: 'bell', density: 0.36 },
-    howTo: ['Fill every row, column and box with 1 to 9.', 'Use Notes to pencil in possibilities.', 'On a keyboard: arrows to move, digits to fill, N for notes.'],
-    reserve: 310,
+    howTo: ['Tap a square, then a number. Or tap a number first and place it all over the board.', 'Use Notes to pencil in possibilities. Hint explains the next step before it helps.', 'On a keyboard: arrows, digits, N for notes, H for a hint, Ctrl+Z to undo.'],
+    reserve: 346,
   },
   brainvita: {
     scene: 'Cool marble, polished stones. Leave only one.',

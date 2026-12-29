@@ -1,134 +1,141 @@
 import { fisherYatesShuffle, type RandomSource } from '@vinodam/fairness';
+import { buildLayout, createCages, createLayout, type SudokuLayout, type SudokuVariant } from './layout.js';
+import { bit, candidatesOf, findSudokuStep, maskDigits, solveByLogic, type SudokuStep } from './logic.js';
+
+export * from './layout.js';
+export { bit, candidatesOf, findSudokuStep, maskDigits, solveByLogic, TECHNIQUE_LEVEL } from './logic.js';
+export type { SudokuStep, SudokuTechnique } from './logic.js';
 
 export type SudokuDifficulty = 'easy' | 'medium' | 'hard' | 'expert';
 
 export interface SudokuPuzzle {
+  variant: SudokuVariant;
   difficulty: SudokuDifficulty;
-  givens: number[]; // length 81 (0 = empty, 1..9 = fixed clue)
-  solution: number[]; // length 81 (1..9 solved grid)
+  layout: SudokuLayout;
+  /** 0 is an empty square */
+  givens: number[];
+  solution: number[];
 }
 
-const REMOVE_TARGETS: Record<SudokuDifficulty, number> = {
-  easy: 36,
-  medium: 46,
-  hard: 52,
-  expert: 56,
+/** Difficulty is what the solver needs to know, not just how many squares are blank */
+const LEVELS: Record<SudokuDifficulty, { technique: number; blanks: number }> = {
+  easy: { technique: 1, blanks: 0.46 },
+  medium: { technique: 2, blanks: 0.6 },
+  hard: { technique: 3, blanks: 1 },
+  expert: { technique: 4, blanks: 1 },
 };
 
-function isValidPlacement(grid: ReadonlyArray<number>, idx: number, num: number): boolean {
-  const r = Math.floor(idx / 9);
-  const c = idx % 9;
-  const br = Math.floor(r / 3) * 3;
-  const bc = Math.floor(c / 3) * 3;
-  for (let i = 0; i < 9; i++) {
-    if (grid[r * 9 + i] === num) return false;
-    if (grid[i * 9 + c] === num) return false;
-    const boxIdx = (br + Math.floor(i / 3)) * 9 + (bc + (i % 3));
-    if (grid[boxIdx] === num) return false;
-  }
-  return true;
-}
-
-/** Fast backtracking solver counting up to `limit` solutions (limit=2 checks uniqueness!). */
-export function countSudokuSolutions(gridInput: ReadonlyArray<number>, limit = 2): number {
-  const grid = gridInput.slice();
-  let count = 0;
-
-  const solve = (): boolean => {
-    let bestIdx = -1;
-    let bestOptions: number[] = [];
-    for (let i = 0; i < 81; i++) {
-      if (grid[i] !== 0) continue;
-      const opts: number[] = [];
-      for (let n = 1; n <= 9; n++) {
-        if (isValidPlacement(grid, i, n)) opts.push(n);
-      }
-      if (opts.length === 0) return false;
-      if (bestIdx === -1 || opts.length < bestOptions.length) {
-        bestIdx = i;
-        bestOptions = opts;
-        if (opts.length === 1) break;
+/** Counts solutions by search, up to `limit`. `order` shuffles digits when building a new grid. */
+function search(layout: SudokuLayout, start: ReadonlyArray<number>, limit: number, order?: RandomSource, maxNodes = Infinity): { count: number; board: number[] } {
+  const board = start.slice();
+  let cands = candidatesOf(layout, board);
+  let found = 0;
+  let nodes = 0;
+  let first: number[] = [];
+  const walk = (): boolean => {
+    if (++nodes > maxNodes) return true;
+    let best = -1;
+    let fewest = 99;
+    for (let i = 0; i < board.length; i++) {
+      if (board[i]) continue;
+      const k = maskDigits(cands[i]!).length;
+      if (k < fewest) {
+        fewest = k;
+        best = i;
+        if (k <= 1) break;
       }
     }
-    if (bestIdx === -1) {
-      count++;
-      return count >= limit;
+    if (best === -1) {
+      if (layout.cages.some((c) => c.cells.reduce((s, i) => s + board[i]!, 0) !== c.sum)) return false;
+      found++;
+      if (found === 1) first = board.slice();
+      return found >= limit;
     }
-    for (const n of bestOptions) {
-      grid[bestIdx] = n;
-      if (solve()) return true;
-      grid[bestIdx] = 0;
+    const digits = maskDigits(cands[best]!);
+    for (const d of order ? fisherYatesShuffle(digits, order) : digits) {
+      const saved = cands;
+      cands = cands.slice();
+      board[best] = d;
+      cands[best] = 0;
+      for (const p of layout.peers[best]!) cands[p]! &= ~bit(d);
+      const stop = walk();
+      board[best] = 0;
+      cands = saved;
+      if (stop) return true;
     }
     return false;
   };
-
-  solve();
-  return count;
+  walk();
+  return { count: found, board: first };
 }
 
-function generateCompleteGrid(rng: RandomSource): number[] {
-  const grid = Array<number>(81).fill(0);
-  const fill = (pos: number): boolean => {
-    if (pos === 81) return true;
-    const digits = fisherYatesShuffle([1, 2, 3, 4, 5, 6, 7, 8, 9], rng);
-    for (const d of digits) {
-      if (isValidPlacement(grid, pos, d)) {
-        grid[pos] = d;
-        if (fill(pos + 1)) return true;
-        grid[pos] = 0;
-      }
-    }
-    return false;
-  };
-  fill(0);
-  return grid;
+const CLASSIC = createLayout('classic', { int: () => 0 });
+
+export function countSudokuSolutions(grid: ReadonlyArray<number>, limit = 2, layout: SudokuLayout = CLASSIC): number {
+  return search(layout, grid, limit).count;
 }
 
-export function generateSudokuPuzzle(difficulty: SudokuDifficulty, rng: RandomSource): SudokuPuzzle {
-  const solution = generateCompleteGrid(rng);
-  const givens = solution.slice();
-  const indices = fisherYatesShuffle(Array.from({ length: 81 }, (_, i) => i), rng);
-  const target = REMOVE_TARGETS[difficulty];
-  let removed = 0;
-
-  for (const idx of indices) {
-    if (removed >= target) break;
-    const backup = givens[idx]!;
-    givens[idx] = 0;
-    // Keep strictly unique solutions on Easy/Medium/Hard (and fast check on Expert)
-    if (countSudokuSolutions(givens, 2) !== 1) {
-      givens[idx] = backup;
-    } else {
-      removed++;
-    }
+function newBoard(variant: SudokuVariant, rng: RandomSource): { layout: SudokuLayout; solution: number[] } {
+  for (;;) {
+    const layout = createLayout(variant, rng);
+    // Some irregular shapes have no solution, or only after a very long search: draw another
+    const { count, board } = search(layout, Array<number>(layout.size ** 2).fill(0), 1, rng, 4000);
+    if (count === 1) return { layout: variant === 'killer' ? buildLayout('killer', layout.region, createCages(board, rng)) : layout, solution: board };
   }
-
-  return { difficulty, givens, solution };
 }
 
-export function findSudokuConflicts(board: ReadonlyArray<number>): Set<number> {
-  const conflicts = new Set<number>();
-  for (let i = 0; i < 81; i++) {
-    const val = board[i]!;
-    if (val === 0) continue;
-    const r = Math.floor(i / 9);
-    const c = i % 9;
-    const br = Math.floor(r / 3) * 3;
-    const bc = Math.floor(c / 3) * 3;
-    for (let k = 0; k < 9; k++) {
-      const rIdx = r * 9 + k;
-      const cIdx = k * 9 + c;
-      const bIdx = (br + Math.floor(k / 3)) * 9 + (bc + (k % 3));
-      if (rIdx !== i && board[rIdx] === val) { conflicts.add(i); conflicts.add(rIdx); }
-      if (cIdx !== i && board[cIdx] === val) { conflicts.add(i); conflicts.add(cIdx); }
-      if (bIdx !== i && board[bIdx] === val) { conflicts.add(i); conflicts.add(bIdx); }
+export function generateSudokuPuzzle(difficulty: SudokuDifficulty, rng: RandomSource, variant: SudokuVariant = 'classic'): SudokuPuzzle {
+  const { technique, blanks } = LEVELS[difficulty];
+  let best: { puzzle: SudokuPuzzle; level: number; empty: number } | null = null;
+  // Take the first puzzle that really needs the techniques of its level
+  for (let attempt = 0; attempt < (technique >= 3 ? 5 : 1); attempt++) {
+    const { layout, solution } = newBoard(variant, rng);
+    const givens = solution.slice();
+    const limit = Math.round(givens.length * blanks);
+    let empty = 0;
+    for (const cell of fisherYatesShuffle(givens.map((_, i) => i), rng)) {
+      if (empty >= limit) break;
+      givens[cell] = 0;
+      if (solveByLogic(layout, givens, technique).solved) empty++;
+      else givens[cell] = solution[cell]!;
     }
+    const { level } = solveByLogic(layout, givens, technique);
+    if (!best || level > best.level || (level === best.level && empty > best.empty)) {
+      best = { puzzle: { variant, difficulty, layout, givens, solution }, level, empty };
+    }
+    if (level >= technique) break;
   }
-  return conflicts;
+  return best!.puzzle;
 }
 
-export function isSudokuSolved(board: ReadonlyArray<number>): boolean {
-  if (board.length !== 81) return false;
-  if (board.some((v) => v < 1 || v > 9)) return false;
-  return findSudokuConflicts(board).size === 0;
+export function findSudokuConflicts(board: ReadonlyArray<number>, layout: SudokuLayout = CLASSIC): Set<number> {
+  const bad = new Set<number>();
+  board.forEach((v, i) => {
+    if (v && layout.peers[i]!.some((p) => board[p] === v)) bad.add(i);
+  });
+  for (const cage of layout.cages) {
+    if (cage.cells.every((i) => board[i]) && cage.cells.reduce((s, i) => s + board[i]!, 0) !== cage.sum) cage.cells.forEach((i) => bad.add(i));
+  }
+  return bad;
+}
+
+export function isSudokuSolved(board: ReadonlyArray<number>, layout: SudokuLayout = CLASSIC): boolean {
+  return board.length === layout.size ** 2 && board.every((v) => v >= 1 && v <= layout.size) && findSudokuConflicts(board, layout).size === 0;
+}
+
+export type SudokuHint = { kind: 'mistake'; cells: number[]; text: string } | ({ kind: 'step' } & SudokuStep);
+
+/**
+ * The next thing a careful player could work out. Notes the player has already narrowed down count,
+ * as long as they have not crossed out the right answer.
+ */
+export function getSudokuHint(puzzle: SudokuPuzzle, board: ReadonlyArray<number>, notes: ReadonlyArray<number>): SudokuHint | null {
+  const wrong = board.flatMap((v, i) => (v && v !== puzzle.solution[i] ? [i] : []));
+  if (wrong.length > 0) return { kind: 'mistake', cells: wrong, text: wrong.length === 1 ? 'This number does not belong here. Clear it first.' : 'These numbers do not belong here. Clear them first.' };
+  const cands = candidatesOf(puzzle.layout, board).map((m, i) => (notes[i]! & bit(puzzle.solution[i]!) ? m & notes[i]! : m));
+  const step = findSudokuStep(puzzle.layout, board, cands);
+  if (step) return { kind: 'step', ...step };
+  const cell = board.findIndex((v) => !v);
+  if (cell === -1) return null;
+  return { kind: 'step', technique: 'naked-single', because: [], place: { cell, digit: puzzle.solution[cell]! }, text: 'Nothing simple is left, so here is one number to get you going.' };
 }

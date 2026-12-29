@@ -1,3 +1,4 @@
+import type React from 'react';
 import type { ReactElement } from 'react';
 import { cn } from '@vinodam/ui';
 
@@ -40,5 +41,15 @@ export function StageOption<T extends string | number>({
         ))}
       </div>
     </div>
+  );
+}
+
+/** House rules and other settings most people never touch */
+export function StageMore({ label = 'More options', children }: { label?: string; children: React.ReactNode }): ReactElement {
+  return (
+    <details className="rounded-2xl bg-black/25 px-4 py-3">
+      <summary className="cursor-pointer text-sm font-bold text-white">{label}</summary>
+      <div className="mt-3 space-y-3">{children}</div>
+    </details>
   );
 }

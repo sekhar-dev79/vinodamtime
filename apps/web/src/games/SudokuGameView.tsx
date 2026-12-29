@@ -1,145 +1,18 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Eraser, Lightbulb, Pencil, Undo2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Eraser, Lightbulb, Pencil, Redo2, Undo2, Wand2 } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import type { RandomSource } from '@vinodam/fairness';
 import {
-  findSudokuConflicts,
-  generateSudokuPuzzle,
-  isSudokuSolved,
-  type SudokuDifficulty,
+  bit, candidatesOf, findSudokuConflicts, generateSudokuPuzzle, getSudokuHint, isSudokuSolved,
+  type SudokuDifficulty, type SudokuHint, type SudokuVariant,
 } from '@vinodam/game-sudoku';
-import { Button, cn } from '@vinodam/ui';
+import { Button, cn, Switch } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { formatClock, GameScreen } from '../stage/GameScreen';
-import { useStage } from '../stage/GameStage';
-import { StageOption } from '../stage/StageOption';
-
-type SudokuThemeId = 'classic' | 'parchment' | 'midnight' | 'sage' | 'sky';
-
-const SUDOKU_THEMES: Record<
-  SudokuThemeId,
-  {
-    label: string;
-    swatch: string;
-    isDark: boolean;
-    outerBorder: string;
-    cellBg: string;
-    cellLine: string;
-    boxLine: string;
-    peerBg: string;
-    sameBg: string;
-    selBg: string;
-    selRing: string;
-    givenText: string;
-    inputText: string;
-    conflictBg: string;
-    conflictText: string;
-    noteText: string;
-  }
-> = {
-  classic: {
-    label: 'Paper',
-    swatch: '#FFFFFF',
-    isDark: false,
-    outerBorder: '#0F172A',
-    cellBg: '#FFFFFF',
-    cellLine: '#CBD5E1',
-    boxLine: '#1E293B',
-    peerBg: '#EEF2FF',
-    sameBg: '#BAE6FD',
-    selBg: '#C7D2FE',
-    selRing: '#4F46E5',
-    givenText: '#0F172A',
-    inputText: '#4338CA',
-    conflictBg: '#FEE2E2',
-    conflictText: '#B91C1C',
-    noteText: '#64748B',
-  },
-  parchment: {
-    label: 'Warm',
-    swatch: '#FDE68A',
-    isDark: false,
-    outerBorder: '#78350F',
-    cellBg: '#FFFBEB',
-    cellLine: '#E7D5B4',
-    boxLine: '#92400E',
-    peerBg: '#FEF3C7',
-    sameBg: '#FDE68A',
-    selBg: '#FCD34D',
-    selRing: '#B45309',
-    givenText: '#451A03',
-    inputText: '#B45309',
-    conflictBg: '#FEE2E2',
-    conflictText: '#991B1B',
-    noteText: '#92400E',
-  },
-  midnight: {
-    label: 'Midnight',
-    swatch: '#0F172A',
-    isDark: true,
-    outerBorder: '#38BDF8',
-    cellBg: '#0F172A',
-    cellLine: '#334155',
-    boxLine: '#94A3B8',
-    peerBg: '#1E293B',
-    sameBg: '#0C4A6E',
-    selBg: '#1D4ED8',
-    selRing: '#38BDF8',
-    givenText: '#F8FAFC',
-    inputText: '#7DD3FC',
-    conflictBg: '#450A0A',
-    conflictText: '#FCA5A5',
-    noteText: '#94A3B8',
-  },
-  sage: {
-    label: 'Sage',
-    swatch: '#166534',
-    isDark: false,
-    outerBorder: '#14532D',
-    cellBg: '#F0FDF4',
-    cellLine: '#BBF7D0',
-    boxLine: '#166534',
-    peerBg: '#DCFCE7',
-    sameBg: '#A7F3D0',
-    selBg: '#6EE7B7',
-    selRing: '#047857',
-    givenText: '#052E16',
-    inputText: '#047857',
-    conflictBg: '#FEE2E2',
-    conflictText: '#B91C1C',
-    noteText: '#15803D',
-  },
-  sky: {
-    label: 'Sky',
-    swatch: '#0284C7',
-    isDark: false,
-    outerBorder: '#075985',
-    cellBg: '#F0F9FF',
-    cellLine: '#BAE6FD',
-    boxLine: '#0369A1',
-    peerBg: '#E0F2FE',
-    sameBg: '#7DD3FC',
-    selBg: '#38BDF8',
-    selRing: '#0369A1',
-    givenText: '#082F49',
-    inputText: '#0284C7',
-    conflictBg: '#FEE2E2',
-    conflictText: '#B91C1C',
-    noteText: '#0369A1',
-  },
-};
-
-const SUDOKU_THEME_IDS = Object.keys(SUDOKU_THEMES) as SudokuThemeId[];
-const SUDOKU_THEME_OPTIONS = SUDOKU_THEME_IDS.map((id) => ({
-  id,
-  label: SUDOKU_THEMES[id].label,
-  swatch: SUDOKU_THEMES[id].swatch,
-  isDark: SUDOKU_THEMES[id].isDark,
-}));
-
-export interface SudokuGameViewProps {
-  rng: RandomSource;
-}
+import { StageOptions, useStage } from '../stage/GameStage';
+import { StageMore, StageOption } from '../stage/StageOption';
+import { SudokuBoard } from './sudoku/SudokuBoard';
+import { SUDOKU_THEME_IDS, SUDOKU_THEME_OPTIONS, SUDOKU_THEMES, type SudokuThemeId } from './sudoku/themes';
 
 const DIFFICULTIES = [
   { id: 'easy', label: 'Easy' },
@@ -148,166 +21,335 @@ const DIFFICULTIES = [
   { id: 'expert', label: 'Expert' },
 ] as const satisfies ReadonlyArray<{ id: SudokuDifficulty; label: string }>;
 
-export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
+const VARIANTS = [
+  { id: 'classic', label: 'Classic' },
+  { id: 'mini', label: 'Mini 6×6' },
+  { id: 'diagonal', label: 'Diagonal' },
+  { id: 'windoku', label: 'Windows' },
+  { id: 'jigsaw', label: 'Jigsaw' },
+  { id: 'killer', label: 'Killer' },
+] as const satisfies ReadonlyArray<{ id: SudokuVariant; label: string }>;
+
+const VARIANT_RULE: Record<SudokuVariant, string> = {
+  classic: 'Every row, column and box holds 1 to 9 once.',
+  mini: 'A quick one: rows, columns and boxes hold 1 to 6.',
+  diagonal: 'Both long diagonals must hold 1 to 9 as well.',
+  windoku: 'The four shaded windows must hold 1 to 9 as well.',
+  jigsaw: 'The boxes are irregular shapes. Same rule, new eyes.',
+  killer: 'Each dashed cage adds up to its number, with no repeats.',
+};
+const MISTAKES = [
+  { id: 'off', label: 'Never tell me' },
+  { id: 'show', label: 'Show them' },
+  { id: 'three', label: 'Three and out' },
+] as const;
+type MistakeRule = (typeof MISTAKES)[number]['id'];
+
+interface Position {
+  board: number[];
+  /** Bit mask of pencilled digits per square */
+  notes: number[];
+}
+
+/** The same puzzle for everyone on the same day */
+function dailyRng(): RandomSource {
+  let s = Number(new Date().toLocaleDateString('en-CA').replaceAll('-', ''));
+  return {
+    int: (min, maxExclusive) => {
+      s = (Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9) >>> 0;
+      return min + Math.floor((s / 2 ** 32) * (maxExclusive - min));
+    },
+  };
+}
+
+const NO_CELLS: ReadonlySet<number> = new Set();
+const NO_WAVE: ReadonlyMap<number, number> = new Map();
+
+export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
   const stage = useStage();
   const [themeId, setThemeId] = useBoardTheme<SudokuThemeId>('vt_sudoku_theme_v1', SUDOKU_THEME_IDS, 'classic');
+  const [mistakeRule, setMistakeRule] = useBoardTheme<MistakeRule>('vt_sudoku_mistakes', MISTAKES.map((m) => m.id), 'show');
+  const [tidy, setTidy] = useBoardTheme<'on' | 'off'>('vt_sudoku_tidy', ['on', 'off'], 'on');
   const [difficulty, setDifficulty] = useState<SudokuDifficulty>('easy');
+  const [variant, setVariant] = useState<SudokuVariant>('classic');
+  const [daily, setDaily] = useState(false);
   const [puzzle, setPuzzle] = useState(() => generateSudokuPuzzle('easy', rng));
-  const [board, setBoard] = useState<number[]>(() => puzzle.givens.slice());
-  const [notes, setNotes] = useState<Array<Set<number>>>(() => Array.from({ length: 81 }, () => new Set<number>()));
-  const [history, setHistory] = useState<number[][]>([]);
+  const [now, setNow] = useState<Position>(() => ({ board: puzzle.givens.slice(), notes: puzzle.givens.map(() => 0) }));
+  const [past, setPast] = useState<Position[]>([]);
+  const [future, setFuture] = useState<Position[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
+  /** A digit picked first: every empty square tapped after that takes it */
+  const [armed, setArmed] = useState(0);
   const [noteMode, setNoteMode] = useState(false);
   const [mistakes, setMistakes] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
+  const [hint, setHint] = useState<SudokuHint | null>(null);
+  const [wave, setWave] = useState(NO_WAVE);
   const [finalMs, setFinalMs] = useState(0);
-  const [solved, setSolved] = useState(false);
+  const [outcome, setOutcome] = useState<'solved' | 'failed' | null>(null);
 
-  const startNew = (diff: SudokuDifficulty = difficulty) => {
-    const p = generateSudokuPuzzle(diff, rng);
-    setDifficulty(diff);
+  const { layout, solution, givens } = puzzle;
+  const size = layout.size;
+  const { board, notes } = now;
+
+  const startNew = ({ d = difficulty, v = variant, today = daily } = {}) => {
+    const p = generateSudokuPuzzle(d, today ? dailyRng() : rng, v);
+    setDifficulty(d);
+    setVariant(v);
+    setDaily(today);
     setPuzzle(p);
-    setBoard(p.givens.slice());
-    setNotes(Array.from({ length: 81 }, () => new Set<number>()));
-    setHistory([]);
+    setNow({ board: p.givens.slice(), notes: p.givens.map(() => 0) });
+    setPast([]);
+    setFuture([]);
     setSelected(null);
+    setArmed(0);
     setMistakes(0);
     setHintsUsed(0);
-    setSolved(false);
+    setHint(null);
+    setWave(NO_WAVE);
+    setOutcome(null);
   };
 
-  const conflicts = useMemo(() => findSudokuConflicts(board), [board]);
-  const selectedVal = selected !== null ? board[selected] ?? 0 : 0;
-
-  const digitCounts = useMemo(() => {
-    const counts = Array<number>(10).fill(0);
-    for (const v of board) counts[v] = (counts[v] ?? 0) + 1;
-    return counts;
-  }, [board]);
-
-  const finish = () => {
-    setFinalMs(stage.clockMs());
-    setSolved(true);
-    audioManager.playSfx('winner');
+  const commit = (next: Position) => {
+    setPast((h) => [...h.slice(-199), now]);
+    setFuture([]);
+    setNow(next);
+    setHint(null);
   };
 
-  const enterDigit = (num: number) => {
-    if (!stage.active || selected === null || puzzle.givens[selected] !== 0 || solved) return;
-    if (noteMode && num > 0) {
-      setNotes((prev) => {
-        const next = prev.map((s) => new Set(s));
-        if (next[selected]!.has(num)) next[selected]!.delete(num);
-        else next[selected]!.add(num);
-        return next;
-      });
+  /** Ripple through every row, column and box this square completed */
+  const celebrate = (cell: number, next: number[]) => {
+    const done = layout.units.filter((u) => u.cells.includes(cell) && u.cells.every((i) => next[i] === solution[i]));
+    if (done.length === 0) return;
+    setWave(new Map(done.flatMap((u) => u.cells.map((i) => [i, Math.abs(u.cells.indexOf(i) - u.cells.indexOf(cell))] as const))));
+    audioManager.playSfx('merge');
+  };
+
+  const enter = (cell: number, digit: number) => {
+    if (!stage.active || outcome || givens[cell] !== 0) return;
+    if (noteMode && digit > 0) {
+      if (board[cell]) return;
+      const next = notes.slice();
+      next[cell]! ^= bit(digit);
+      commit({ board, notes: next });
       audioManager.playSfx('step');
       return;
     }
-
-    if (num === 0) setNotes((prev) => prev.map((n, i) => (i === selected ? new Set<number>() : n)));
-    if (board[selected] === num) return;
-
-    setHistory((h) => [...h.slice(-29), board]);
-    const next = board.slice();
-    next[selected] = num;
-    setBoard(next);
-    if (num > 0) {
-      setNotes((prev) => {
-        const copy = prev.map((s) => new Set(s));
-        copy[selected]!.clear();
-        return copy;
-      });
-      if (puzzle.solution[selected] !== num) {
-        setMistakes((m) => m + 1);
-        audioManager.playSfx('error');
-      } else {
-        audioManager.playSfx('mark');
+    if (digit === 0 && !board[cell] && !notes[cell]) return;
+    const same = board[cell] === digit;
+    const nextBoard = board.slice();
+    nextBoard[cell] = same ? 0 : digit;
+    const nextNotes = notes.slice();
+    nextNotes[cell] = 0;
+    const right = digit > 0 && !same && solution[cell] === digit;
+    // Cross the digit off its neighbours, unless that would give a hidden mistake away
+    if (digit > 0 && !same && tidy === 'on') for (const p of layout.peers[cell]!) nextNotes[p]! &= ~bit(digit);
+    commit({ board: nextBoard, notes: nextNotes });
+    if (digit === 0 || same) {
+      audioManager.playSfx('step');
+      return;
+    }
+    if (!right) {
+      const total = mistakes + 1;
+      setMistakes(total);
+      audioManager.playSfx(mistakeRule === 'off' ? 'mark' : 'error');
+      if (mistakeRule === 'three' && total >= 3) {
+        setFinalMs(stage.clockMs());
+        setOutcome('failed');
       }
+      return;
     }
-    if (isSudokuSolved(next)) finish();
+    audioManager.playSfx('mark');
+    celebrate(cell, nextBoard);
+    if (armed && nextBoard.filter((v) => v === armed).length >= size) setArmed(0);
+    if (isSudokuSolved(nextBoard, layout)) {
+      setFinalMs(stage.clockMs());
+      setOutcome('solved');
+      audioManager.playSfx('winner');
+    }
   };
 
-  const handleHint = () => {
-    if (!stage.active || solved) return;
-    const empties: number[] = [];
-    for (let i = 0; i < 81; i++) {
-      if (board[i] !== puzzle.solution[i]) empties.push(i);
+  const pickCell = (cell: number) => {
+    if (!stage.active) return;
+    setSelected(cell);
+    if (armed && !givens[cell] && (board[cell] === 0 || board[cell] === armed)) enter(cell, armed);
+  };
+
+  const pickDigit = (digit: number) => {
+    if (!stage.active || outcome) return;
+    if (armed) {
+      setArmed(armed === digit ? 0 : digit);
+      return;
     }
-    if (empties.length === 0) return;
-    const idx = selected !== null && empties.includes(selected) ? selected : empties[0]!;
-    setHistory((h) => [...h.slice(-29), board]);
-    const next = board.slice();
-    next[idx] = puzzle.solution[idx]!;
-    setBoard(next);
-    setSelected(idx);
+    const editable = selected !== null && !givens[selected] && board[selected] !== solution[selected];
+    if (editable) enter(selected, digit);
+    else {
+      setArmed(digit);
+      setSelected(null);
+    }
+  };
+
+  const undo = () => {
+    const last = past.at(-1);
+    if (!last || outcome) return;
+    setFuture((f) => [now, ...f]);
+    setPast((h) => h.slice(0, -1));
+    setNow(last);
+    setHint(null);
+    audioManager.playSfx('step');
+  };
+  const redo = () => {
+    const next = future[0];
+    if (!next || outcome) return;
+    setPast((h) => [...h, now]);
+    setFuture((f) => f.slice(1));
+    setNow(next);
+    setHint(null);
+    audioManager.playSfx('step');
+  };
+  const fillNotes = () => {
+    if (!stage.active || outcome) return;
+    commit({ board, notes: candidatesOf(layout, board) });
+    audioManager.playSfx('flip');
+  };
+  const askHint = () => {
+    if (!stage.active || outcome) return;
+    const found = getSudokuHint(puzzle, board, notes);
+    if (!found) return;
+    setHint(found);
+    setArmed(0);
+    if (found.kind === 'step') setSelected(null);
+    audioManager.playSfx('flip');
+  };
+  const applyHint = () => {
+    if (!hint) return;
+    if (hint.kind === 'mistake') {
+      commit({ board: board.map((v, i) => (hint.cells.includes(i) ? 0 : v)), notes });
+      return;
+    }
     setHintsUsed((h) => h + 1);
-    audioManager.playSfx('correct');
-    if (isSudokuSolved(next)) finish();
-  };
-
-  const handleUndo = () => {
-    if (history.length === 0) return;
-    setBoard(history[history.length - 1]!);
-    setHistory((h) => h.slice(0, -1));
+    if (hint.place) {
+      const { cell, digit } = hint.place;
+      setSelected(cell);
+      const nextBoard = board.slice();
+      nextBoard[cell] = digit;
+      const nextNotes = notes.map((m, i) => (i === cell ? 0 : layout.peers[cell]!.includes(i) ? m & ~bit(digit) : m));
+      commit({ board: nextBoard, notes: nextNotes });
+      audioManager.playSfx('correct');
+      celebrate(cell, nextBoard);
+      if (isSudokuSolved(nextBoard, layout)) {
+        setFinalMs(stage.clockMs());
+        setOutcome('solved');
+        audioManager.playSfx('winner');
+      }
+      return;
+    }
+    const cands = candidatesOf(layout, board);
+    const next = notes.slice();
+    for (const { cell, mask } of hint.remove ?? []) next[cell] = (next[cell] || cands[cell]!) & cands[cell]! & ~mask;
+    commit({ board, notes: next });
+    audioManager.playSfx('mark');
   };
 
   useEffect(() => {
+    if (wave.size === 0) return undefined;
+    const t = setTimeout(() => setWave(NO_WAVE), 900);
+    return () => clearTimeout(t);
+  }, [wave]);
+
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!stage.active || solved || e.ctrlKey || e.metaKey || e.altKey) return;
-      const step: Record<string, [number, number]> = {
-        ArrowUp: [-1, 0],
-        ArrowDown: [1, 0],
-        ArrowLeft: [0, -1],
-        ArrowRight: [0, 1],
-      };
-      const move = step[e.key];
-      if (move) {
+      if (!stage.active || outcome || e.altKey) return;
+      const key = e.key.toLowerCase();
+      if (e.ctrlKey || e.metaKey) {
+        if (key === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+        } else if (key === 'y') {
+          e.preventDefault();
+          redo();
+        }
+        return;
+      }
+      const step = ({ arrowup: [-1, 0], arrowdown: [1, 0], arrowleft: [0, -1], arrowright: [0, 1] } as Record<string, [number, number]>)[key];
+      if (step) {
         e.preventDefault();
-        const from = selected ?? 40;
-        const r = (Math.floor(from / 9) + move[0] + 9) % 9;
-        const c = ((from % 9) + move[1] + 9) % 9;
-        setSelected(selected === null ? from : r * 9 + c);
-      } else if (/^[1-9]$/.test(e.key)) {
-        enterDigit(Number(e.key));
-      } else if (e.key === '0' || e.key === 'Backspace' || e.key === 'Delete') {
-        enterDigit(0);
-      } else if (e.key.toLowerCase() === 'n') {
-        setNoteMode((v) => !v);
-      } else if (e.key.toLowerCase() === 'u') {
-        handleUndo();
+        const from = selected ?? Math.floor((size * size) / 2);
+        const r = (Math.floor(from / size) + step[0] + size) % size;
+        const c = ((from % size) + step[1] + size) % size;
+        const to = selected === null ? from : r * size + c;
+        setArmed(0);
+        setSelected(to);
+        gridRef.current?.querySelectorAll<HTMLButtonElement>('[role=gridcell]')[to]?.focus();
+      } else if (/^[1-9]$/.test(e.key) && Number(e.key) <= size) {
+        if (selected !== null) enter(selected, Number(e.key));
+      } else if (['0', 'backspace', 'delete'].includes(key)) {
+        if (selected !== null) enter(selected, 0);
+      } else if (key === 'n') setNoteMode((v) => !v);
+      else if (key === 'u') undo();
+      else if (key === 'h') askHint();
+      else if (key === 'escape') {
+        setArmed(0);
+        setHint(null);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const pal = SUDOKU_THEMES[themeId];
-  const selR = selected !== null ? Math.floor(selected / 9) : -1;
-  const selC = selected !== null ? selected % 9 : -1;
-  const selBoxR = Math.floor(selR / 3);
-  const selBoxC = Math.floor(selC / 3);
-
-  const filled = board.filter(Boolean).length;
-  const levelLabel = DIFFICULTIES.find((d) => d.id === difficulty)!.label;
+  const wrong = useMemo(() => {
+    if (mistakeRule === 'off') return NO_CELLS;
+    const bad = findSudokuConflicts(board, layout);
+    board.forEach((v, i) => {
+      if (v && v !== solution[i]) bad.add(i);
+    });
+    return new Set([...bad].filter((i) => !givens[i]));
+  }, [board, layout, solution, givens, mistakeRule]);
+  const hintCells = useMemo(() => (hint ? new Set(hint.kind === 'mistake' ? hint.cells : hint.because) : NO_CELLS), [hint]);
+  const hintTarget = useMemo(
+    () => (hint?.kind === 'step' ? new Set(hint.place ? [hint.place.cell] : hint.remove!.map((x) => x.cell)) : NO_CELLS),
+    [hint],
+  );
+  const left = (d: number) => size - board.filter((v) => v === d).length;
+  const empty = board.filter((v) => !v).length;
+  const full = empty === 0 && !outcome;
+  const focusDigit = armed || (selected !== null ? board[selected]! : 0);
+  const digits = Array.from({ length: size }, (_, i) => i + 1);
 
   return (
     <GameScreen
-      variant={levelLabel}
-      status={solved ? 'Solved!' : `${81 - filled} to go${mistakes > 0 ? `, ${mistakes} ${mistakes === 1 ? 'mistake' : 'mistakes'}` : ''}`}
+      variant={`${VARIANTS.find((v) => v.id === variant)!.label}, ${daily ? "today's puzzle" : DIFFICULTIES.find((d) => d.id === difficulty)!.label}`}
+      status={
+        outcome === 'solved' ? 'Solved!' : outcome ? 'Three mistakes' : full ? 'Something is off' : `${empty} to go${mistakeRule !== 'off' && mistakes > 0 ? `, ${mistakes}${mistakeRule === 'three' ? ' of 3' : ''} ${mistakes === 1 && mistakeRule !== 'three' ? 'mistake' : 'mistakes'}` : ''}`
+      }
       setup={
         <>
-          <StageOption label="Difficulty" options={DIFFICULTIES} value={difficulty} onChange={startNew} />
+          <StageOption label="Puzzle type" options={VARIANTS} value={variant} onChange={(v) => startNew({ v })} />
+          <p className="-mt-2 px-1 text-sm text-[var(--vt-fg-muted)]">{VARIANT_RULE[variant]}</p>
+          <StageOption label="Difficulty" options={DIFFICULTIES} value={difficulty} onChange={(d) => startNew({ d })} />
+          <StageMore>
+            <StageOption
+              label="Puzzle"
+              options={[{ id: 'new', label: 'A new one' }, { id: 'today', label: "Today's puzzle" }]}
+              value={daily ? 'today' : 'new'}
+              onChange={(v) => startNew({ today: v === 'today' })}
+            />
+            <StageOption label="Mistakes" options={MISTAKES} value={mistakeRule} onChange={setMistakeRule} />
+          </StageMore>
           <BoardThemePills options={SUDOKU_THEME_OPTIONS} value={themeId} onChange={setThemeId} label="Sudoku board style" />
         </>
       }
       result={
-        solved
+        outcome
           ? {
-              kind: 'done',
-              headline: 'Puzzle solved!',
-              subtitle: mistakes === 0 && hintsUsed === 0 ? 'No mistakes and no hints.' : undefined,
+              kind: outcome === 'solved' ? 'done' : 'loss',
+              headline: outcome === 'solved' ? 'Puzzle solved!' : 'Out of chances',
+              subtitle:
+                outcome === 'failed' ? 'Three mistakes ends this one. Try again, or let mistakes show without a limit.' : mistakes === 0 && hintsUsed === 0 ? 'No mistakes and no hints.' : undefined,
               // Hinted solves still count as played, but only unaided ones can set a best time
-              score: hintsUsed === 0 ? { value: finalMs, label: formatClock(finalMs), better: 'low' } : undefined,
+              score: outcome === 'solved' && hintsUsed === 0 ? { value: finalMs, label: formatClock(finalMs), better: 'low' } : undefined,
               stats: [
                 { label: 'Time', value: formatClock(finalMs) },
                 { label: 'Mistakes', value: mistakes },
@@ -316,118 +358,89 @@ export const SudokuGameView: React.FC<SudokuGameViewProps> = ({ rng }) => {
             }
           : null
       }
+      revealDelayMs={outcome === 'solved' ? 1100 : 500}
       onRestart={() => startNew()}
     >
-    <div className="vt-split">
-      {/* 9x9 Crisp Grid */}
-      <div
-        className="vt-split-board vt-cq aspect-square overflow-hidden rounded-xl border-2 shadow-2xl"
-        style={{ borderColor: pal.outerBorder, backgroundColor: pal.cellBg }}
-      >
-        <div className="grid h-full w-full grid-cols-9 grid-rows-9">
-          {board.map((val, i) => {
-            const r = Math.floor(i / 9);
-            const c = i % 9;
-            const isGiven = puzzle.givens[i] !== 0;
-            const isSel = selected === i;
-            const inPeer = selected !== null && (r === selR || c === selC || (Math.floor(r / 3) === selBoxR && Math.floor(c / 3) === selBoxC));
-            const sameDigit = selectedVal > 0 && val === selectedVal && !isSel;
-            const isConflict = conflicts.has(i) || (val > 0 && !isGiven && val !== puzzle.solution[i]);
-            const cellNotes = notes[i]!;
+      <StageOptions inline={null}>
+        <Switch label="Clear matching notes when I place a number" checked={tidy === 'on'} onChange={(on) => setTidy(on ? 'on' : 'off')} />
+      </StageOptions>
+      <div className="vt-split">
+        <div className="vt-split-board" ref={gridRef}>
+          <SudokuBoard
+            puzzle={puzzle}
+            board={board}
+            notes={notes}
+            palette={SUDOKU_THEMES[themeId]}
+            selected={selected}
+            focusDigit={focusDigit}
+            wrong={wrong}
+            hintCells={hintCells}
+            hintTarget={hintTarget}
+            wave={wave}
+            onPick={pickCell}
+          />
+        </div>
 
-            const bg = isConflict
-              ? pal.conflictBg
-              : isSel
-                ? pal.selBg
-                : sameDigit
-                  ? pal.sameBg
-                  : inPeer
-                    ? pal.peerBg
-                    : pal.cellBg;
+        <div className="vt-split-side vt-sudoku-pad">
+          {hint ? (
+            <div className="vt-sudoku-hint" role="status">
+              <p>{hint.text}</p>
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" onClick={applyHint}>
+                  {hint.kind === 'mistake' ? 'Clear it' : hint.place ? `Place ${hint.place.digit}` : 'Update notes'}
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setHint(null)}>
+                  I'll do it
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="vt-sudoku-tools">
+              <Button variant="outline" onClick={undo} disabled={past.length === 0} aria-label="Undo">
+                <Undo2 className="h-5 w-5" />
+              </Button>
+              <Button variant="outline" onClick={redo} disabled={future.length === 0} aria-label="Redo">
+                <Redo2 className="h-5 w-5" />
+              </Button>
+              <Button variant="outline" onClick={() => selected !== null && enter(selected, 0)} aria-label="Erase">
+                <Eraser className="h-5 w-5" />
+              </Button>
+              <Button variant="outline" onClick={fillNotes} aria-label="Fill in all notes">
+                <Wand2 className="h-5 w-5" />
+              </Button>
+              <Button className="vt-sudoku-wide" variant={noteMode ? 'primary' : 'outline'} aria-pressed={noteMode} onClick={() => setNoteMode((v) => !v)}>
+                <Pencil className="h-4 w-4" /> Notes {noteMode ? 'on' : 'off'}
+              </Button>
+              <Button className="vt-sudoku-wide" variant="outline" onClick={askHint}>
+                <Lightbulb className="h-4 w-4" /> Hint
+              </Button>
+            </div>
+          )}
 
-            return (
-              <button
-                key={i}
-                type="button"
-                onClick={() => setSelected(i)}
-                style={{
-                  backgroundColor: bg,
-                  borderRightWidth: c % 3 === 2 && c < 8 ? 2 : 0.5,
-                  borderBottomWidth: r % 3 === 2 && r < 8 ? 2 : 0.5,
-                  borderRightColor: c % 3 === 2 && c < 8 ? pal.boxLine : pal.cellLine,
-                  borderBottomColor: r % 3 === 2 && r < 8 ? pal.boxLine : pal.cellLine,
-                  boxShadow: isSel ? `inset 0 0 0 2px ${pal.selRing}` : undefined,
-                }}
-                className={cn(
-                  'relative flex items-center justify-center border-solid font-bold transition-colors',
-                  isSel && 'z-10',
-                )}
-              >
-                {val > 0 ? (
-                  <span
-                    className={cn(
-                      'text-[5.6cqw] tabular-nums leading-none',
-                      isGiven ? 'font-black' : 'font-extrabold',
-                    )}
-                    style={{ color: isConflict ? pal.conflictText : isGiven ? pal.givenText : pal.inputText }}
-                  >
-                    {val}
-                  </span>
-                ) : cellNotes.size > 0 ? (
-                  <span
-                    className="grid grid-cols-3 w-full h-full p-[1px] text-[2.5cqw] leading-none"
-                    style={{ color: pal.noteText }}
-                  >
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => (
-                      <span key={d} className="flex items-center justify-center">
-                        {cellNotes.has(d) ? d : ''}
-                      </span>
-                    ))}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
+          <div className="vt-sudoku-digits" data-size={size}>
+            {digits.map((d) => {
+              const rest = left(d);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  disabled={rest <= 0 && !noteMode && armed !== d}
+                  onClick={() => pickDigit(d)}
+                  aria-pressed={armed === d}
+                  aria-label={`${d}, ${Math.max(0, rest)} left`}
+                  className={cn('vt-sudoku-digit', armed === d && 'vt-sudoku-digit-armed', noteMode && 'vt-sudoku-digit-note')}
+                >
+                  <span className="text-2xl leading-none tabular-nums">{d}</span>
+                  <span className="mt-1 text-xs font-bold leading-none tabular-nums opacity-70">{rest > 0 ? rest : '✓'}</span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="min-h-[1.25rem] text-center text-sm text-[var(--vt-fg-muted)]">
+            {full ? 'All filled in, but not right yet. A hint will show you where.' : armed ? `Tap squares to ${noteMode ? 'note' : 'place'} ${armed}. Tap ${armed} again to stop.` : ''}
+          </p>
         </div>
       </div>
-
-      <div className="vt-split-side vt-sudoku-pad">
-      <div className="vt-sudoku-tools">
-        <Button variant="outline" onClick={handleUndo} disabled={history.length === 0}>
-          <Undo2 className="h-4 w-4" /> Undo
-        </Button>
-        <Button variant={noteMode ? 'primary' : 'outline'} aria-pressed={noteMode} onClick={() => setNoteMode((v) => !v)}>
-          <Pencil className="h-4 w-4" /> Notes
-        </Button>
-        <Button variant="outline" onClick={() => enterDigit(0)}>
-          <Eraser className="h-4 w-4" /> Erase
-        </Button>
-        <Button variant="outline" onClick={handleHint}>
-          <Lightbulb className="h-4 w-4" /> Hint
-        </Button>
-      </div>
-
-      <div className="vt-sudoku-digits">
-        {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => {
-          const left = 9 - (digitCounts[d] ?? 0);
-          return (
-            <button
-              key={d}
-              type="button"
-              disabled={left <= 0 && !noteMode}
-              onClick={() => enterDigit(d)}
-              aria-label={`Enter ${d}, ${Math.max(0, left)} left`}
-              className="flex min-h-[52px] flex-col items-center justify-center rounded-xl bg-black/40 font-extrabold text-white transition-colors duration-150 hover:bg-black/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-35"
-            >
-              <span className="text-2xl leading-none tabular-nums">{d}</span>
-              <span className="mt-1 text-[11px] font-bold leading-none text-[var(--vt-fg-muted)] tabular-nums">{left > 0 ? left : '✓'}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      </div>
-    </div>
     </GameScreen>
   );
 };

@@ -537,6 +537,7 @@ html[data-pattern='wood'] .vt-surface-pattern {
   font-size: 1.5rem;
   font-weight: 800;
 }
+.vt-stage-title .vt-stage-cta { position: sticky; bottom: 0; z-index: 3; }
 .vt-stage-cta:focus-visible,
 .vt-stage-tile:focus-visible {
   outline: 3px solid #fff;
@@ -608,6 +609,7 @@ html[data-pattern='wood'] .vt-surface-pattern {
 .vt-sudoku-pad { display: grid; gap: 10px; }
 .vt-sudoku-tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .vt-sudoku-tools > button { padding-inline: 6px; }
+.vt-sudoku-wide { grid-column: span 2; }
 .vt-sudoku-digits { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
 @media (min-aspect-ratio: 5/4) {
   .vt-stage .vt-split { flex-direction: row; gap: clamp(16px, 3vw, 48px); }
@@ -642,7 +644,6 @@ html[data-pattern='wood'] .vt-surface-pattern {
   }
   .vt-stage .vt-wings-padded .vt-wing-board { width: max(200px, min(720px, calc(100dvh - 116px), 52vw)); }
   .vt-stage .vt-wing-stack { display: flex; flex-direction: column; align-items: stretch; }
-  .vt-stage .vt-sudoku-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .vt-stage .vt-sudoku-digits { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 }
 
@@ -1020,4 +1021,61 @@ html[data-large-text='true'] {
   .vt-stage .vt-table-stack { width: max(220px, min(720px, calc(100dvh - 134px), 54vw)); }
   .vt-stage .vt-table-duel .vt-table-rivals > .vt-seat:only-child { max-width: 270px; flex-basis: 100%; }
   .vt-stage .vt-table-duel .vt-seat[data-place='me'] { align-self: end; }
+}
+
+/* Sudoku */
+.vt-sudoku {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-width: 3px;
+  border-style: solid;
+  border-radius: 12px;
+  box-shadow: 0 20px 40px -14px rgba(0, 0, 0, 0.65);
+}
+.vt-sudoku-cell {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  touch-action: manipulation;
+  transition: background-color 90ms ease;
+}
+.vt-sudoku-cell:focus-visible { outline: none; }
+.vt-sudoku-wave { animation: vtSudokuWave 420ms ease-out both; }
+@keyframes vtSudokuWave {
+  40% { background-color: #ffd75e; transform: scale(1.09); z-index: 2; }
+}
+.vt-sudoku-digit {
+  display: flex;
+  min-height: 54px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.4);
+  color: #fff;
+  font-weight: 800;
+  touch-action: manipulation;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+.vt-sudoku-digit:hover { background: rgba(0, 0, 0, 0.6); }
+.vt-sudoku-digit:active { transform: scale(0.94); }
+.vt-sudoku-digit:disabled { opacity: 0.35; }
+.vt-sudoku-digit:focus-visible { outline: 3px solid #fff; outline-offset: 1px; }
+.vt-sudoku-digit-note { box-shadow: inset 0 0 0 2px var(--vt-primary); }
+.vt-sudoku-digit-armed, .vt-sudoku-digit-armed:hover { background: var(--vt-primary); color: var(--vt-primary-fg); }
+.vt-sudoku-hint { border-radius: 14px; background: #fff6d6; color: #33270a; padding: 12px 14px; font-size: 0.9375rem; font-weight: 600; line-height: 1.35; }
+.vt-sudoku-hint button:last-child { color: #5a4a1c; }
+.vt-sudoku-digits[data-size='6'] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+@media (min-aspect-ratio: 5/4) {
+  .vt-stage .vt-sudoku-digits[data-size='6'] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-aspect-ratio: 5/4) and (max-height: 430px) {
+  .vt-stage .vt-sudoku-digit { min-height: 44px; }
+  .vt-stage .vt-sudoku-pad > p { display: none; }
 }

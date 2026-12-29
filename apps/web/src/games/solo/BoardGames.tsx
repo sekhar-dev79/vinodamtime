@@ -11,7 +11,7 @@ import { snakeLadderModule, type SnakeLadderAction, type SnakeLadderState } from
 import { wordHuntModule, type WordHuntAction, type WordHuntLanguage, type WordHuntState } from '@vinodam/game-word-hunt';
 import { formatClock, GameScreen, type MatchResult } from '../../stage/GameScreen';
 import { useStage } from '../../stage/GameStage';
-import { StageOption } from '../../stage/StageOption';
+import { StageMore, StageOption } from '../../stage/StageOption';
 import { Battle2048GameView } from '../Battle2048GameView';
 import { CarromGameView } from '../CarromGameView';
 import { CheckersGameView } from '../CheckersGameView';
@@ -146,20 +146,22 @@ export const SoloLudo: React.FC = () => {
           )}
           <VsModeOption value={opponent} onChange={(opp) => reset({ opp })} />
           {vsBots && <BotLevelOption value={difficulty} onChange={setDifficulty} />}
-          <StageOption
-            label="Leave the yard on"
-            options={[{ id: 'six', label: 'A 6' }, { id: 'one-or-six', label: 'A 1 or a 6' }]}
-            value={exitOn}
-            onChange={setExitOn}
-          />
-          {racing && playerCount > 2 && (
+          <StageMore>
             <StageOption
-              label="Match ends"
-              options={[{ id: 'first', label: 'First player home' }, { id: 'places', label: 'Play for places' }]}
-              value={finish}
-              onChange={setFinish}
+              label="Leave the yard on"
+              options={[{ id: 'six', label: 'A 6' }, { id: 'one-or-six', label: 'A 1 or a 6' }]}
+              value={exitOn}
+              onChange={setExitOn}
             />
-          )}
+            {racing && playerCount > 2 && (
+              <StageOption
+                label="Match ends"
+                options={[{ id: 'first', label: 'First player home' }, { id: 'places', label: 'Play for places' }]}
+                value={finish}
+                onChange={setFinish}
+              />
+            )}
+          </StageMore>
         </>
       }
       result={buildResult()}
@@ -336,7 +338,9 @@ export const SoloCarrom: React.FC = () => {
             onChange={(n) => reset({ n: n as 2 | 4 })}
           />
           {mode === 'bot' && <BotLevelOption value={difficulty} onChange={setDifficulty} />}
-          <StageOption label="Board speed" options={BOARD_SPEEDS} value={boardSpeed} onChange={(speed) => reset({ speed })} />
+          <StageMore>
+            <StageOption label="Board speed" options={BOARD_SPEEDS} value={boardSpeed} onChange={(speed) => reset({ speed })} />
+          </StageMore>
         </>
       }
       result={
