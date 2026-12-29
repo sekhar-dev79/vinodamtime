@@ -395,7 +395,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
           ? 'Cover the queen with this shot'
           : shown.shotsCount === 0
             ? 'Slide the striker, then pull back to aim'
-            : `${playerName(turnId) === 'You' ? 'Your' : `${playerName(turnId)}'s`} shot. Pull back to aim.`
+            : `${turnId === myPlayerId || playerName(turnId) === 'You' ? 'Your' : `${playerName(turnId)}'s`} shot. Pull back to aim.`
         : busy
           ? ''
           : `${playerName(turnId)} is lining up a shot`;

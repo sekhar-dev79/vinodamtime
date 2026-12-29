@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '@vinodam/ui';
-import { useOptionalStage } from '../stage/GameStage';
+import { useStyleSlot } from '../stage/GameStage';
 import { useAppStore } from '../state/useAppStore';
 
 export interface BoardThemeOption<T extends string = string> {
@@ -66,9 +66,9 @@ export function BoardThemePills<T extends string>({
   noun = 'Board',
 }: BoardThemePillsProps<T>) {
   const gameFullscreen = useAppStore((s) => s.gameFullscreen);
-  const stage = useOptionalStage();
-  if (stage) {
-    if (!stage.styleSlot) return null;
+  const menu = useStyleSlot();
+  if (menu) {
+    if (!menu.slot) return null;
     return createPortal(
       <div>
         <p className="px-1 text-xs font-bold text-[var(--vt-fg-muted)]">
@@ -96,7 +96,7 @@ export function BoardThemePills<T extends string>({
           ))}
         </div>
       </div>,
-      stage.styleSlot,
+      menu.slot,
     );
   }
   if (gameFullscreen) return null;

@@ -1,5 +1,4 @@
-import React, { useState } from 'react';
-import { SoloTambola } from './jaldi/SoloTambola';
+import React, { Suspense, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Dices } from 'lucide-react';
 import { GAME_CATALOG, GAME_CATEGORIES_META } from '@vinodam/config';
@@ -8,62 +7,21 @@ import { Button, Card } from '@vinodam/ui';
 import { GamePoster, PosterGrid } from '../components/GamePoster';
 import { GameStage } from '../stage/GameStage';
 import { loadGameRecords, recentGameIds } from '../stage/records';
-import { BrainvitaGameView } from './BrainvitaGameView';
-import { MinesweeperGameView } from './MinesweeperGameView';
-import { SlidingPuzzleGameView } from './SlidingPuzzleGameView';
-import { SudokuGameView } from './SudokuGameView';
-import {
-  SoloCarrom,
-  SoloLudo,
-} from './solo/BoardGames';
-import { SoloBattle2048 } from './solo/SoloBattle2048';
-import { SoloMazeRace } from './solo/SoloMazeRace';
-import { SoloQuizBattle } from './solo/SoloQuizBattle';
-import { SoloWordHunt } from './solo/SoloWordHunt';
-import { SoloColorRush } from './solo/SoloColorRush';
-import { SoloMemoryMatch } from './solo/SoloMemoryMatch';
-import { SoloNumberRush } from './solo/SoloNumberRush';
-import { SoloReactionBattle } from './solo/SoloReactionBattle';
-import { SoloConnectFour, SoloTicTacToe } from './solo/SoloLineGames';
-import { SoloCheckers } from './solo/SoloCheckers';
-import { SoloSnakeLadder } from './solo/SoloSnakeLadder';
-import { SoloChess } from './solo/SoloChess';
+import { SoloGame } from './lazyGames';
 import { browserRng } from './solo/shared';
 
-const SOLO_GAMES: Record<GameId, React.FC> = {
-  'jaldi-five': SoloTambola,
-  'tic-tac-toe': SoloTicTacToe,
-  'connect-four': SoloConnectFour,
-  'memory-match': SoloMemoryMatch,
-  'number-rush': SoloNumberRush,
-  'color-rush': SoloColorRush,
-  'reaction-battle': SoloReactionBattle,
-  ludo: SoloLudo,
-  'snake-and-ladder': SoloSnakeLadder,
-  carrom: SoloCarrom,
-  'word-hunt': SoloWordHunt,
-  'quiz-battle': SoloQuizBattle,
-  'maze-race': SoloMazeRace,
-  'battle-2048': SoloBattle2048,
-  chess: SoloChess,
-  checkers: SoloCheckers,
-  sudoku: () => <SudokuGameView rng={browserRng} />,
-  brainvita: BrainvitaGameView,
-  minesweeper: () => <MinesweeperGameView rng={browserRng} />,
-  'sliding-puzzle': () => <SlidingPuzzleGameView rng={browserRng} />,
-};
-
-const isGameId = (id: string): id is GameId => Object.prototype.hasOwnProperty.call(SOLO_GAMES, id);
+const isGameId = (id: string): id is GameId => GAME_CATALOG.some((g) => g.id === id && g.status === 'available' && g.offlineCapable);
 
 export const SoloGamesPage: React.FC = () => {
   const { gameId } = useParams();
   if (!gameId) return <SoloHub />;
   if (!isGameId(gameId)) return <UnknownGame />;
-  const Game = SOLO_GAMES[gameId];
   // Keyed so moving straight from one game to another starts on a fresh title screen
   return (
     <GameStage key={gameId} gameId={gameId}>
-      <Game />
+      <Suspense fallback={null}>
+        <SoloGame gameId={gameId} />
+      </Suspense>
     </GameStage>
   );
 };

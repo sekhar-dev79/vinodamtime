@@ -32,6 +32,16 @@ const StageContext = createContext<StageContextValue | null>(null);
 /** Null when a board is rendered outside the solo stage (online rooms) */
 export const useOptionalStage = (): StageContextValue | null => useContext(StageContext);
 
+/** Where a board's looks and options are drawn when it is played online, outside the solo stage */
+export const StyleSlotContext = createContext<{ slot: HTMLElement | null } | null>(null);
+
+/** Null when there is no menu to put options in, so they belong next to the board */
+export function useStyleSlot(): { slot: HTMLElement | null } | null {
+  const stage = useContext(StageContext);
+  const online = useContext(StyleSlotContext);
+  return stage ? { slot: stage.styleSlot } : online;
+}
+
 export function useStage(): StageContextValue {
   const stage = useContext(StageContext);
   if (!stage) throw new Error('useStage must be used inside <GameStage>');
@@ -43,9 +53,9 @@ export function useStage(): StageContextValue {
  * title and pause menus while on stage. Outside the stage they render `inline`.
  */
 export const StageOptions: React.FC<{ children: React.ReactNode; inline?: React.ReactNode }> = ({ children, inline = null }) => {
-  const stage = useOptionalStage();
-  if (!stage) return <>{inline}</>;
-  return stage.styleSlot ? createPortal(children, stage.styleSlot) : null;
+  const menu = useStyleSlot();
+  if (!menu) return <>{inline}</>;
+  return menu.slot ? createPortal(children, menu.slot) : null;
 };
 
 export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> = ({ gameId, children }) => {

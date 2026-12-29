@@ -497,7 +497,8 @@ export class RoomService {
 
     const nextStatus =
       room.status === 'LOBBY' || room.status === 'COMPLETED' ? 'CONFIGURING' : room.status;
-    assertRoomTransition(room.status, nextStatus);
+    // Changing a second rule while already configuring is not a change of state
+    if (nextStatus !== room.status) assertRoomTransition(room.status, nextStatus);
     await this.store.updateRoom(room.roomCode, {
       selectedGameId: gameId,
       pendingConfig: validatedConfig,

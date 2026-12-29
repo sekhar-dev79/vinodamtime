@@ -7,53 +7,40 @@ VinodamTime uses independent game modules with clear classic and custom rules.
 ### 1. Jaldi Five (90-Ball Tambola / Housie)
 See full specification in [JALDI_FIVE_SPECIFICATION.md](./JALDI_FIVE_SPECIFICATION.md).
 
-### 2. Tic-Tac-Toe
-- Grid size: Classic `3×3` (custom `4×4`, `5×5` with configurable winning line length `3..5`).
-- Turns alternate strictly; occupied cells rejected.
-- Best-of / multi-round matches, optional turn timer, minimax/heuristic AI bots (`easy`, `medium`, `hard`).
-- Modes: Online Private, Solo vs Bot, Same-Device Pass-and-Play, Offline.
+### Board games, solo and online
 
-### 3. Connect Four
-- Standard `6 rows × 7 columns` (customizable dimensions and connect length `3..5`).
-- Gravity-drop tokens into the lowest unoccupied row of a chosen column.
-- Win on horizontal, vertical, or diagonal run; full board with no run is a draw.
-- Modes: Online Private, Solo vs Bot, Same-Device Pass-and-Play, Offline.
+- **Ludo**: four tokens each, safe stars, captures, an extra roll for a six, a capture or a token home. Three sixes in a row lose the turn. Rules: Classic, Quick, Master (adds blockades, and home stays shut until you capture), and two against two.
+- **Carrom**: Classic (nine coins and a covered queen, fouls and dues), Free style (points), Disc pool (your own colour, no queen).
+- **Snake and Ladder**: three boards, with a choice of what happens when a roll passes 100, what it takes to start, and whether a six rolls again.
+- **Chess**: full rules, including castling, en passant, promotion to any piece, stalemate, repetition, the fifty-move rule, too little material, resigning and draw offers.
+- **Checkers**: American and Russian. Captures must be taken unless the option is off.
+- **Tic-Tac-Toe**: Classic on 3×3, 4×4 or 5×5, Vanishing (you keep three marks), and Ultimate (nine boards). One round, or best of three or five.
+- **Connect Four**: Classic, Pop out (take one of your own discs from the bottom row), and five in a row on a wider board.
 
-### 4. Memory Match
-- Even card grid (`4×3`, `4×4`, `5×4`, `6×4`) with matched pairs across accessible themed symbol sets (festivals, fruits, shapes, numbers).
-- Reveal two cards per turn; matches score points and optionally grant an extra turn.
-- Tracks moves, accuracy, elapsed time, and optional mismatch penalty.
-- Modes: Online Private, Solo, Same-Device Pass-and-Play, Offline.
+### Everyone plays at once, solo or online
 
-### 5. Number Rush
-- Grid (`3×3`, `4×4`, `5×5`) containing numbers in ascending or descending target sequence.
-- Tap the next expected number as quickly as possible. Wrong taps optionally incur time penalty.
-- Score by completion time and accuracy across configurable rounds.
-- Modes: Solo, Offline, Online race (same-rule comparison).
+- **Word Hunt**: 8×8, 10×10 or 12×12 grids in English, Telugu or Hindi. Ten points for each letter of a word, and the first to find a word keeps it. A wrong swipe costs nothing.
+- **Quiz Battle**: 100 points for a right answer, up to 50 more for speed, and 25 for each earlier right answer in a row, up to three. Fifty-fifty and Double or drop work once each. Solo also has a run that ends at the third miss.
+- **Maze Race**: a move runs on until there is a choice to make. The first to the flag wins. Options: size, more than one way through, torchlight.
+- **2048 Battle**: every player gets the same new tiles in the same order. The first to the goal wins; at the time limit, or when every board is full, the best score wins.
 
-### 6. Color Rush
-- Stroop-style cognitive challenge pairing color words, ink hues, and **accessible distinct shape markers** so colorblind players can compete fairly.
-- Configurable response timer, rounds, and wrong-answer penalty.
-- Modes: Solo, Offline.
+### Quick games, solo or on one device
 
-### 7. Reaction Battle
-- Randomized delay (`1.5s–5.0s`) before the GO cue (visual + audio + shape change).
-- Tapping before GO registers a false-start penalty.
-- Measures reaction time in milliseconds across configurable rounds; lowest average valid reaction wins.
-- Modes: Solo, Same-Device Split/Turn, Offline. *(Online multiplayer clearly notes network latency variance.)*
+- **Memory Match**: a pair scores and gives another turn.
+- **Number Rush**: count up, count down, or alternate black up and red down. A wrong tap adds time.
+- **Color Rush**: name the ink or read the word, as the sign asks. Colours also have shapes.
+- **Reaction Battle**: wait for the signal. Anything too fast to be a reaction counts as a false start.
 
-### More playable games
+### Puzzles
 
-These run solo, and in private online rooms, with the same rules engine:
+- **Sudoku**: Classic, Mini 6×6, Diagonal, Windoku, Jigsaw and Killer, each with one solution. Hints explain the step.
+- **Minesweeper**: every field can be cleared without guessing. Tapping a number with enough flags opens the rest.
+- **Brainvita**: eight starting boards, all solvable. Finish with one marble, best of all in the centre.
+- **15-Puzzle**: 3×3, 4×4 or 5×5, with numbers or a picture.
 
-- **Ludo** (4 players, 4 tokens each, safe zones, capture, extra turn on 6, consecutive-six rule)
-- **Snake and Ladder** (100-square board, exact finish option, custom snakes/ladders)
-- **Carrom** (physics board, queen cover rules, fouls)
-- **Word Hunt** (multilingual dictionary grid search)
-- **Quiz Battle** (family trivia packs, categories, timed answers)
-- **Maze Race** (identical seeded maze per player, shortest time)
-- **2048 Battle** (equivalent starting boards, highest score / target tile)
-- **Chess** (full legal moves, castling, en passant, promotion, draws)
-- **Checkers** (mandatory captures, multi-jump, kings)
+### Online matches
 
-Solo puzzles: **Sudoku**, **Brainvita** (peg solitaire), **Minesweeper** (first tap is always safe) and **15-Puzzle**.
+- The host sets the rules in the lobby, and everyone sees them. A rematch starts at once with the same rules.
+- A turn can have a time limit. When it runs out, the computer makes that one move.
+- If a player drops out, the match waits 20 seconds, then the computer plays for them until they return.
+- The server checks every move. Players are never sent hidden information, such as quiz answers or where unfound words lie.

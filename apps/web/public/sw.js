@@ -1,7 +1,7 @@
-// VinodamTime Service Worker — v1
+// VinodamTime Service Worker, version 2
 // Caches public app shell for offline-supported games.
 // NEVER caches /api/ or /socket.io/ responses or private room data.
-const CACHE_NAME = 'vinodamtime-shell-v1';
+const CACHE_NAME = 'vinodamtime-shell-v2';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -41,7 +41,8 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
+    // File names change with their content, so a response's Vary header has nothing to say here
+    caches.match(request, { ignoreVary: true }).then((cached) => {
       const fetchPromise = fetch(request)
         .then((res) => {
           if (res && res.status === 200 && res.type === 'basic') {

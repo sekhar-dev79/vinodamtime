@@ -174,11 +174,14 @@ export const RoomLobbyPage: React.FC = () => {
 
   const matchOptions = MATCH_OPTIONS[room.selectedGameId] ?? [];
   const chosen = (key: string, fallback: unknown) => room.pendingConfig?.[key] ?? fallback;
-  const setMatchOption = (key: string, value: unknown) =>
-    emitAction(() =>
-      emitWithAck((cb) =>
-        sock.emit('game:configure', { roomCode: room.roomCode, gameId: room.selectedGameId, config: { ...room.pendingConfig, [key]: value } }, cb),
-      ),
+  // Every rule goes along each time, so the match always follows exactly what the lobby shows
+  const configure = (change: Record<string, unknown> = {}) =>
+    emitWithAck((cb) =>
+      sock.emit('game:configure', {
+        roomCode: room.roomCode,
+        gameId: room.selectedGameId,
+        config: { ...Object.fromEntries(matchOptions.map((o) => [o.key, o.choices[0]!.value])), ...room.pendingConfig, ...change },
+      }, cb),
     );
 
   return (
@@ -298,7 +301,7 @@ export const RoomLobbyPage: React.FC = () => {
                 label={o.label}
                 disabled={!isHost || loading}
                 value={String(chosen(o.key, o.choices[0]!.value))}
-                onChange={(e) => void setMatchOption(o.key, o.choices.find((c) => String(c.value) === e.target.value)!.value)}
+                onChange={(e) => void emitAction(() => configure({ [o.key]: o.choices.find((c) => String(c.value) === e.target.value)!.value }))}
               >
                 {o.choices.map((c) => <option key={String(c.value)} value={String(c.value)}>{c.label}</option>)}
               </Select>
@@ -505,15 +508,16 @@ export const RoomLobbyPage: React.FC = () => {
                 variant="primary"
                 loading={loading}
                 onClick={() =>
-                  emitAction(() =>
-                    emitWithAck((cb) =>
+                  emitAction(async () => {
+                    if (matchOptions.length > 0) await configure();
+                    await emitWithAck((cb) =>
                       sock.emit(
                         'game:start',
                         { roomCode: room.roomCode, idempotencyKey: createIdempotencyKey('start') },
                         cb,
                       ),
-                    ),
-                  )
+                    );
+                  })
                 }
               >
                 <Play className="h-5 w-5" /> Start Game

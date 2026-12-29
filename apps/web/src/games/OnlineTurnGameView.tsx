@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, Maximize2, Minimize2, Palette, Volume2, VolumeX } from 'lucide-react';
 import type { Battle2048State } from '@vinodam/game-battle-2048';
 import type { CarromState } from '@vinodam/game-carrom';
 import type { CheckersState } from '@vinodam/game-checkers';
@@ -14,14 +14,16 @@ import type { TicTacToeState } from '@vinodam/game-tic-tac-toe';
 import type { WordHuntState } from '@vinodam/game-word-hunt';
 import { audioManager } from '@vinodam/audio';
 import { GAME_CATALOG } from '@vinodam/config';
-import { emitWithAck } from '@vinodam/multiplayer';
+import { createIdempotencyKey, emitWithAck } from '@vinodam/multiplayer';
 import type { GameId, GenericGameStateDto, RoomDto } from '@vinodam/shared-types';
-import { Button, cn } from '@vinodam/ui';
-import { FullscreenGameButton } from '../components/FullscreenGameButton';
+import { cn } from '@vinodam/ui';
+import { toggleAppFullscreen } from '../components/FullscreenGameButton';
 import { GameResultsCard, type ResultStanding } from '../components/GameResultsCard';
 import { ReactionBar } from '../components/ReactionBar';
 import { useAppStore } from '../state/useAppStore';
 import { GameArena } from '../stage/GameArena';
+import { HudButton } from '../stage/GameScreen';
+import { StyleSlotContext } from '../stage/GameStage';
 import { Battle2048GameView } from './Battle2048GameView';
 import { CarromGameView } from './CarromGameView';
 import { CheckersGameView } from './CheckersGameView';
@@ -58,9 +60,9 @@ const TurnClock: React.FC<{ state: GenericGameStateDto; mine: boolean; name: str
   const away = state.currentTurnPlayerId !== null && state.awayPlayerIds?.includes(state.currentTurnPlayerId);
   if (left === null && !away) return null;
   return (
-    <p className={cn('self-center rounded-full px-3 py-1 text-sm font-bold tabular-nums', mine && left !== null && left <= 5 ? 'bg-[var(--vt-accent)] text-black' : 'bg-black/35 text-white')}>
-      {left === null ? `${name} is away, so the computer plays for them` : mine ? `${left > 90 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `${left} seconds`} left` : `${name}: ${left} seconds left`}
-    </p>
+    <span className={cn('ml-1.5 rounded-full px-2 py-0.5 font-bold tabular-nums', mine && left !== null && left <= 5 ? 'bg-[var(--vt-accent)] text-black' : 'bg-black/40 text-white')}>
+      {left === null ? `${name} is away, the computer plays` : `${left > 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : `${left} s`} left`}
+    </span>
   );
 };
 
@@ -71,6 +73,13 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
   const setGenericGameState = useAppStore((s) => s.setGenericGameState);
   const setRoom = useAppStore((s) => s.setRoom);
   const pushToast = useAppStore((s) => s.pushToast);
+  const setGameFullscreen = useAppStore((s) => s.setGameFullscreen);
+  const setPreferences = useAppStore((s) => s.setPreferences);
+  const sfxEnabled = useAppStore((s) => s.preferences.sfxEnabled);
+  const navigate = useNavigate();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const menu = useMemo(() => ({ slot }), [slot]);
 
   const cardCls = 'flex w-full flex-col items-center gap-3';
 
@@ -117,12 +126,22 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
   const heardAt = useMemo(() => ({ server: state.serverNow ?? Date.now(), local: performance.now() }), [state]);
   const serverNow = () => heardAt.server + performance.now() - heardAt.local;
 
+  // Straight into the next match with the same rules. Only if that cannot start does the lobby open.
+  const [starting, setStarting] = useState(false);
   const handleRematch = async () => {
-    const updated = await emitWithAck<RoomDto>((cb) =>
-      sock.emit('game:rematch', { roomCode: room.roomCode }, cb),
-    );
-    setRoom(updated);
-    setGenericGameState(null);
+    if (starting) return;
+    setStarting(true);
+    try {
+      setRoom(await emitWithAck<RoomDto>((cb) => sock.emit('game:rematch', { roomCode: room.roomCode }, cb)));
+      setGenericGameState(
+        await emitWithAck<GenericGameStateDto>((cb) => sock.emit('game:start', { roomCode: room.roomCode, idempotencyKey: createIdempotencyKey('start') }, cb as never)),
+      );
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message : 'The rematch could not start.', 'warning');
+      navigate(`/rooms/${room.roomCode}`);
+    } finally {
+      setStarting(false);
+    }
   };
 
   const iWon = state.winnerPlayerIds.includes(myPlayerId);
@@ -213,27 +232,45 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
   }
 
   return (
-    <GameArena gameId={state.gameType as GameId} className="min-h-[100dvh]">
-    <div
-      className={cn(
-        'relative mx-auto flex min-h-[100dvh] w-full max-w-3xl flex-col gap-3 px-3 pb-4 sm:px-4',
-        gameFullscreen ? 'pt-12' : 'pt-3',
-      )}
-    >
-      <header className="flex items-center justify-between gap-2">
-        <Link to={`/rooms/${room.roomCode}`}>
-          <Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4" /> Lobby</Button>
-        </Link>
-        <div className="min-w-0 text-center">
-          <h1 className="vt-heading truncate text-lg font-extrabold leading-tight text-white">{GAME_CATALOG.find((g) => g.id === state.gameType)?.name}</h1>
-          <p aria-live="polite" className={cn('truncate text-sm font-bold', isMyTurn && !isSimultaneous ? 'text-[var(--vt-primary)]' : 'text-[var(--vt-fg-muted)]')}>
+    <GameArena gameId={state.gameType as GameId} className="vt-stage">
+      <StyleSlotContext.Provider value={menu}>
+      <div className={cn('vt-online', isMyTurn && !isSimultaneous && 'vt-stage-myturn')}>
+      <header className="vt-stage-hud">
+        <HudButton onClick={() => navigate(`/rooms/${room.roomCode}`)} aria-label="Back to the lobby" title="Back to the lobby">
+          <ArrowLeft className="h-5 w-5" />
+        </HudButton>
+        <div className="min-w-0 flex-1 text-center leading-tight text-white">
+          <h1 aria-live="polite" className={cn('truncate text-base font-extrabold', isMyTurn && !isSimultaneous && 'text-[var(--vt-primary)]')}>
             {completed ? 'Game over' : isSimultaneous ? 'Everyone plays at once' : isMyTurn ? 'Your turn' : `${playerName(state.currentTurnPlayerId)}'s turn`}
+          </h1>
+          <p className="truncate text-xs font-semibold text-[var(--vt-fg-muted)]">
+            {GAME_CATALOG.find((g) => g.id === state.gameType)?.name}
+            {!completed && state.gameType !== 'quiz-battle' && <TurnClock state={state} mine={isMyTurn} name={playerName(state.currentTurnPlayerId)} />}
           </p>
         </div>
-        <FullscreenGameButton compact />
+        <HudButton onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-label="Board and sound" title="Board and sound">
+          <Palette className="h-5 w-5" />
+        </HudButton>
+        <HudButton
+          onClick={() => {
+            setGameFullscreen(!gameFullscreen);
+            void toggleAppFullscreen(!gameFullscreen);
+          }}
+          aria-label={gameFullscreen ? 'Leave full screen' : 'Full screen'}
+          title="Full screen"
+        >
+          {gameFullscreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
+        </HudButton>
       </header>
-      {!completed && state.gameType !== 'quiz-battle' && <TurnClock state={state} mine={isMyTurn} name={playerName(state.currentTurnPlayerId)} />}
-
+      {/* Always there, so a board can hand over its options before anyone opens it */}
+      <div className={cn('vt-online-menu', !menuOpen && 'hidden')}>
+        <div ref={setSlot} className="space-y-3" />
+        <button type="button" aria-pressed={sfxEnabled} onClick={() => setPreferences({ sfxEnabled: !sfxEnabled })} className="mt-3 flex h-11 w-full items-center gap-2 rounded-xl bg-white/10 px-3 text-sm font-bold hover:bg-white/20">
+          {sfxEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />} {sfxEnabled ? 'Sound is on' : 'Sound is off'}
+        </button>
+      </div>
+      <div className="vt-stage-board" onPointerDown={() => menuOpen && setMenuOpen(false)}>
+      <div className="my-auto w-full">
       {state.gameType === 'tic-tac-toe' && (
         <div className={cardCls}>
           <TicTacToeGameView
@@ -373,8 +410,11 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
           />
         </div>
       )}
-      <div className="mt-auto pt-2"><ReactionBar roomCode={room.roomCode} /></div>
-    </div>
+      </div>
+      </div>
+      <div className="vt-online-react"><ReactionBar roomCode={room.roomCode} /></div>
+      </div>
+      </StyleSlotContext.Provider>
     </GameArena>
   );
 };

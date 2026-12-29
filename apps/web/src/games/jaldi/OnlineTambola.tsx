@@ -78,6 +78,14 @@ export const OnlineTambola: React.FC = () => {
     return () => clearTimeout(t);
   }, [check]);
 
+  // Nothing is being played, so there is nothing to wait for here
+  const idle = Boolean(room && !game && !genericGameState && room.status !== 'IN_PROGRESS' && room.status !== 'PAUSED');
+  useEffect(() => {
+    if (!idle) return undefined;
+    const t = setTimeout(() => navigate(`/rooms/${roomCode}`, { replace: true }), 800);
+    return () => clearTimeout(t);
+  }, [idle, navigate, roomCode]);
+
   const over = Boolean(game && (game.status === 'COMPLETED' || game.status === 'CANCELLED' || lastResult?.gameId === game.gameId));
   const gameId = game?.gameId;
   // Let the last ticket be checked in front of everyone before the results open
@@ -109,7 +117,7 @@ export const OnlineTambola: React.FC = () => {
   if (!game || !room || !session) {
     return (
       <div className="mx-auto max-w-xl space-y-4 px-4 py-12 text-center">
-        <p className="text-[var(--vt-fg-muted)]">Finding your tickets for room {roomCode}...</p>
+        <p className="text-[var(--vt-fg-muted)]">{room && room.selectedGameId !== 'jaldi-five' ? 'Opening the game' : 'Finding your tickets'} for room {roomCode}...</p>
         <Link to={`/rooms/${roomCode}`}><Button variant="outline">Back to lobby</Button></Link>
       </div>
     );

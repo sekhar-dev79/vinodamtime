@@ -74,4 +74,19 @@ describe('online turns', () => {
     await vi.advanceTimersByTimeAsync(1_500);
     expect(t.seen).toHaveLength(1);
   });
+
+  it('ends a game for everyone at its own time limit, even if nobody plays', async () => {
+    const t = await setup('battle-2048', ['asha', 'bala'], { timeLimit: 180 });
+    expect(t.service.toDto(await t.game()).turnEndsAt).toBeGreaterThan(Date.now() + 170_000);
+    await vi.advanceTimersByTimeAsync(181_000);
+    expect((await t.game()).status).toBe('COMPLETED');
+  });
+
+  it('moves a quiz on by itself when nobody answers', async () => {
+    const t = await setup('quiz-battle', ['asha', 'bala'], { questionCount: 3, answerSeconds: 10, revealSeconds: 5 });
+    await vi.advanceTimersByTimeAsync(10_500);
+    expect((await t.game()).genericState).toMatchObject({ phase: 'reveal', currentQuestionIndex: 0 });
+    await vi.advanceTimersByTimeAsync(5_500);
+    expect((await t.game()).genericState).toMatchObject({ phase: 'answering', currentQuestionIndex: 1 });
+  });
 });

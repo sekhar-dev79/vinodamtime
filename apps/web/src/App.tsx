@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { Suspense, useEffect } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppShell } from './components/AppShell';
@@ -10,7 +10,7 @@ import { CreateRoomPage } from './pages/CreateRoomPage';
 import { JoinRoomPage } from './pages/JoinRoomPage';
 import { RoomLobbyPage } from './pages/RoomLobbyPage';
 import { ConfigureGamePage } from './pages/ConfigureGamePage';
-import { OnlineTambola } from './games/jaldi/OnlineTambola';
+import { OnlineTambola, warmGames } from './games/lazyGames';
 import { SpectatorPage } from './pages/SpectatorPage';
 import { ResultsPage } from './pages/ResultsPage';
 import { FairnessPage } from './pages/FairnessPage';
@@ -46,6 +46,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     void hydrate();
+    void warmGames();
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
     const onInstall = (e: Event) => {
@@ -79,8 +80,8 @@ export const App: React.FC = () => {
             <Route path="/rooms/:roomCode" element={<RoomLobbyPage />} />
             <Route path="/rooms/:roomCode/ready" element={<RoomLobbyPage />} />
             <Route path="/rooms/:roomCode/configure" element={<ConfigureGamePage />} />
-            <Route path="/rooms/:roomCode/host" element={<OnlineTambola />} />
-            <Route path="/rooms/:roomCode/play" element={<OnlineTambola />} />
+            <Route path="/rooms/:roomCode/host" element={<Suspense fallback={null}><OnlineTambola /></Suspense>} />
+            <Route path="/rooms/:roomCode/play" element={<Suspense fallback={null}><OnlineTambola /></Suspense>} />
             <Route path="/results/:gameId" element={<ResultsPage />} />
             <Route path="/fairness" element={<FairnessPage />} />
             <Route path="/fairness/:gameId" element={<FairnessPage />} />
