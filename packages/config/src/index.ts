@@ -1,6 +1,7 @@
 import type { AppearanceMode, AnimationIntensity, FontOverride, GameCatalogItem, GlobalTheme, Locale, TicketTheme } from '@vinodam/shared-types';
 import { SUPPORTED_LOCALES_META, THEME_DEFINITIONS } from './themes.js';
 export * from './themes.js';
+export * from './daily.js';
 export * from './progress.js';
 
 export const APP_BRAND = {

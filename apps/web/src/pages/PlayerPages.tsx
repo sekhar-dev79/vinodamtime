@@ -2,13 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Pencil, Settings } from 'lucide-react';
-import { ACHIEVEMENT_XP, ACHIEVEMENTS, GAME_CATALOG, MIND_GAMES, PROFILE_BANNERS, titlesFor, type AchievementGroup } from '@vinodam/config';
+import { ACHIEVEMENT_XP, ACHIEVEMENTS, GAME_CATALOG, MIND_GAMES, PROFILE_BANNERS, puzzleRank, readDayScore, titlesFor, type AchievementGroup } from '@vinodam/config';
 import type { GameId, PlayDto, PublicPlayerDto, RankMetric, RankPeriod, RankRowDto } from '@vinodam/shared-types';
 import { listLocalGameHistory } from '@vinodam/storage';
 import { Avatar, AvatarPicker, Button, Card, cn, Dialog, Input, Select, Skeleton, Switch } from '@vinodam/ui';
 import { AccountCard, AccountSecurity, errorText, FormError } from '../components/AccountForms';
 import { Banner, BadgeRow, GameChip, gameName, GameTable, PlayerHeader, SectionTitle, StatTiles } from '../components/PlayerBits';
+import { NextSet, PuzzleCard, RankGem } from '../components/Daily';
 import { BadgeMedal, formatPlayTime, LevelShield, TIER_LABEL } from '../components/progress';
+import { dailyLink, today, useDaily } from '../lib/daily';
 import { apiClient } from '../lib/env';
 import { formatTenths } from '../stage/StageTimer';
 import { useAppStore } from '../state/useAppStore';
@@ -145,6 +147,7 @@ export const ProfilePage: React.FC = () => {
       )}
 
       <StatTiles stats={stats} dayStreak={currentDayStreak(stats)} />
+      <PuzzleCard stats={stats} mine />
 
       {badges > 0 && (
         <section>
@@ -197,6 +200,7 @@ export const PlayerPage: React.FC = () => {
     <Page>
       <PlayerHeader player={player} xp={stats.xp} />
       <StatTiles stats={stats} />
+      <PuzzleCard stats={stats} />
       {Object.keys(stats.achievements).length > 0 && (
         <section><SectionTitle>Badges</SectionTitle><BadgeRow stats={stats} limit={12} /></section>
       )}
@@ -207,7 +211,7 @@ export const PlayerPage: React.FC = () => {
 
 /* Ranks */
 
-const METRICS: ReadonlyArray<{ id: RankMetric; label: string; perGame: boolean; perWeek: boolean; show: (v: number) => string }> = [
+const METRICS: ReadonlyArray<{ id: RankMetric; label: string; perGame: boolean; perWeek: boolean; show: (v: number) => React.ReactNode }> = [
   { id: 'xp', label: 'Level', perGame: false, perWeek: true, show: (v) => `${v.toLocaleString()} XP` },
   { id: 'wins', label: 'Most wins', perGame: true, perWeek: true, show: (v) => `${v.toLocaleString()} ${v === 1 ? 'win' : 'wins'}` },
   { id: 'plays', label: 'Most games', perGame: true, perWeek: true, show: (v) => `${v.toLocaleString()} ${v === 1 ? 'game' : 'games'}` },
@@ -217,10 +221,20 @@ const METRICS: ReadonlyArray<{ id: RankMetric; label: string; perGame: boolean; 
   { id: 'online', label: 'Beat friends', perGame: false, perWeek: false, show: (v) => `${v.toLocaleString()} online ${v === 1 ? 'win' : 'wins'}` },
 ];
 
+/** One chip up front, with three ways to look at the puzzles of the day */
+const PUZZLE_VIEWS: ReadonlyArray<{ id: RankMetric; label: string; show: (v: number) => React.ReactNode }> = [
+  { id: 'daily', label: 'Today', show: formatTenths },
+  { id: 'rating', label: 'Puzzle rank', show: (v) => <span className="flex items-center gap-2"><span>{puzzleRank(v).name}<span className="block text-xs font-bold opacity-80">{v.toLocaleString()} points</span></span><RankGem rating={v} className="h-9 w-9" /></span> },
+  { id: 'dailystreak', label: 'Longest streak', show: (v) => `${v} ${v === 1 ? 'day' : 'days'}` },
+];
+/** On the podium there is only room for the gem and its name */
+const showGem = (v: number): React.ReactNode => <><RankGem rating={v} className="h-9 w-9" />{puzzleRank(v).name}</>;
+const showDay = (v: number): React.ReactNode => { const { count, ms } = readDayScore(v); return <>{formatTenths(ms)}<span className="block text-xs font-bold opacity-80">{count} of 10 solved</span></>; };
+
 /** Games where the clock decides. Only the same setup, played without help, is compared. */
 const FAST_GAMES: GameId[] = [...MIND_GAMES, 'brainvita', 'magic-cube', 'sudoku', 'minesweeper', 'sliding-puzzle', 'number-rush', 'maze-race', 'word-hunt', '8-ball-pool'];
 
-const RankRow: React.FC<{ row: RankRowDto; show: (v: number) => string; mine: boolean }> = ({ row, show, mine }) => (
+const RankRow: React.FC<{ row: RankRowDto; show: (v: number) => React.ReactNode; mine: boolean }> = ({ row, show, mine }) => (
   <Link
     to={mine ? '/profile' : `/players/${row.player.username}`}
     aria-current={mine ? 'true' : undefined}
@@ -242,14 +256,14 @@ const STEP = [
   { h: 'h-14 sm:h-16', ink: 'var(--vt-pop-1)', order: 'order-3' },
 ];
 
-const Podium: React.FC<{ rows: RankRowDto[]; show: (v: number) => string }> = ({ rows, show }) => (
+const Podium: React.FC<{ rows: RankRowDto[]; show: (v: number) => React.ReactNode }> = ({ rows, show }) => (
   <ol className="mx-auto flex max-w-xl items-end">
     {rows.map((r, i) => (
       <li key={r.player.username} className={cn('min-w-0 flex-1', STEP[i]!.order)}>
         <Link to={`/players/${r.player.username}`} className="flex flex-col items-center px-1 text-center">
           <Avatar avatarId={r.player.avatarId} className={cn('ring-4 ring-[var(--vt-surface)]', i === 0 ? 'h-20 w-20 sm:h-24 sm:w-24' : 'h-16 w-16 sm:h-20 sm:w-20')} />
           <span className="mt-2 block w-full truncate text-sm font-extrabold sm:text-base">{r.player.displayName}</span>
-          <span className="mb-2 block text-xs font-bold tabular-nums sm:text-sm">{show(r.value)}</span>
+          <span className="mb-2 flex flex-col items-center text-xs font-bold tabular-nums sm:text-sm">{show(r.value)}</span>
         </Link>
         <div className={cn('vt-podium flex items-start justify-center pt-2', STEP[i]!.h)} style={{ background: STEP[i]!.ink }}>
           <span className="vt-numeral text-4xl font-extrabold text-[#0B1030]">{r.rank}</span>
@@ -262,8 +276,13 @@ const Podium: React.FC<{ rows: RankRowDto[]; show: (v: number) => string }> = ({
 export const RanksPage: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const account = useProgress((s) => s.profile?.account);
-  const metric = METRICS.find((m) => m.id === params.get('by')) ?? METRICS[0]!;
+  const by = params.get('by') ?? 'daily';
+  const puzzles = PUZZLE_VIEWS.find((v) => v.id === by);
+  const metric = METRICS.find((m) => m.id === by) ?? METRICS[0]!;
+  const { done } = useDaily();
   const asked = params.get('game') as GameId | null;
+  const day = today();
+  const puzzle = by === 'daily' && asked && MIND_GAMES.includes(asked) ? asked : undefined;
   const fast = metric.id === 'fast';
   const choices = fast ? GAME_CATALOG.filter((g) => FAST_GAMES.includes(g.id)) : GAME_CATALOG;
   const game = metric.perGame && choices.some((g) => g.id === asked) ? asked! : fast ? FAST_GAMES[0]! : undefined;
@@ -272,24 +291,49 @@ export const RanksPage: React.FC = () => {
   const change = (patch: Record<string, string>) => setParams({ ...Object.fromEntries(params), ...patch }, { replace: true });
 
   const { data, isPending, refetch } = useQuery({
-    queryKey: ['ranks', metric.id, period, game, setup],
-    queryFn: () => apiClient.getLeaderboard({ metric: metric.id, period, game, variant: setup }),
+    queryKey: puzzles ? ['ranks', puzzles.id, day, puzzle ?? ''] : ['ranks', metric.id, period, game, setup],
+    queryFn: () => apiClient.getLeaderboard(puzzles ? { metric: puzzles.id, period: 'all', game: puzzle, day } : { metric: metric.id, period, game, variant: setup }),
     staleTime: 30_000,
     retry: 1,
   });
   const username = account?.username;
   const podium = data && data.rows.length >= 3 ? data.rows.slice(0, 3) : [];
   const rest = data ? data.rows.slice(podium.length) : [];
+  const show = !puzzles ? metric.show : by === 'daily' && !puzzle ? showDay : puzzles.show;
   const listed = data?.rows.some((r) => r.player.username === username);
 
   return (
     <Page>
-      <Title intro="Only players who signed up and chose to be shown are here.">Ranks</Title>
+      <Title intro="Players who signed up and chose to be shown.">Ranks</Title>
       <div className="space-y-3">
-        <div role="group" aria-label="Rank by" className="flex flex-wrap gap-2">
-          {METRICS.map((m) => <FilterChip key={m.id} on={m.id === metric.id} onClick={() => change({ by: m.id })}>{m.label}</FilterChip>)}
+        <div role="group" aria-label="Rank by" className="vt-chiprow">
+          <FilterChip on={Boolean(puzzles)} onClick={() => setParams({ by: 'daily' }, { replace: true })}>Puzzles of the day</FilterChip>
+          {METRICS.map((m) => <FilterChip key={m.id} on={!puzzles && m.id === metric.id} onClick={() => change({ by: m.id })}>{m.label}</FilterChip>)}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        {puzzles && (
+          <div role="group" aria-label="Look at" className="flex flex-wrap items-center gap-2">
+            {PUZZLE_VIEWS.map((v) => <FilterChip key={v.id} on={v.id === by} onClick={() => setParams({ by: v.id }, { replace: true })}>{v.label}</FilterChip>)}
+          </div>
+        )}
+        {by === 'daily' && (
+          <>
+            <ul className="vt-puzzle-tabs">
+              {[undefined, ...MIND_GAMES].map((id) => (
+                <li key={id ?? 'all'}>
+                  <button type="button" ref={(el) => { if (el && id && id === puzzle && !el.dataset.seen) { el.dataset.seen = '1'; el.scrollIntoView({ inline: 'center', block: 'nearest' }); } }} aria-pressed={id === puzzle} onClick={() => setParams({ by: 'daily', ...(id ? { game: id } : {}) }, { replace: true })}>
+                    {id ? <GameChip gameId={id} className="h-10 w-14" /> : <span className="vt-numeral flex h-10 w-14 items-center justify-center text-2xl font-extrabold">10</span>}
+                    <span>{id ? gameName(id) : 'All ten'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="flex flex-wrap justify-between gap-x-4 text-sm font-bold">
+              <span>{puzzle ? done[puzzle] === undefined ? <>You have not solved {gameName(puzzle)} today. <Link to={dailyLink(puzzle)} className="underline underline-offset-4">Solve it now</Link></> : done[puzzle] ? `Your time today: ${done[puzzle]}` : 'You solved it with a hint, so there is no time.' : 'Most puzzles first, then the shortest time. Hints do not count.'}</span>
+              <span>{data?.total ? `${data.total} ${data.total === 1 ? 'player' : 'players'} today. ` : ''}Next set in <NextSet /></span>
+            </p>
+          </>
+        )}
+        <div className={puzzles ? 'hidden' : 'flex flex-wrap items-center gap-2'}>
           {metric.perGame && (
             <select value={game ?? ''} onChange={(e) => change({ game: e.target.value, setup: '' })} aria-label="Game" className="vt-chip pr-8">
               {!fast && <option value="">All games together</option>}
@@ -320,21 +364,21 @@ export const RanksPage: React.FC = () => {
         </Card>
       ) : data.rows.length === 0 ? (
         <Card className="space-y-4 p-8 text-center">
-          <p className="font-semibold">{game ? `Nobody has a place in ${gameName(game)} yet.` : 'Nobody has a place here yet.'} The first one is yours to take.</p>
-          <Link to={game ? `/solo/${game}` : '/games'} className="inline-block"><Button>{game ? `Play ${gameName(game)}` : 'Pick a game'}</Button></Link>
+          <p className="font-semibold">{by === 'daily' ? 'Nobody has a time today yet.' : game ? `Nobody has a place in ${gameName(game)} yet.` : 'Nobody has a place here yet.'} The first one is yours to take.</p>
+          <Link to={puzzles ? dailyLink(puzzle ?? MIND_GAMES.find((id) => done[id] === undefined) ?? MIND_GAMES[0]!) : game ? `/solo/${game}` : '/games'} className="inline-block"><Button>{puzzles ? 'Solve a puzzle' : game ? `Play ${gameName(game)}` : 'Pick a game'}</Button></Link>
         </Card>
       ) : (
         <div>
-          {podium.length > 0 && <Podium rows={podium} show={metric.show} />}
+          {podium.length > 0 && <Podium rows={podium} show={by === 'rating' ? showGem : show} />}
           <Card className="overflow-hidden">
             <div className="divide-y divide-[var(--vt-border)]">
-              {rest.map((r) => <RankRow key={r.player.username} row={r} show={metric.show} mine={r.player.username === username} />)}
-              {data.me && !listed && <RankRow row={data.me} show={metric.show} mine />}
+              {rest.map((r) => <RankRow key={r.player.username} row={r} show={show} mine={r.player.username === username} />)}
+              {data.me && !listed && <RankRow row={data.me} show={show} mine />}
             </div>
             {!data.me && (
               <p className="border-t border-[var(--vt-border)] p-4 text-center text-sm font-semibold first:border-t-0">
                 {account
-                  ? account.showOnRanks ? 'Finish a game to get your place here.' : 'You are hidden from the ranks. You can change that in your profile.'
+                  ? account.showOnRanks ? puzzles ? 'Solve a puzzle of the day without a hint to get your place here.' : 'Finish a game to get your place here.' : 'You are hidden from the ranks. You can change that in your profile.'
                   : <><Link to="/signup" className="font-bold text-[var(--vt-primary)] underline underline-offset-4">Create a player</Link> to get your place here.</>}
               </p>
             )}

@@ -20,6 +20,9 @@ export interface StageContextValue {
   active: boolean;
   /** Milliseconds of live play so far, excluding pauses */
   clockMs: () => number;
+  /** Time that was already on the clock when this sitting began. It counts from the next fresh start. */
+  headStart: () => number;
+  setHeadStart: (ms: number) => void;
   play: (opts?: { fresh?: boolean }) => void;
   finishCountdown: () => void;
   pause: () => void;
@@ -62,6 +65,9 @@ export const StageOptions: React.FC<{ children: React.ReactNode; inline?: React.
   return menu.slot ? createPortal(children, menu.slot) : null;
 };
 
+/** Going straight from one game to the next keeps full screen on */
+let closing: ReturnType<typeof setTimeout> | undefined;
+
 export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> = ({ gameId, children }) => {
   const mood = GAME_MOODS[gameId];
   const setGameFullscreen = useAppStore((s) => s.setGameFullscreen);
@@ -75,10 +81,11 @@ export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> 
 
   // Focus mode: hides site chrome and each board's inline option pills for as long as the stage is open
   useEffect(() => {
+    clearTimeout(closing);
     setGameFullscreen(true);
     return () => {
       setGameFullscreen(false);
-      void toggleAppFullscreen(false);
+      closing = setTimeout(() => void toggleAppFullscreen(false), 250);
     };
   }, [setGameFullscreen]);
 
@@ -97,6 +104,9 @@ export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> 
     };
   }, [active]);
 
+  const headRef = useRef(0);
+  const headStart = useCallback(() => headRef.current, []);
+  const setHeadStart = useCallback((ms: number) => { headRef.current = ms; if (clockRef.current.startedAt === null) clockRef.current.banked = ms; }, []);
   const clockMs = useCallback(() => {
     const { banked, startedAt } = clockRef.current;
     return banked + (startedAt === null ? 0 : performance.now() - startedAt);
@@ -155,7 +165,7 @@ export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> 
       audioManager.unlock();
       if (useStagePrefs.getState().autoFullscreen) void toggleAppFullscreen(true);
       if (fresh) {
-        clockRef.current = { banked: 0, startedAt: clockRef.current.startedAt === null ? null : performance.now() };
+        clockRef.current = { banked: headRef.current, startedAt: clockRef.current.startedAt === null ? null : performance.now() };
         audioManager.playSfx('whoosh');
         countPlay(gameId);
       }
@@ -181,8 +191,8 @@ export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> 
   }, []);
 
   const value = useMemo<StageContextValue>(
-    () => ({ gameId, phase, active, clockMs, play, finishCountdown, pause, toTitle, learn, finish, toggleFullscreen, styleSlot, setStyleSlot }),
-    [gameId, phase, active, clockMs, play, finishCountdown, pause, toTitle, learn, finish, toggleFullscreen, styleSlot],
+    () => ({ gameId, phase, active, clockMs, headStart, setHeadStart, play, finishCountdown, pause, toTitle, learn, finish, toggleFullscreen, styleSlot, setStyleSlot }),
+    [gameId, phase, active, clockMs, headStart, setHeadStart, play, finishCountdown, pause, toTitle, learn, finish, toggleFullscreen, styleSlot],
   );
 
   return (

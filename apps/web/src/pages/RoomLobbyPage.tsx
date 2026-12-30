@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useLocation } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   Check,
@@ -73,9 +73,14 @@ export const RoomLobbyPage: React.FC = () => {
   }, [inviteUrl]);
 
   // Auto-navigate when game starts (respecting Host Mode: only_play goes to player screen!)
+  const location = useLocation();
+  const stayed = useRef<string | null>(null);
+  const running = Boolean(room && (room.status === 'IN_PROGRESS' || room.status === 'PAUSED') && room.activeGameId);
   useEffect(() => {
     if (!room || !session) return;
-    if ((room.status === 'IN_PROGRESS' || room.status === 'PAUSED') && room.activeGameId) {
+    if (stayed.current === null && location.state && (location.state as { stay?: boolean }).stay) stayed.current = room.activeGameId ?? '';
+    // Somebody who has just stepped out of this game is not sent straight back in
+    if (running && room.activeGameId !== stayed.current) {
       if (room.selectedGameId === 'jaldi-five') {
         const isHost = room.hostPlayerId === session.playerId;
         const cfg = room.pendingConfig as unknown as JaldiFiveConfig | null;
@@ -495,7 +500,9 @@ export const RoomLobbyPage: React.FC = () => {
               {isJaldi ? (ticketCost > 0 ? `Pool: ${totalPool}` : 'Free Fun Game') : selectedGame?.name}
             </p>
           </div>
-          {isHost ? (
+          {running ? (
+            <Link to={`/rooms/${room.roomCode}/${isJaldi && isHost ? 'host' : 'play'}`}><Button size="lg"><Play className="h-5 w-5" /> Back to the game</Button></Link>
+          ) : isHost ? (
             isJaldi ? (
               <Link to={`/rooms/${room.roomCode}/configure`}>
                 <Button size="lg" variant="primary">

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Flame, Handshake, RotateCcw, Share2, SlidersHorizontal, Swords, Trophy } from 'lucide-react';
+import { ArrowRight, Award, Flame, Handshake, RotateCcw, Share2, SlidersHorizontal, Swords, Trophy } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import { Button, Card, cn } from '@vinodam/ui';
 import { useAppStore } from '../state/useAppStore';
@@ -33,6 +33,10 @@ export interface GameResultsCardProps {
   celebrate?: boolean;
   stats?: ReadonlyArray<ResultStatItem>;
   standings?: ReadonlyArray<ResultStanding>;
+  /** Anything else worth showing, such as what is left to play today */
+  more?: React.ReactNode;
+  /** The way on, as the main button. Playing the same again steps back. */
+  next?: { label: string; to: string };
   onPlayAgain?: () => void;
   playAgainLabel?: string;
   onChangeSetup?: () => void;
@@ -52,6 +56,8 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
   celebrate = true,
   stats = [],
   standings = [],
+  more,
+  next,
   onPlayAgain,
   playAgainLabel = 'Play Again',
   onChangeSetup,
@@ -71,6 +77,11 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
     audioManager.playSfx(kind === 'draw' ? 'complete' : kind === 'loss' ? 'defeat' : 'winner');
   }, [celebrate, triggerCelebration, kind]);
 
+  // The way on is ready for the Enter key, but the card opens at its top
+  const goOn = useRef<HTMLAnchorElement>(null);
+  useEffect(() => goOn.current?.focus({ preventScroll: true }), []);
+  const small = Boolean(more);
+
   const isDraw = kind === 'draw';
   const isLoss = kind === 'loss';
   const Emblem = isDraw ? Handshake : isLoss ? Swords : Trophy;
@@ -86,9 +97,9 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
   };
 
   return (
-    <Card className="relative w-full max-w-md mx-auto p-6 sm:p-8 text-center space-y-5 vt-ball-pop">
+    <Card className={cn('relative mx-auto w-full max-w-md text-center vt-ball-pop', small ? 'space-y-3 p-4 sm:p-6' : 'space-y-5 p-6 sm:p-8')}>
       <div className="space-y-3">
-        <div
+        {!small && <div
           className={cn(
             'mx-auto flex h-20 w-20 items-center justify-center rounded-full ring-4',
             isLoss
@@ -97,10 +108,10 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
           )}
         >
           <Emblem className="h-10 w-10" />
-        </div>
+        </div>}
         <h1 className="vt-heading text-3xl sm:text-4xl font-extrabold leading-tight text-balance">{headline}</h1>
         {subtitle && <p className="text-sm font-medium text-[var(--vt-fg-muted)]">{subtitle}</p>}
-        {(newBest || streak > 1) && (
+        {!small && (newBest || streak > 1) && (
           <p className="flex flex-wrap justify-center gap-2 text-sm font-extrabold">
             {newBest && (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--vt-primary)] px-3 py-1 text-[var(--vt-primary-fg)]">
@@ -119,7 +130,7 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
       {xp && xp.after > xp.before && <XpGain {...xp} />}
 
       {/* Stats Grid */}
-      {stats.length > 0 && (
+      {stats.length > 0 && !small && (
         <div className={cn('grid gap-2.5', stats.length === 1 ? 'grid-cols-1' : stats.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
           {stats.map((st) => (
             <div key={st.label} className="rounded-2xl border border-[var(--vt-border)] bg-[var(--vt-bg)] p-3">
@@ -174,15 +185,19 @@ export const GameResultsCard: React.FC<GameResultsCardProps> = ({
         </div>
       )}
 
-      {/* Actions */}
       <div className="space-y-2.5 pt-1">
-        {onPlayAgain && (
+        {next && (
+          <Link ref={goOn} to={next.to} replace className="vt-btn vt-stage-cta vt-next"><span className="truncate">{next.label}</span> <ArrowRight className="h-6 w-6 shrink-0" /></Link>
+        )}
+        {more}
+        {onPlayAgain && !next && (
           <Button size="lg" variant="primary" autoFocus onClick={onPlayAgain} className="w-full">
             <RotateCcw className="h-5 w-5" /> {playAgainLabel}
           </Button>
         )}
         <div className="flex flex-wrap justify-center gap-2">
-          {onChangeSetup && (
+          {next && onPlayAgain && <Button variant="secondary" onClick={onPlayAgain} className="flex-1"><RotateCcw className="h-4 w-4" /> {playAgainLabel}</Button>}
+          {onChangeSetup && !next && (
             <Button variant="secondary" onClick={onChangeSetup} className="flex-1">
               <SlidersHorizontal className="h-4 w-4" /> New setup
             </Button>

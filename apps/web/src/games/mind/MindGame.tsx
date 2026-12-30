@@ -2,9 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CalendarCheck, Lightbulb, Redo2, Undo2, Wand2 } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
+import { MIND_GAMES } from '@vinodam/config';
 import { MIND_LEVELS, seededSource, seedOf, type MindHint, type MindLevel } from '@vinodam/game-mind';
 import { Button } from '@vinodam/ui';
-import { doneToday, keepDaily, today } from '../../lib/daily';
+import { DailyAfter } from '../../components/Daily';
+import { gameName } from '../../components/PlayerBits';
+import { dailyLink, doneToday, loadRun, nextOpen, saveRun, today } from '../../lib/daily';
 import { GameScreen } from '../../stage/GameScreen';
 import { useStage } from '../../stage/GameStage';
 import type { LearnStep } from '../../stage/LearnPlayer';
@@ -42,6 +45,8 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
   const stage = useStage();
   const [params] = useSearchParams();
   const [daily, setDaily] = useState(params.has('daily'));
+  /** Came straight from another puzzle, so the board starts by itself */
+  const [going, setGoing] = useState(params.has('go'));
   const [level, setLevel] = useState<MindLevel>('medium');
   const [round, setRound] = useState(0);
   const [game, setGame] = useState<{ p: P; key: string } | null>(null);
@@ -56,14 +61,16 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
   const [finalMs, setFinalMs] = useState(0);
   const [solved, setSolved] = useState(false);
   const [dailyDone, setDailyDone] = useState(() => doneToday()[def.id]);
+  /** The clock of a puzzle that was left half way */
+  const [waiting, setWaiting] = useState<number | null>(null);
   const seen = useRef(false);
 
-  const clear = (first: S | null) => {
+  const clear = (first: S | null, keepHints = false) => {
     setS(first);
     setPast([]);
     setFuture([]);
     setHint(null);
-    setHints(0);
+    if (!keepHints) setHints(0);
     setAuto(false);
     setNote('');
     setSolved(false);
@@ -74,13 +81,18 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
     setGame(null);
     clear(null);
     seen.current = false;
-    setAgain(Boolean(daily && doneToday()[def.id]));
+    const wasDone = doneToday()[def.id] !== undefined;
+    setAgain(daily && wasDone);
+    setWaiting(null);
+    stage.setHeadStart(0);
     let live = true;
     void makePuzzle({ id: def.id, level: daily ? 'medium' : level, seed: daily ? seedOf(`${def.id} ${today()}`) : browserRng.int(0, 2 ** 31), seen: daily ? [] : def.seen?.() ?? [] }).then((made) => {
       if (!live) return;
       const p = made as P;
       setGame({ p, key: wanted });
-      setS(def.start(p));
+      const run = daily && !wasDone ? loadRun(def.id) : undefined;
+      setS(run ? (run.s as S) : def.start(p));
+      if (run) { setHints(run.hints); setWaiting(run.ms); stage.setHeadStart(run.ms); }
     });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -89,6 +101,23 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
   useEffect(() => {
     if (stage.active) seen.current = true;
   }, [stage.active]);
+  const { phase, play } = stage;
+  useEffect(() => {
+    if (!going || !game || phase !== 'title') return;
+    setGoing(false);
+    play({ fresh: true });
+  }, [going, game, phase, play]);
+
+  // An unfinished puzzle of the day is kept, clock and all, whichever way the player goes
+  const keep = useRef(() => {});
+  keep.current = () => { if (daily && !again && !solved && seen.current && s) saveRun(def.id, { s, ms: Math.round(stage.clockMs()), hints }); };
+  useEffect(() => { keep.current(); }, [s, hints, stage.active]);
+  useEffect(() => {
+    const save = () => keep.current();
+    const t = setInterval(save, 2000);
+    window.addEventListener('pagehide', save);
+    return () => { clearInterval(t); window.removeEventListener('pagehide', save); save(); };
+  }, []);
   useEffect(() => {
     if (!note) return undefined;
     const t = setTimeout(() => setNote(''), 2600);
@@ -108,7 +137,7 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
       setSolved(true);
       setAuto(false);
       def.onSolved?.(game.p);
-      if (daily && !again) keepDaily(def.id, hints ? '' : formatTenths(ms));
+      if (daily) saveRun(def.id, null);
       audioManager.playSfx('winner');
     }
   };
@@ -149,12 +178,22 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
   const restart = () => {
     setDailyDone(doneToday()[def.id]);
     if (solved) {
+      stage.setHeadStart(0);
       // A finished puzzle has no surprises left
       if (daily) setDaily(false);
       setRound((n) => n + 1);
       return;
     }
-    if (seen.current) setAgain(true);
+    // The first press of Play goes on with what is there
+    if (!seen.current) return;
+    if (daily && !again) {
+      // Starting over is allowed, but the clock of the day does not start over with it
+      stage.setHeadStart(stage.clockMs());
+      if (game) clear(def.start(game.p), true);
+      return;
+    }
+    setAgain(true);
+    stage.setHeadStart(0);
     if (game) clear(def.start(game.p));
   };
 
@@ -162,6 +201,8 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
   const redo = () => { setPast([...past, s!]); setS(future[0]!); setFuture(future.slice(1)); setHint(null); };
   const look = useMemo(() => (hint ? new Set(hint.look) : NONE), [hint]);
   const lesson = useMemo(() => () => lessonOf(def), [def]);
+  // This one is not in the record yet when the result is put together
+  const upNext = daily && solved ? nextOpen(MIND_GAMES.filter((id) => id !== def.id && doneToday()[id] === undefined), def.id) : undefined;
   const { Board } = def;
   const playing = stage.active && !solved && Boolean(s);
   const variant = `${daily ? 'Daily' : LEVEL_NAME[level]}${hints ? ', with hints' : again ? ', again' : ''}`;
@@ -169,6 +210,9 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
   return (
     <GameScreen
       variant={variant}
+      starting={going}
+      playLabel={daily && waiting !== null ? 'Go on' : 'Play'}
+      leaveNote={daily && !again ? 'Your puzzle is kept, clock and all. You can go on until midnight.' : undefined}
       status={solved ? 'Solved!' : game && s ? def.status(game.p, s) : 'Laying it out'}
       learn={(start) => (
         <Lesson
@@ -183,7 +227,7 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
           {daily ? (
             <p className="flex items-center gap-2 px-1 text-sm font-semibold leading-snug text-[var(--vt-fg-muted)]">
               <CalendarCheck className="h-5 w-5 shrink-0 text-[var(--vt-primary)]" />
-              {dailyDone !== undefined ? `Done today${dailyDone ? ` in ${dailyDone}` : ''}. A new one comes at midnight.` : 'The same one for everybody today. Your first time goes to the ranks.'}
+              {waiting !== null ? `You have started this one. The clock stands at ${formatTenths(waiting)}.` : dailyDone !== undefined ? `Done today${dailyDone ? ` in ${dailyDone}` : ''}. A new one comes at midnight.` : 'The same one for everybody today. Your first time goes to the ranks.'}
             </p>
           ) : (
             <div>
@@ -202,6 +246,7 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
               subtitle: daily ? `Today's puzzle in ${formatTenths(finalMs)}.` : hints ? 'Try the next one on your own.' : undefined,
               score: { value: Math.round(finalMs), label: formatTenths(finalMs), better: 'low' },
               stats: [{ label: 'Time', value: formatTenths(finalMs) }, { label: 'Moves', value: past.length }, ...(hints ? [{ label: 'Hints', value: hints }] : [])],
+              ...(daily ? { more: <DailyAfter game={def.id} ms={finalMs} helped={hints > 0 || again} />, ...(upNext ? { next: { label: `Next: ${gameName(upNext)}`, to: dailyLink(upNext) } } : {}) } : {}),
             }
           : null
       }

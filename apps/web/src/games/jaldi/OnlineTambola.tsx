@@ -10,6 +10,7 @@ import { useBoardTheme } from '../../components/BoardThemePills';
 import { FullscreenGameButton } from '../../components/FullscreenGameButton';
 import { ReactionBar } from '../../components/ReactionBar';
 import { GameArena } from '../../stage/GameArena';
+import { LeaveRoom } from '../../stage/LeaveRoom';
 import { CHEER_MS, WinnerCheer } from '../../stage/WinnerCheer';
 import { useAppStore } from '../../state/useAppStore';
 import { OnlineTurnGameView } from '../OnlineTurnGameView';
@@ -205,7 +206,7 @@ export const OnlineTambola: React.FC = () => {
     <GameArena gameId="jaldi-five" className="min-h-[100dvh]">
       <div className="relative mx-auto flex min-h-[100dvh] w-full max-w-6xl flex-col gap-3 px-3 pb-24 pt-3 sm:px-5">
         <header className="flex items-center justify-between gap-2">
-          <Link to={`/rooms/${room.roomCode}`}><Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4" /> Lobby</Button></Link>
+          <Link to={`/rooms/${room.roomCode}`} replace state={{ stay: true }}><Button variant="ghost" size="sm"><ArrowLeft className="h-4 w-4" /> Lobby</Button></Link>
           <p className="min-w-0 truncate text-center text-sm font-extrabold text-white">
             {room.name}
             <span className="block truncate text-xs font-semibold text-[var(--vt-fg-muted)]">
@@ -219,6 +220,7 @@ export const OnlineTambola: React.FC = () => {
               </Button>
             )}
             <FullscreenGameButton compact />
+            <LeaveRoom gameId="jaldi-five" roomCode={room.roomCode} live={!over} note="The caller goes on without you. From the lobby you can come back to your tickets." />
           </div>
         </header>
 

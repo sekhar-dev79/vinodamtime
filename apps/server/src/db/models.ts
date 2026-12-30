@@ -21,6 +21,7 @@ const UserSchema = new Schema(
 );
 for (const path of ['xp', 'plays', 'wins', 'timeMs', 'bestStreak', 'onlineWins']) UserSchema.index({ [`stats.${path}`]: -1 });
 UserSchema.index({ 'stats.week.key': 1, 'stats.week.xp': -1 });
+UserSchema.index({ 'stats.daily.today.day': 1, 'stats.daily.today.score': -1 });
 
 const PlaySchema = new Schema({
   userId: { type: String, required: true },

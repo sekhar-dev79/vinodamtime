@@ -5,6 +5,7 @@ import { audioManager } from '@vinodam/audio';
 import { resolveEffectiveAppearance, SUPPORTED_LOCALES_META } from '@vinodam/config';
 import { Avatar, Button, cn, Dialog } from '@vinodam/ui';
 import { useT } from '../lib/i18n';
+import { rememberPage } from '../lib/lastPage';
 import { countView } from '../lib/visits';
 import { useAppStore } from '../state/useAppStore';
 import { useProgress } from '../state/useProgress';
@@ -51,6 +52,7 @@ export const AppShell: React.FC = () => {
   const [panel, setPanel] = useState<'theme' | 'language' | null>(null);
 
   useEffect(() => countView(location.pathname), [location.pathname]);
+  useEffect(() => rememberPage(location.pathname + location.search), [location]);
 
   const isGameRoute =
     location.pathname.startsWith('/solo/') ||

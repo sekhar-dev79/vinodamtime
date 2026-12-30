@@ -71,3 +71,13 @@
 - New materials for the mind games. Suns and moons light up their squares, clues grew larger, and digits and pieces fit their squares on every screen.
 - Puzzles are thought up in the background, so the largest ones no longer hold up the page.
 - Backgrounds rest while a finger is on the board, and stay still on phones that cannot keep up.
+
+### Puzzle streaks and ranks, and a quick way out
+
+- The ranks open with today's puzzles: who solved each one fastest, and who is ahead over all ten. Two more lists rank players by puzzle rank and by longest streak.
+- Nine puzzle ranks, from Beginner to Godlike. The last 50 puzzles of the day count, and a faster solve is worth more. Profiles show the rank, the daily streak, puzzles solved and the best time in each.
+- After a puzzle of the day, the result shows your place and the puzzles that are left, and one tap opens the next.
+- A puzzle of the day that is left half way is kept until midnight, with its clock. The board is hidden before the clock starts and while the game is paused.
+- Every game has an exit button beside full screen. It asks once before a running game is left, and so does the phone's back button.
+- In a room, "To the lobby" now stays in the lobby, which offers the way back into the game.
+- Five new badges.

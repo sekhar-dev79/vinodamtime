@@ -203,4 +203,32 @@ describe.each(stores)('accounts ($STORAGE_MODE)', (storage) => {
     await call('POST', '/me/plays', quick.data.token, { tzOffset: 0, plays: [play(2, { gameId: 'one-path', variant: 'Daily', durationMs: 60_000, score: { value: 33_000, label: '0:33.0', better: 'low' } })] });
     expect((await call<LeaderboardDto>('GET', '/leaderboards?metric=fast&game=one-path&variant=Daily')).data.rows.some((r) => r.value === 33_000)).toBe(true);
   });
+
+  it('ranks the puzzles of the day: each one, all ten, the puzzle rank and the streaks', async () => {
+    // A day of its own, so no other test can stand in these ranks
+    const at = new Date(Date.now() - 3 * 86_400_000);
+    const day = at.toISOString().slice(0, 10);
+    const daily = (k: number, gameId: 'crowns' | 'quilt', ms: number, variant = 'Daily') => ({ ...play(0, { gameId, variant, durationMs: 4000, score: { value: ms, label: String(ms), better: 'low' } }), playedAt: `${day}T12:0${k}:00.000Z` });
+    const [quick, busy, helped] = [await register('dayquick'), await register('daybusy'), await register('dayhelp')];
+    const send = (who: typeof quick, plays: unknown[]) => call<{ profile: ProfileDto; counted: string[] }>('POST', '/me/plays', who.data.token, { tzOffset: 0, plays });
+    await send(quick, [daily(1, 'crowns', 20_000)]);
+    const mine = await send(busy, [daily(1, 'crowns', 50_000), daily(2, 'quilt', 60_000), daily(3, 'crowns', 9000)]);
+    expect(mine.data.profile.stats.daily).toMatchObject({ solved: 2, current: 1, today: { day, times: { crowns: 50_000, quilt: 60_000 } } });
+    await send(helped, [daily(1, 'crowns', 5000, 'Daily, with hints')]);
+    const board = async (q: string, who = busy) => (await call<LeaderboardDto>('GET', `/leaderboards?${q}`, who.data.token)).data;
+    const names = (b: LeaderboardDto) => b.rows.map((r) => r.player.username);
+    const [q, b, h] = [quick, busy, helped].map((x) => x.data.profile.account.username) as [string, string, string];
+
+    const crowns = await board(`metric=daily&game=crowns&day=${day}`);
+    expect(crowns).toMatchObject({ gameId: 'crowns', day, total: 2, me: { rank: 2, value: 50_000 } });
+    expect(names(crowns)).toEqual([q, b]);
+    const all = await board(`metric=daily&day=${day}`);
+    expect(names(all)).toEqual([b, q]);
+    expect(all.me!.rank).toBe(1);
+    expect((await board(`metric=daily&day=${day}`, helped)).me).toBeNull();
+    expect((await board('metric=daily&day=2020-01-01')).rows).toEqual([]);
+    expect(names(await board('metric=rating'))).toEqual(expect.arrayContaining([b, q, h]));
+    expect((await board('metric=dailystreak')).me).toMatchObject({ value: 1 });
+    expect((await call('GET', '/leaderboards?metric=daily&day=yesterday')).status).toBe(400);
+  });
 });

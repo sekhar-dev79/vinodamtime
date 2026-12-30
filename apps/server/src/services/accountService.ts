@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { applyPlay, DEFAULT_USER_PREFERENCES, emptyStats, localDay, titlesFor, weekKey } from '@vinodam/config';
+import { applyPlay, DEFAULT_USER_PREFERENCES, emptyStats, localDay, MIND_GAMES, titlesFor, weekKey } from '@vinodam/config';
 import { generateOpaqueToken, generateSecureCode, hashOpaqueToken, hashPassword, verifyPassword } from '@vinodam/fairness/node';
 import type {
   AccountDto,
@@ -275,12 +275,13 @@ export class AccountService {
 
   /* Ranks */
 
-  async leaderboard(q: { metric: RankMetric; period: RankPeriod; game?: GameId; variant?: string }, viewer: SessionRecord | null): Promise<LeaderboardDto> {
+  async leaderboard(q: { metric: RankMetric; period: RankPeriod; game?: GameId; variant?: string; day?: string }, viewer: SessionRecord | null): Promise<LeaderboardDto> {
     const { metric, game } = q;
+    if (metric === 'daily' || metric === 'rating' || metric === 'dailystreak') return this.puzzles(metric, game, q.day, viewer);
     if (metric === 'fast') return this.fastest(game ?? 'brainvita', q.variant, viewer);
     const inGame = game && ['plays', 'wins', 'time', 'streak'].includes(metric) ? game : null;
     const period: RankPeriod = !inGame && ['xp', 'plays', 'wins', 'time'].includes(metric) ? q.period : 'all';
-    const field = { xp: 'xp', plays: 'plays', wins: 'wins', time: 'timeMs', streak: 'bestStreak', online: 'onlineWins', fast: '' }[metric];
+    const field = { xp: 'xp', plays: 'plays', wins: 'wins', time: 'timeMs', streak: 'bestStreak', online: 'onlineWins' }[metric];
     const query: RankQuery =
       period === 'week'
         ? { path: `week.${field}`, week: weekKey(new Date().toISOString().slice(0, 10)) }
@@ -291,6 +292,21 @@ export class AccountService {
         : Number(query.path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], u.stats) ?? 0);
 
     return { metric, period, gameId: inGame, ...(await this.rows(query, read, viewer)) };
+  }
+
+  /** The puzzles of the day: today's times in one of them or over all ten, the puzzle rank, and the longest runs */
+  private async puzzles(metric: 'daily' | 'rating' | 'dailystreak', game: GameId | undefined, asked: string | undefined, viewer: SessionRecord | null): Promise<LeaderboardDto> {
+    const one = metric === 'daily' && game && MIND_GAMES.includes(game) ? game : null;
+    const day = metric === 'daily' ? asked ?? new Date().toISOString().slice(0, 10) : undefined;
+    const query: RankQuery = metric === 'rating' ? { path: 'daily.rating' } : metric === 'dailystreak' ? { path: 'daily.best' } : one ? { path: `daily.today.times.${one}`, day, low: true } : { path: 'daily.today.score', day };
+    const read = (u: UserRecord): number => {
+      const d = u.stats.daily;
+      if (!d) return 0;
+      if (metric !== 'daily') return metric === 'rating' ? d.rating : d.best;
+      return d.today.day !== day ? 0 : one ? d.today.times[one] ?? 0 : d.today.score;
+    };
+    const [found, total] = await Promise.all([this.rows(query, read, viewer), this.store.countUsersAbove({ ...query, low: false }, 0)]);
+    return { metric, period: 'all', gameId: one, day, total, ...found };
   }
 
   /** Best times in one game. Only the same setup can be compared, and help does not count. */

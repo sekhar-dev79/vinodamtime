@@ -29,6 +29,7 @@ import { ReactionBar } from '../components/ReactionBar';
 import { useAppStore } from '../state/useAppStore';
 import { GameArena } from '../stage/GameArena';
 import { HudButton, MusicIcon } from '../stage/GameScreen';
+import { LeaveRoom } from '../stage/LeaveRoom';
 import { GAME_SOUNDS } from '../stage/gameSounds';
 import { GAME_MOODS } from '../stage/moods';
 import { useStagePrefs } from '../stage/useStagePrefs';
@@ -319,7 +320,7 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       <StyleSlotContext.Provider value={menu}>
       <div className={cn('vt-online', isMyTurn && !isSimultaneous && 'vt-stage-myturn')}>
       <header className="vt-stage-hud">
-        <HudButton onClick={() => navigate(`/rooms/${room.roomCode}`)} aria-label="Back to the lobby" title="Back to the lobby">
+        <HudButton onClick={() => navigate(`/rooms/${room.roomCode}`, { replace: true, state: { stay: true } })} aria-label="Back to the lobby" title="Back to the lobby">
           <ArrowLeft className="h-5 w-5" />
         </HudButton>
         <div className="min-w-0 flex-1 text-center leading-tight text-white">
@@ -344,6 +345,7 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
         >
           {gameFullscreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
         </HudButton>
+        <LeaveRoom gameId={state.gameType} roomCode={room.roomCode} live={inPlay && state.playerOrder.includes(myPlayerId)} note={isSimultaneous ? 'The others play on without you. From the lobby you can come back to this game.' : 'From the lobby you can come back to this game. If you leave the room, the computer plays on for you.'} />
       </header>
       {/* Always there, so a board can hand over its options before anyone opens it */}
       <div className={cn('vt-online-menu', !menuOpen && 'hidden')}>

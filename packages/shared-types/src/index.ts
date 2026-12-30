@@ -618,7 +618,30 @@ export interface GameTallyDto {
   variants: Record<string, { plays: number; wins: number }>;
 }
 
+/** How somebody does at the puzzles of the day */
+export interface DailyStatsDto {
+  /** Puzzles solved, each counted once a day */
+  solved: number;
+  /** The ones solved without a hint */
+  clean: number;
+  /** Days on which all ten were solved */
+  fullDays: number;
+  /** Days in a row with at least one */
+  current: number;
+  best: number;
+  last: string;
+  /** Points for the latest solves, newest last */
+  form: number[];
+  /** All of `form` together, which decides the puzzle rank */
+  rating: number;
+  /** The best rating so far */
+  peak: number;
+  /** The latest day played. A time in milliseconds, or 0 for one that was solved with help. */
+  today: { day: string; times: Partial<Record<GameId, number>>; score: number };
+}
+
 export interface PlayerStatsDto {
+  daily?: DailyStatsDto;
   plays: number;
   wins: number;
   losses: number;
@@ -662,7 +685,7 @@ export interface PublicProfileDto {
   stats: PlayerStatsDto;
 }
 
-export type RankMetric = 'xp' | 'plays' | 'wins' | 'time' | 'streak' | 'online' | 'fast';
+export type RankMetric = 'xp' | 'plays' | 'wins' | 'time' | 'streak' | 'online' | 'fast' | 'daily' | 'rating' | 'dailystreak';
 export type RankPeriod = 'all' | 'week';
 
 export interface RankRowDto {
@@ -703,6 +726,9 @@ export interface LeaderboardDto {
   period: RankPeriod;
   gameId: GameId | null;
   rows: RankRowDto[];
+  /** The day the puzzles are from, and how many people have a place */
+  day?: string;
+  total?: number;
   /** The signed-in player's own place, also when they are further down */
   me: RankRowDto | null;
 }

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Flame,
@@ -15,6 +15,7 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import { GAME_CATALOG, variantKey } from '@vinodam/config';
@@ -25,7 +26,9 @@ import { GameArtwork } from '../components/GameArtwork';
 import { GameResultsCard, type ResultStanding, type ResultStatItem } from '../components/GameResultsCard';
 import { useAppStore } from '../state/useAppStore';
 import { loadGameRecord, useProgress, type PlayOutcome } from '../state/useProgress';
+import { lastPage } from '../lib/lastPage';
 import { useStage } from './GameStage';
+import { LeaveCard, useBackGuard } from './LeaveGame';
 import { GAME_MOODS } from './moods';
 import { useStagePrefs } from './useStagePrefs';
 import { CHEER_MS, WinnerCheer } from './WinnerCheer';
@@ -37,6 +40,10 @@ export interface MatchResult {
   stats?: ReadonlyArray<ResultStatItem>;
   standings?: ReadonlyArray<ResultStanding>;
   score?: PlayScore;
+  /** Drawn on the result card under the numbers */
+  more?: React.ReactNode;
+  /** What to do next, when that is something else than the same again */
+  next?: { label: string; to: string };
 }
 
 export interface GameScreenProps {
@@ -54,6 +61,12 @@ export interface GameScreenProps {
   result: MatchResult | null;
   /** A whole game played step by step. `start` begins a game of your own. */
   learn?: (start: () => void) => React.ReactNode;
+  /** What becomes of the game when the player leaves it */
+  leaveNote?: string;
+  /** Said on the big button, when a game waits to be finished */
+  playLabel?: string;
+  /** The game is about to start by itself, so its title is not shown */
+  starting?: boolean;
   /** How long the last move needs before the winner is cheered */
   revealDelayMs?: number;
   onRestart: () => void;
@@ -124,6 +137,9 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   showClock = true,
   result,
   learn,
+  leaveNote = 'This game is not finished, and it will not be kept.',
+  playLabel = 'Play',
+  starting = false,
   revealDelayMs = 900,
   onRestart,
   children,
@@ -165,7 +181,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     stage.finish();
     if (!recordedRef.current) {
       recordedRef.current = true;
-      const durationMs = Math.round(stage.clockMs());
+      // Only this sitting. What went before may have had other games in between.
+      const durationMs = Math.max(1000, Math.round(stage.clockMs() - stage.headStart()));
       const mode = sameDevice ? 'same_device' : 'solo';
       const saved = useProgress.getState().recordPlay({ gameId, kind: final.kind, mode, variant, durationMs, score: final.score });
       setRecord(saved.record);
@@ -254,6 +271,18 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  const navigate = useNavigate();
+  const [leaving, setLeaving] = useState(false);
+  const leave = () => navigate(lastPage(), { replace: true });
+  /** Straight out when there is nothing to lose, otherwise the game waits while the player decides */
+  const askToLeave = () => {
+    if (phase !== 'playing' && phase !== 'countdown' && phase !== 'paused') { leave(); return; }
+    if (phase !== 'paused') stage.pause();
+    setLeaving(true);
+  };
+  const stay = () => { setLeaving(false); stage.play(); };
+  useBackGuard(phase !== 'title' && phase !== 'learn', askToLeave);
+
   const startFresh = () => {
     onRestart();
     setShowResult(false);
@@ -267,6 +296,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   };
 
   const lesson = phase === 'learn' && learn;
+  const covered = phase === 'title' || phase === 'paused';
   const frozen = phase === 'title' || phase === 'paused' || showResult;
   const best = record?.best[variantKey(variant)];
 
@@ -278,7 +308,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   return (
     <>
       <div
-        className={cn('vt-stage-play', frozen && 'vt-stage-frozen', myTurn && phase === 'playing' && 'vt-stage-myturn')}
+        className={cn('vt-stage-play', frozen && 'vt-stage-frozen', covered && 'vt-stage-covered', myTurn && phase === 'playing' && 'vt-stage-myturn')}
         aria-hidden={frozen}
       >
         <header className={cn('vt-stage-hud', hudIdle && 'vt-stage-hud-idle')}>
@@ -301,7 +331,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
               )}
             </p>
           </div>
-          <HudButton onClick={() => setMusic(!music)} aria-pressed={music} aria-label={music ? 'Stop the music' : 'Play music'} title="Music (N)">
+          <HudButton className="max-[459px]:hidden" onClick={() => setMusic(!music)} aria-pressed={music} aria-label={music ? 'Stop the music' : 'Play music'} title="Music (N)">
             <MusicIcon on={music} />
           </HudButton>
           <HudButton
@@ -321,6 +351,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
               {isFullscreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
             </HudButton>
           )}
+          <HudButton onClick={askToLeave} aria-label="Leave the game" title="Leave the game" className="vt-hud-exit"><X className="h-6 w-6" strokeWidth={2.8} /></HudButton>
         </header>
         <div ref={boardRef} className="vt-stage-board">
           <div className="my-auto w-full">{lesson ? learn(startFresh) : children}</div>
@@ -330,7 +361,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
 
       {phase === 'countdown' && <Countdown />}
 
-      {phase === 'title' && (
+      {phase === 'title' && !starting && (
         <div className="vt-stage-overlay vt-stage-menu">
           <div className="vt-stage-title">
             <div className="vt-stage-title-intro">
@@ -367,7 +398,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
               {setup}
               <div ref={setStyleSlot} className="vt-stage-style-slot" />
               <button type="button" autoFocus onClick={startFresh} className="vt-btn vt-stage-cta">
-                <Play className="h-6 w-6 fill-current" /> Play
+                <Play className="h-6 w-6 fill-current" /> {playLabel}
               </button>
               {learn && (
                 <button type="button" onClick={stage.learn} className="vt-stage-learn">
@@ -388,7 +419,9 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         </div>
       )}
 
-      {phase === 'paused' && (
+      {phase === 'paused' && leaving && <LeaveCard gameId={gameId} note={leaveNote} onStay={stay} choices={[{ label: 'Leave', onClick: leave, strong: true }]} />}
+
+      {phase === 'paused' && !leaving && (
         <div className="vt-stage-overlay vt-stage-menu" role="dialog" aria-modal="true" aria-label="Game paused">
           <div className="vt-stage-pause">
             <div className="text-center">
@@ -408,9 +441,9 @@ export const GameScreen: React.FC<GameScreenProps> = ({
               <button type="button" onClick={openSetup} className="vt-stage-tile">
                 <SlidersHorizontal className="h-5 w-5" /> New setup
               </button>
-              <Link to="/solo" className="vt-stage-tile">
-                <LogOut className="h-5 w-5" /> Quit
-              </Link>
+              <button type="button" onClick={leave} className="vt-stage-tile">
+                <LogOut className="h-5 w-5" /> Leave
+              </button>
             </div>
             <div ref={setStyleSlot} className="vt-stage-style-slot" />
             <div className="space-y-3 rounded-2xl bg-black/25 p-4">
@@ -438,15 +471,17 @@ export const GameScreen: React.FC<GameScreenProps> = ({
             subtitle={result.subtitle}
             stats={result.stats}
             standings={result.standings}
+            more={result.more}
+            next={result.next}
             newBest={outcome?.isNewBest}
             xp={outcome ? { before: outcome.xpBefore, after: outcome.xpAfter } : undefined}
             streak={result.kind === 'win' ? record?.streak : undefined}
             celebrate={false}
             onPlayAgain={startFresh}
-            playAgainLabel={result.kind === 'loss' ? 'Rematch' : 'Play again'}
+            playAgainLabel={result.more ? 'A new one' : result.kind === 'loss' ? 'Rematch' : 'Play again'}
             onChangeSetup={setup ? openSetup : undefined}
-            secondaryLinkTo="/solo"
-            secondaryLinkLabel="All games"
+            secondaryLinkTo={result.next ? '/' : '/solo'}
+            secondaryLinkLabel={result.next ? 'Home' : 'All games'}
           />
         </div>
       )}

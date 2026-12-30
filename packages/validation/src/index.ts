@@ -463,10 +463,12 @@ export const playsSchema = z.object({
 });
 
 export const leaderboardQuerySchema = z.object({
-  metric: z.enum(['xp', 'plays', 'wins', 'time', 'streak', 'online', 'fast']).default('xp'),
+  metric: z.enum(['xp', 'plays', 'wins', 'time', 'streak', 'online', 'fast', 'daily', 'rating', 'dailystreak']).default('xp'),
   period: z.enum(['all', 'week']).default('all'),
   game: gameIdSchema.optional(),
   variant: z.string().max(80).optional(),
+  /** The puzzles change at each player's own midnight, so the browser says which day it is there */
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 });
 
 /** What a browser says about a visit: which page, or which game was started. Nothing about who. */

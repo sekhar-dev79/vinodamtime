@@ -27,7 +27,7 @@ An account is optional. It needs a username and a password, and no email. Signin
 
 ## Ranks
 
-- `GET /api/v1/leaderboards?metric=&period=&game=`: `metric` is `xp`, `wins`, `plays`, `time`, `streak`, `online` or `fast`; `period` is `all` or `week`. `game` works with `wins`, `plays`, `time` and `streak`. Includes your own row when you are signed in.
+- `GET /api/v1/leaderboards?metric=&period=&game=`: `metric` is `xp`, `wins`, `plays`, `time`, `streak`, `online`, `fast`, `daily`, `rating` or `dailystreak`; `period` is `all` or `week`. `game` works with `wins`, `plays`, `time` and `streak`. Includes your own row when you are signed in. `daily` takes `day=YYYY-MM-DD`, the player's own calendar day, and with a `game` ranks today's times in milliseconds. Without one it ranks all ten puzzles together: `value` is a thousand million for each one solved, less the total time.
 - With `metric=fast`, `game` picks the game and `variant` the setup. The answer lists the setups somebody has a time for. Times made with hints, or on a second go at the same puzzle, are left out.
 - `GET /api/v1/players/:username`: public profile and stats, or `404` when the player is hidden.
 

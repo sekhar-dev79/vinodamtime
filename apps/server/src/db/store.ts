@@ -61,6 +61,8 @@ export interface RankQuery {
   path: string;
   /** Only players who have played in this week */
   week?: string;
+  /** Only players whose latest puzzles are from this day */
+  day?: string;
   /** Smaller is better, for times */
   low?: boolean;
 }
@@ -386,10 +388,10 @@ export class MemoryDataStore implements DataStore {
       .slice(0, opts.limit)
       .map((p) => this.clone(p));
   }
-  private ranked({ path, week, low }: RankQuery): Array<{ user: UserRecord; value: number }> {
+  private ranked({ path, week, day, low }: RankQuery): Array<{ user: UserRecord; value: number }> {
     const read = (u: UserRecord) => Number(path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], u.stats) ?? 0);
     return [...this.users.values()]
-      .filter((u) => u.showOnRanks && (!week || u.stats.week.key === week))
+      .filter((u) => u.showOnRanks && (!week || u.stats.week.key === week) && (!day || u.stats.daily?.today.day === day))
       .map((user) => ({ user, value: read(user) }))
       .filter((r) => r.value > 0)
       .sort((a, b) => (low ? a.value - b.value : b.value - a.value) || b.user.stats.xp - a.user.stats.xp || a.user.createdAt.localeCompare(b.user.createdAt));
@@ -756,8 +758,8 @@ export class MongoDataStore implements DataStore {
       .lean<Array<Record<string, unknown>>>();
     return docs.map(({ _id, __v, ...d }) => ({ ...(d as unknown as PlayRecord), playedAt: (d.playedAt as Date).toISOString() }));
   }
-  private rankFilter({ path, week, low }: RankQuery, bar: number): Record<string, unknown> {
-    return { showOnRanks: true, [`stats.${path}`]: low && bar > 0 ? { $lt: bar, $gt: 0 } : { $gt: bar }, ...(week ? { 'stats.week.key': week } : {}) };
+  private rankFilter({ path, week, day, low }: RankQuery, bar: number): Record<string, unknown> {
+    return { showOnRanks: true, [`stats.${path}`]: low && bar > 0 ? { $lt: bar, $gt: 0 } : { $gt: bar }, ...(week ? { 'stats.week.key': week } : {}), ...(day ? { 'stats.daily.today.day': day } : {}) };
   }
   async topUsers(q: RankQuery, limit: number): Promise<UserRecord[]> {
     const docs = await Models.User.find(this.rankFilter(q, 0))
