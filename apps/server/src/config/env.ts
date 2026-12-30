@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+/** The account that owns the site. It can always open the admin page, after its password. Others are added with ADMIN_USERNAMES. */
+const OWNER_USERNAME = 'usernamechandu';
+
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(0).max(65535).default(4000),
@@ -21,7 +24,7 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(10).default(240),
   ROOM_JOIN_LIMIT_MAX: z.coerce.number().int().min(5).default(30),
-  /** Usernames that may open the admin page, with commas between them. The account has to exist before its name is put here. */
+  /** More usernames that may open the admin page, with commas between them. The account has to exist before its name is put here. */
   ADMIN_USERNAMES: z.string().default(''),
   /** Set by the host: which commit is running */
   RENDER_GIT_COMMIT: z.string().optional(),
@@ -42,7 +45,7 @@ export function loadEnv(raw: NodeJS.ProcessEnv = process.env): AppEnv {
   }
   return {
     ...env,
-    adminUsernames: new Set(env.ADMIN_USERNAMES.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)),
+    adminUsernames: new Set([OWNER_USERNAME, ...env.ADMIN_USERNAMES.split(',')].map((s) => s.trim().toLowerCase()).filter(Boolean)),
     corsOriginList: env.CORS_ORIGINS.split(',')
       .map((s) => s.trim())
       .filter(Boolean),

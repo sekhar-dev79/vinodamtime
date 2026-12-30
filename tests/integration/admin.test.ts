@@ -155,6 +155,11 @@ describe.each(stores)('admin (%s)', (_mode, storage) => {
   });
 });
 
+it('always has the owner on the list, whatever else is set', () => {
+  for (const ADMIN_USERNAMES of ['', 'somebody']) expect(loadEnv({ NODE_ENV: 'test', ADMIN_USERNAMES }).adminUsernames.has('usernamechandu')).toBe(true);
+  expect(loadEnv({ NODE_ENV: 'test', ADMIN_USERNAMES: '' }).adminUsernames.size).toBe(1);
+});
+
 it('lets nobody sign up under a name from the admin list in production', async () => {
   const service = new AccountService(new MemoryDataStore(), {} as RoomService, new Set(['owner']), true);
   await expect(service.register(null, { username: 'owner', password: PASSWORD, displayName: 'X', avatarId: 'sakura-idol', showOnRanks: true })).rejects.toMatchObject({ code: 'USERNAME_TAKEN' });
