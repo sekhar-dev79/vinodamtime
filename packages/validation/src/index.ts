@@ -435,6 +435,7 @@ export const accountUpdateSchema = z.object({
   banner: z.enum(PROFILE_BANNERS).optional(),
   title: z.string().max(40).nullable().optional(),
   favoriteGameId: gameIdSchema.nullable().optional(),
+  favoriteGames: z.array(gameIdSchema).max(100).transform((ids) => [...new Set(ids)]).optional(),
   showOnRanks: z.boolean().optional(),
 });
 

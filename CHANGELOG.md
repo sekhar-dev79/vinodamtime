@@ -81,3 +81,4 @@
 - Every game has an exit button beside full screen. It asks once before a running game is left, and so does the phone's back button.
 - In a room, "To the lobby" now stays in the lobby, which offers the way back into the game.
 - Five new badges.
+- A heart on every game. Favourites stand on the front page, have a filter on the games page and follow the player to other devices.

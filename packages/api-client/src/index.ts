@@ -169,7 +169,7 @@ export class VinodamApiClient {
     return this.request('/me');
   }
 
-  updateAccount(patch: Partial<Pick<AccountDto, 'displayName' | 'avatarId' | 'banner' | 'title' | 'favoriteGameId' | 'showOnRanks'>>): Promise<ProfileDto> {
+  updateAccount(patch: Partial<Pick<AccountDto, 'displayName' | 'avatarId' | 'banner' | 'title' | 'favoriteGameId' | 'favoriteGames' | 'showOnRanks'>>): Promise<ProfileDto> {
     return this.request('/me', { method: 'PATCH', body: JSON.stringify(patch) });
   }
 

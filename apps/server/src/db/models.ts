@@ -9,6 +9,7 @@ const UserSchema = new Schema(
     banner: { type: String, default: 'sky' },
     title: { type: String, default: null },
     favoriteGameId: { type: String, default: null },
+    favoriteGames: { type: [String], default: [] },
     showOnRanks: { type: Boolean, default: true },
     passwordHash: { type: String, required: true },
     recoveryHash: { type: String, required: true },

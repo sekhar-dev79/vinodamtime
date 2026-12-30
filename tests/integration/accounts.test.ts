@@ -204,6 +204,17 @@ describe.each(stores)('accounts ($STORAGE_MODE)', (storage) => {
     expect((await call<LeaderboardDto>('GET', '/leaderboards?metric=fast&game=one-path&variant=Daily')).data.rows.some((r) => r.value === 33_000)).toBe(true);
   });
 
+  it('keeps the hearts on the account, and shows them to nobody else', async () => {
+    const who = await register('hearts');
+    expect(who.data.profile.account.favoriteGames).toEqual([]);
+    const patch = (favoriteGames: unknown) => call<ProfileDto>('PATCH', '/me', who.data.token, { favoriteGames });
+    expect((await patch(['ludo', 'crowns', 'ludo'])).data.account.favoriteGames).toEqual(['ludo', 'crowns']);
+    expect((await patch(['not-a-game'])).status).toBe(400);
+    expect((await call<ProfileDto>('GET', '/me', who.data.token)).data.account.favoriteGames).toEqual(['ludo', 'crowns']);
+    expect(JSON.stringify(await call('GET', `/players/${who.data.profile.account.username}`))).not.toContain('favoriteGames');
+    expect((await patch([])).data.account.favoriteGames).toEqual([]);
+  });
+
   it('ranks the puzzles of the day: each one, all ten, the puzzle rank and the streaks', async () => {
     // A day of its own, so no other test can stand in these ranks
     const at = new Date(Date.now() - 3 * 86_400_000);

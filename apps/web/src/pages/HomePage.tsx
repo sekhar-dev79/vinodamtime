@@ -13,7 +13,11 @@ import { apiClient } from '../lib/env';
 import { useT } from '../lib/i18n';
 import { recentGameIds } from '../stage/records';
 import { useAppStore } from '../state/useAppStore';
+import { useFavorites } from '../state/useFavorites';
 import { currentDayStreak, playedToday, useGameRecords, useProgress, useStats } from '../state/useProgress';
+
+/** Two rows on a large screen. The games page has them all. */
+const LOVED_HERE = 10;
 
 /** The games people come for stand at the front */
 const SHELF = [...GAME_CATALOG].sort((a, b) => Number(b.featured) - Number(a.featured) || Number(b.popular) - Number(a.popular));
@@ -87,6 +91,7 @@ export const HomePage: React.FC = () => {
   const installPrompt = useAppStore((s) => s.installPrompt);
   const setInstallPrompt = useAppStore((s) => s.setInstallPrompt);
   const records = useGameRecords();
+  const loved = useFavorites((s) => s.list).flatMap((id) => GAME_CATALOG.filter((g) => g.id === id));
   const recent = recentGameIds(records, 5).flatMap((id) => GAME_CATALOG.filter((g) => g.id === id));
 
   return (
@@ -128,6 +133,15 @@ export const HomePage: React.FC = () => {
       <TodaysPuzzles />
 
       <PlayerStrip />
+
+      {loved.length > 0 && (
+        <section aria-labelledby="loved">
+          <SectionTitle id="loved" more={loved.length > LOVED_HERE ? { to: '/games?show=favourites', label: `All ${loved.length}` } : undefined}>Your favourites</SectionTitle>
+          <PosterGrid>
+            {loved.slice(0, LOVED_HERE).map((g) => <GamePoster key={g.id} game={g} record={records[g.id]} />)}
+          </PosterGrid>
+        </section>
+      )}
 
       {recent.length > 0 && (
         <section aria-labelledby="recent">

@@ -672,6 +672,8 @@ export interface PublicPlayerDto {
 }
 
 export interface AccountDto extends PublicPlayerDto {
+  /** Games with a heart, the newest first. Only the player sees them. */
+  favoriteGames?: GameId[];
   showOnRanks: boolean;
 }
 

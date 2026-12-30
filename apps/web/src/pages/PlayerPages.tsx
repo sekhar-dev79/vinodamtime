@@ -14,6 +14,7 @@ import { dailyLink, today, useDaily } from '../lib/daily';
 import { apiClient } from '../lib/env';
 import { formatTenths } from '../stage/StageTimer';
 import { useAppStore } from '../state/useAppStore';
+import { useFavorites } from '../state/useFavorites';
 import { currentDayStreak, useProgress, useStats } from '../state/useProgress';
 import { FilterChip } from './GamesPage';
 
@@ -114,6 +115,7 @@ export const ProfilePage: React.FC = () => {
   const account = useProgress((s) => s.profile?.account);
   const session = useAppStore((s) => s.session);
   const [editing, setEditing] = useState(false);
+  const loved = useFavorites((s) => s.list);
   const badges = Object.keys(stats.achievements).length;
   const player = account ?? { displayName: session?.nickname ?? 'Guest player', avatarId: session?.avatarId ?? 'sakura-idol', banner: 'sky', title: null, favoriteGameId: null };
 
@@ -148,6 +150,15 @@ export const ProfilePage: React.FC = () => {
 
       <StatTiles stats={stats} dayStreak={currentDayStreak(stats)} />
       <PuzzleCard stats={stats} mine />
+
+      {loved.length > 0 && (
+        <section>
+          <SectionTitle more={{ to: '/games?show=favourites', label: 'See them all' }}>My favourites</SectionTitle>
+          <ul className="flex flex-wrap gap-2">
+            {loved.slice(0, 12).map((id) => <li key={id}><Link to={`/solo/${id}`} className="vt-chip inline-flex items-center gap-2 py-1 pl-1.5"><GameChip gameId={id} className="h-8 w-11" /> {gameName(id)}</Link></li>)}
+          </ul>
+        </section>
+      )}
 
       {badges > 0 && (
         <section>

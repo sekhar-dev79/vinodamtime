@@ -42,6 +42,7 @@ export interface UserRecord {
   banner: string;
   title: string | null;
   favoriteGameId: GameId | null;
+  favoriteGames?: GameId[];
   showOnRanks: boolean;
   passwordHash: string;
   recoveryHash: string;

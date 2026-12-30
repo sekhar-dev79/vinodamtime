@@ -6,6 +6,7 @@ import { cn } from '@vinodam/ui';
 import { GAME_MOODS, moodCssVars } from '../stage/moods';
 import type { GameRecord } from '../stage/records';
 import { GameArtwork } from './GameArtwork';
+import { HeartButton } from './HeartButton';
 
 /** A 3×3 time next to a 5×5 time says nothing, so a best only shows while there is a single variant */
 const bestLabel = (record: GameRecord | undefined): string | null => {
@@ -31,6 +32,7 @@ export const GamePoster: React.FC<{
   return (
     <article className={cn('vt-poster', className)} style={moodCssVars(mood)}>
       <div aria-hidden="true" className={cn('vt-arena-pattern', `vt-arena-${mood.pattern}`)} />
+      <HeartButton gameId={game.id} className="absolute right-1.5 top-1.5 z-10" />
       <div className="px-5 pb-1 pt-5 sm:px-7">
         <div className="vt-poster-art aspect-[180/96]">
           <GameArtwork gameId={game.id} className="h-full w-full rounded-none" />

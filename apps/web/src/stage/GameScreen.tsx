@@ -23,6 +23,7 @@ import type { PlayKind, PlayScore } from '@vinodam/shared-types';
 import { appendLocalGameHistory } from '@vinodam/storage';
 import { cn, Switch } from '@vinodam/ui';
 import { GameArtwork } from '../components/GameArtwork';
+import { HeartButton } from '../components/HeartButton';
 import { GameResultsCard, type ResultStanding, type ResultStatItem } from '../components/GameResultsCard';
 import { useAppStore } from '../state/useAppStore';
 import { loadGameRecord, useProgress, type PlayOutcome } from '../state/useProgress';
@@ -365,12 +366,12 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         <div className="vt-stage-overlay vt-stage-menu">
           <div className="vt-stage-title">
             <div className="vt-stage-title-intro">
-              <Link
-                to="/solo"
-                className="inline-flex min-h-[44px] items-center gap-1.5 self-start rounded-xl pr-3 text-sm font-bold text-[var(--vt-fg-muted)] hover:text-white"
-              >
-                <ArrowLeft className="h-4 w-4" /> All games
-              </Link>
+              <div className="flex w-full items-center justify-between gap-3">
+                <Link to="/solo" className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl pr-3 text-sm font-bold text-[var(--vt-fg-muted)] hover:text-white">
+                  <ArrowLeft className="h-4 w-4" /> All games
+                </Link>
+                <HeartButton gameId={gameId} label />
+              </div>
               <div className="vt-stage-emblem">
                 <GameArtwork gameId={gameId} className="h-full w-full" />
               </div>

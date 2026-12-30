@@ -188,7 +188,7 @@ export class AccountService {
     return this.toProfile(await this.userOf(session));
   }
 
-  async updateAccount(session: SessionRecord, patch: Partial<Pick<UserRecord, 'displayName' | 'avatarId' | 'banner' | 'title' | 'favoriteGameId' | 'showOnRanks'>>): Promise<ProfileDto> {
+  async updateAccount(session: SessionRecord, patch: Partial<Pick<UserRecord, 'displayName' | 'avatarId' | 'banner' | 'title' | 'favoriteGameId' | 'favoriteGames' | 'showOnRanks'>>): Promise<ProfileDto> {
     const user = await this.userOf(session);
     if (patch.title && !titlesFor(user.stats).includes(patch.title)) {
       throw new AppError('TITLE_LOCKED', 'You have not earned that title yet.', 400);
@@ -341,7 +341,7 @@ export class AccountService {
   }
 
   private toProfile(u: UserRecord): ProfileDto {
-    const account: AccountDto = { ...this.toPublic(u), showOnRanks: u.showOnRanks };
+    const account: AccountDto = { ...this.toPublic(u), showOnRanks: u.showOnRanks, favoriteGames: u.favoriteGames ?? [] };
     return { account, stats: u.stats };
   }
 

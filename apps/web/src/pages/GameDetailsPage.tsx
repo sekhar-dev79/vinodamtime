@@ -4,6 +4,7 @@ import { ArrowLeft, Clock, Play, Trophy, Users, WifiOff } from 'lucide-react';
 import { GAME_CATALOG } from '@vinodam/config';
 import { Button, Card } from '@vinodam/ui';
 import { GameArtwork } from '../components/GameArtwork';
+import { HeartButton } from '../components/HeartButton';
 import { SectionTitle } from '../components/PlayerBits';
 import { formatPlayTime, formatWinRate } from '../components/progress';
 import { HOW_TO_PLAY } from '../lib/howToPlay';
@@ -37,6 +38,7 @@ export const GameDetailsPage: React.FC = () => {
       <section className="grid items-center gap-6 md:grid-cols-5">
         <div className="vt-poster p-6 md:col-span-2" style={moodCssVars(GAME_MOODS[game.id])}>
           <GameArtwork gameId={game.id} className="vt-poster-art h-40 w-full sm:h-48" />
+          <HeartButton gameId={game.id} className="absolute right-2 top-2 z-10" />
         </div>
         <div className="md:col-span-3">
           <h1 className="vt-heading text-5xl font-extrabold leading-none sm:text-6xl">{game.name}</h1>
