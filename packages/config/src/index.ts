@@ -615,9 +615,10 @@ export const DEFAULT_USER_PREFERENCES = {
   volume: 0.85,
 };
 
-/** Who made the site, named at the foot of every page and on the About page. The link shows once it is filled in. */
-export const DEVELOPER: { name: string; about: string; portfolio: string } = {
+/** Who made the site, named at the foot of every page and on the About page */
+export const DEVELOPER: { name: string; about: string; portfolio: string; github: string } = {
   name: 'Chandra Sekhar',
   about: 'Made VinodamTime, from the boards to the server behind them.',
-  portfolio: '',
+  portfolio: 'https://itschandu.dev',
+  github: 'https://github.com/sekhar-dev79',
 };

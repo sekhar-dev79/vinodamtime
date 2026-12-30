@@ -52,4 +52,4 @@
 - The winner is cheered on the board for two seconds, with their character, before the results come in.
 - The characters are cut out and redrawn sharper, over a background that follows the theme and moves.
 - A public page with the site's numbers, without cookies or outside services.
-- The developer is named at the foot of every page and on the About page.
+- The developer is named at the foot of every page and on the About page, with links to their portfolio and GitHub.

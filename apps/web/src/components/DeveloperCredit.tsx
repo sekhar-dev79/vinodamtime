@@ -1,16 +1,19 @@
 import React from 'react';
-import { ArrowUpRight, Code2 } from 'lucide-react';
+import { ArrowUpRight, Code2, Github } from 'lucide-react';
 import { DEVELOPER } from '@vinodam/config';
 import { cn } from '@vinodam/ui';
 
-const Portfolio: React.FC<{ className?: string; children: React.ReactNode }> = ({ className, children }) =>
-  DEVELOPER.portfolio ? <a href={DEVELOPER.portfolio} target="_blank" rel="noopener" className={className}>{children}</a> : null;
+const Out: React.FC<{ to: string; className?: string; children: React.ReactNode }> = ({ to, className, children }) => (
+  <a href={to} target="_blank" rel="noopener" className={className}>{children}</a>
+);
+const FOOT_LINK = 'inline-flex min-h-[36px] items-center gap-1 font-extrabold text-[var(--vt-primary)] underline decoration-2 underline-offset-4';
 
 /** One line at the foot of every page */
 export const DeveloperLine: React.FC<{ className?: string }> = ({ className }) => (
   <p className={cn('flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-semibold text-[var(--vt-fg-muted)]', className)}>
     <span>Designed and built by <b className="font-extrabold text-[var(--vt-fg)]">{DEVELOPER.name}</b></span>
-    <Portfolio className="inline-flex min-h-[36px] items-center gap-1 font-extrabold text-[var(--vt-primary)] underline decoration-2 underline-offset-4">See more of my work <ArrowUpRight className="h-4 w-4" /></Portfolio>
+    <Out to={DEVELOPER.portfolio} className={FOOT_LINK}>See more of my work <ArrowUpRight className="h-4 w-4" /></Out>
+    <Out to={DEVELOPER.github} className={FOOT_LINK}><Github className="h-4 w-4" /> GitHub</Out>
   </p>
 );
 
@@ -23,6 +26,9 @@ export const DeveloperCard: React.FC = () => (
       <p className="vt-heading text-2xl font-extrabold leading-tight">{DEVELOPER.name}</p>
       <p className="mt-0.5 text-sm font-semibold text-[var(--vt-fg-muted)]">{DEVELOPER.about}</p>
     </div>
-    <Portfolio className="vt-btn inline-flex min-h-[48px] shrink-0 items-center justify-center gap-1.5 px-5 font-extrabold">Portfolio <ArrowUpRight className="h-5 w-5" /></Portfolio>
+    <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <Out to={DEVELOPER.portfolio} className="vt-btn inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 px-5 font-extrabold">Portfolio <ArrowUpRight className="h-5 w-5" /></Out>
+      <Out to={DEVELOPER.github} className="vt-btn-paper inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-[var(--vt-radius-btn)] px-5 font-extrabold"><Github className="h-5 w-5" /> GitHub</Out>
+    </div>
   </div>
 );
