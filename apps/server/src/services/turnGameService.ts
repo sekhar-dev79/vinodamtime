@@ -6,6 +6,7 @@ import { carromModule } from '@vinodam/game-carrom';
 import { checkersModule } from '@vinodam/game-checkers';
 import { chessModule } from '@vinodam/game-chess';
 import { connectFourModule } from '@vinodam/game-connect-four';
+import { addInk, drawGuessModule, type DrawGuessState, type InkMark, type InkOp } from '@vinodam/game-draw-guess';
 import { lastCardModule } from '@vinodam/game-last-card';
 import { ludoModule } from '@vinodam/game-ludo';
 import { mazeRaceModule } from '@vinodam/game-maze-race';
@@ -40,11 +41,12 @@ turnGameRegistry.register(reversiModule);
 turnGameRegistry.register(vamanaModule);
 turnGameRegistry.register(lastCardModule);
 turnGameRegistry.register(poolModule);
+turnGameRegistry.register(drawGuessModule);
 
 /** How long a player who drops out is waited for before the computer moves for them */
 const AWAY_GRACE_MS = 20_000;
 /** Bots move at a human pace, and slowly enough for the last move to be seen */
-const BOT_PAUSE_MS: Partial<Record<GameId, number>> = { carrom: 3600, ludo: 1300, 'snake-and-ladder': 1700, '8-ball-pool': 5000, 'vamana-guntalu': 3400, 'last-card': 1500, reversi: 1300 };
+const BOT_PAUSE_MS: Partial<Record<GameId, number>> = { carrom: 3600, ludo: 1500, 'snake-and-ladder': 2300, '8-ball-pool': 5000, 'vamana-guntalu': 3400, 'last-card': 1500, reversi: 1300 };
 const turnSecondsOf = (config: Record<string, unknown> | null | undefined): number => {
   const n = Number(config?.turnSeconds);
   return Number.isFinite(n) && n > 0 ? Math.min(180, Math.max(10, Math.round(n))) : 0;
@@ -55,6 +57,8 @@ export class TurnGameService {
   private readonly locks = new Map<string, Promise<unknown>>();
   private readonly turns = new Map<string, { timer: ReturnType<typeof setTimeout>; why: 'bot' | 'away' | 'clock'; endsAt: number | null }>();
   private readonly standIns = new Map<string, Set<string>>();
+  /** What has been drawn on the current sheet of each drawing game. It is worth nothing after the turn, so it is never stored. */
+  private readonly sheets = new Map<string, { roomCode: string; turn: number; drawerId: string | null; marks: InkMark[] }>();
   /** Called after a move that no player asked for */
   onAutoMove: (game: GameRecord) => Promise<void> = async () => {};
   /** Called once for every game played to its end */
@@ -136,6 +140,7 @@ export class TurnGameService {
       stateVersion: room.stateVersion + 1,
     });
 
+    this.turnSheet(game);
     await this.schedule(game);
     return { raw: game, dto: this.toDto(game, hostPlayerId) };
   }
@@ -197,6 +202,7 @@ export class TurnGameService {
       stateVersion: game.stateVersion + 1,
     }))!;
 
+    this.turnSheet(updated);
     if (res.completed) {
       const away = this.standIns.get(gameId);
       this.onFinished({
@@ -228,6 +234,36 @@ export class TurnGameService {
     }
 
     return updated;
+  }
+
+  /** A new drawing starts on a clean sheet, and only while the time runs may its drawer add to it */
+  private turnSheet(game: GameRecord): void {
+    if (game.gameType !== 'draw-and-guess') return;
+    if (game.status !== 'IN_PROGRESS') { this.sheets.delete(game.gameId); return; }
+    const s = game.genericState as unknown as DrawGuessState;
+    const now = this.sheets.get(game.gameId);
+    this.sheets.set(game.gameId, { roomCode: game.roomCode, turn: s.turn, drawerId: s.phase === 'draw' ? s.drawerId : null, marks: now?.turn === s.turn ? now.marks : [] });
+  }
+  private async sheetOf(roomCode: string, gameId: string) {
+    if (!this.sheets.has(gameId)) {
+      // The server may have been restarted in the middle of a match
+      const game = await this.store.getGame(gameId);
+      if (game) this.turnSheet(game);
+    }
+    const sheet = this.sheets.get(gameId);
+    return sheet?.roomCode === roomCode.toUpperCase() ? sheet : null;
+  }
+  /** Adds ink from the one drawing. False when it is not theirs to draw, or too late. */
+  async addInk(roomCode: string, gameId: string, playerId: string, turn: number, ops: InkOp[]): Promise<boolean> {
+    const sheet = await this.sheetOf(roomCode, gameId);
+    if (!sheet || sheet.turn !== turn || sheet.drawerId !== playerId) return false;
+    for (const op of ops) sheet.marks = addInk(sheet.marks, op);
+    return true;
+  }
+  async readSheet(roomCode: string, gameId: string, playerId: string): Promise<{ turn: number; marks: InkMark[] }> {
+    await this.roomService.assertMember(roomCode, playerId);
+    const sheet = await this.sheetOf(roomCode, gameId);
+    return { turn: sheet?.turn ?? 0, marks: sheet?.marks ?? [] };
   }
 
   /** Who the table is waiting for, and why it will not wait forever */

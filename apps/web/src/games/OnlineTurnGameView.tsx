@@ -7,6 +7,7 @@ import type { CheckersState } from '@vinodam/game-checkers';
 import type { ChessState } from '@vinodam/game-chess';
 import type { ConnectFourState } from '@vinodam/game-connect-four';
 import { getLudoGeometry, type LudoState } from '@vinodam/game-ludo';
+import type { DrawGuessState, InkMark, InkOp } from '@vinodam/game-draw-guess';
 import type { MazeRaceState } from '@vinodam/game-maze-race';
 import type { QuizBattleState } from '@vinodam/game-quiz-battle';
 import type { SnakeLadderState } from '@vinodam/game-snake-and-ladder';
@@ -41,6 +42,7 @@ import { ConnectFourGameView } from './ConnectFourGameView';
 import { TicTacToeGameView } from './TicTacToeGameView';
 import { LudoGameView } from './LudoGameView';
 import { MazeRaceGameView } from './MazeRaceGameView';
+import { DrawGuessGameView, type InkChannel } from './DrawGuessGameView';
 import { QuizBattleGameView } from './QuizBattleGameView';
 import { SnakeLadderGameView } from './SnakeLadderGameView';
 import { countPlay } from '../lib/visits';
@@ -55,7 +57,7 @@ import { VamanaGameView } from './VamanaGameView';
 /** Games whose last move takes a while to play out on screen */
 const LAST_MOVE_MS: Partial<Record<string, number>> = { carrom: 4200, '8-ball-pool': 5200, ludo: 2600, 'snake-and-ladder': 3200, 'vamana-guntalu': 3600 };
 
-const SIMULTANEOUS_GAMES = new Set(['word-hunt', 'quiz-battle', 'maze-race', 'battle-2048']);
+const SIMULTANEOUS_GAMES = new Set(['word-hunt', 'draw-and-guess', 'quiz-battle', 'maze-race', 'battle-2048']);
 
 /** Shows only when a turn will not wait forever: a time limit, or a player who has dropped out */
 const TurnClock: React.FC<{ state: GenericGameStateDto; mine: boolean; name: string }> = ({ state, mine, name }) => {
@@ -180,6 +182,23 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
   const heardAt = useMemo(() => ({ server: state.serverNow ?? Date.now(), local: performance.now() }), [state]);
   const serverNow = () => heardAt.server + performance.now() - heardAt.local;
 
+  const drawGame = state.gameType === 'draw-and-guess' ? (state.state as unknown as DrawGuessState) : null;
+  // Strokes go past the game state, straight from pen to screens
+  const ink = useMemo<InkChannel>(() => ({
+    send: (turn, ops) => { sock.emit('draw:ink', { roomCode: room.roomCode, gameId: state.gameId, turn, ops }); },
+    listen: (fn) => {
+      const hear = (m: { gameId: string; turn: number; ops: unknown[] }) => { if (m.gameId === state.gameId) fn(m.turn, m.ops as InkOp[]); };
+      sock.on('draw:ink', hear);
+      return () => { sock.off('draw:ink', hear); };
+    },
+    sheet: (fn) => {
+      const ask = () => sock.emit('draw:sheet', { roomCode: room.roomCode, gameId: state.gameId }, (r) => { if (r.ok) fn(r.data.turn, r.data.marks as InkMark[]); });
+      ask();
+      sock.on('connect', ask);
+      return () => { sock.off('connect', ask); };
+    },
+  }), [sock, room.roomCode, state.gameId]);
+
   // Straight into the next match with the same rules. Only if that cannot start does the lobby open.
   const [starting, setStarting] = useState(false);
   const handleRematch = async () => {
@@ -215,8 +234,8 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
         .slice()
         .sort((a, b) => (s.scores[b] ?? 0) - (s.scores[a] ?? 0))
         .map((id) => ({ id, name: playerName(id), metric: `${s.scores[id] ?? 0} pts`, isWinner: state.winnerPlayerIds.includes(id) }));
-    } else if (state.gameType === 'quiz-battle') {
-      const s = state.state as unknown as QuizBattleState;
+    } else if (state.gameType === 'quiz-battle' || state.gameType === 'draw-and-guess') {
+      const s = state.state as unknown as QuizBattleState | DrawGuessState;
       standings = s.playerOrder
         .slice()
         .sort((a, b) => (s.scores[b] ?? 0) - (s.scores[a] ?? 0))
@@ -305,11 +324,11 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
         </HudButton>
         <div className="min-w-0 flex-1 text-center leading-tight text-white">
           <h1 aria-live="polite" className={cn('truncate text-base font-extrabold', isMyTurn && !isSimultaneous && 'text-[var(--vt-primary)]')}>
-            {completed ? 'Game over' : isSimultaneous ? 'Everyone plays at once' : isMyTurn ? 'Your turn' : `${playerName(state.currentTurnPlayerId)}'s turn`}
+            {completed ? 'Game over' : drawGame ? `${drawGame.drawerId === myPlayerId ? 'You draw' : `${playerName(drawGame.drawerId)} draws`}, ${drawGame.turn} of ${drawGame.turns}` : isSimultaneous ? 'Everyone plays at once' : isMyTurn ? 'Your turn' : `${playerName(state.currentTurnPlayerId)}'s turn`}
           </h1>
           <p className="truncate text-xs font-semibold text-[var(--vt-fg-muted)]">
             {GAME_CATALOG.find((g) => g.id === state.gameType)?.name}
-            {!completed && state.gameType !== 'quiz-battle' && <TurnClock state={state} mine={isMyTurn} name={playerName(state.currentTurnPlayerId)} />}
+            {!completed && state.gameType !== 'quiz-battle' && !drawGame && <TurnClock state={state} mine={isMyTurn} name={playerName(state.currentTurnPlayerId)} />}
           </p>
         </div>
         <HudButton onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-label="Board and sound" title="Board and sound">
@@ -425,6 +444,12 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             playerName={playerName}
             onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
           />
+        </div>
+      )}
+
+      {drawGame && (
+        <div className={cardCls}>
+          <DrawGuessGameView key={state.gameId} state={drawGame} myPlayerId={myPlayerId} playerName={playerName} now={serverNow} ink={ink} onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)} />
         </div>
       )}
 

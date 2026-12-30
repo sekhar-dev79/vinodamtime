@@ -12,7 +12,8 @@ Last updated after live build, automated test verification, and browser QA pass.
 | Frontend (`apps/web`): PWA, 15 game themes, 6 ticket themes | Completed | Verified live on desktop (1280×800) and mobile (390×844) with zero console errors and zero overflow |
 | Standalone Admin Console (`apps/admin`) | Completed | Vite build passes; RBAC login & overview endpoint connected |
 | Secondary Playable Games (Tic-Tac-Toe, Connect Four, Memory Match, Number Rush, Color Rush, Reaction Battle) | Completed | Solo/offline playable; Tic-Tac-Toe & Connect Four also wired into online private rooms |
-| All 36 games | Completed | Solo or on one device; 17 of them also online |
+| All 37 games | Completed | Solo or on one device; 18 of them also online |
+| Draw and Guess | Completed | The server picks and hides the word, keeps the time and the score. Strokes travel on a channel of their own and are not stored. |
 | Ten mind games with a puzzle of the day | Completed | Made on the device, so they work offline; the generators only keep puzzles that their own hints can solve |
 | Public site numbers (`/stats`) | Completed | Daily counts without cookies, stored addresses or outside services |
 | Accounts, profiles, badges, ranks | Completed | Username and password, recovery code instead of email; tested on memory storage and MongoDB |

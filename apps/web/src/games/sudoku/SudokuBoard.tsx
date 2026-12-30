@@ -90,7 +90,7 @@ export const SudokuBoard: React.FC<SudokuBoardProps> = ({
               />
             )}
             {cageSum !== null && (
-              <span className="absolute left-[4%] top-[2%] z-[1] px-[2%] text-[2.5cqw] font-extrabold leading-none" style={{ color: pal.givenText, backgroundColor: bg }}>
+              <span className="absolute left-[4%] top-[2%] z-[1] px-[2%] font-extrabold leading-none" style={{ fontSize: 'max(8px, 2.7cqw)', color: pal.givenText, backgroundColor: bg }}>
                 {cageSum}
               </span>
             )}

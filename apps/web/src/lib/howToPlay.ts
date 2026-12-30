@@ -98,6 +98,16 @@ export const HOW_TO_PLAY: Record<GameId, { goal: string; steps: string[] }> = {
     goal: 'Score the most points.',
     steps: ['Pick the right answer. Faster answers and streaks earn more.', 'Fifty-fifty takes away two wrong answers.', 'Double or drop pays twice if you are right and costs you points if you are wrong. You have one of each.'],
   },
+  'draw-and-guess': {
+    goal: 'Score the most points by guessing quickly and drawing clearly.',
+    steps: [
+      'Players take turns to draw. The one drawing picks one of three secret words.',
+      'Everybody else types what they think it is. The quicker you get it, the more points.',
+      'The one drawing earns points for every player who gets it.',
+      'Letters of the word appear one by one while the time runs. You can guess in English or in Telugu.',
+      'On your own, the computer draws and you guess. With friends beside you, pass one phone around.',
+    ],
+  },
   'maze-race': {
     goal: 'Be first to reach the way out.',
     steps: ['Swipe, or use the arrow keys, to run.', 'You run on until the path gives you a choice.', 'Everyone gets the same maze.'],

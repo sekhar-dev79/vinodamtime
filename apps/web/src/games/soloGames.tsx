@@ -22,6 +22,7 @@ import { SoloCheckers } from './solo/SoloCheckers';
 import { SoloSnakeLadder } from './solo/SoloSnakeLadder';
 import { SoloChess } from './solo/SoloChess';
 import { SoloLastCard, SoloMorris, SoloPool, SoloReversi, SoloVamana } from './solo/SoloDuels';
+import { SoloDrawGuess } from './solo/SoloDrawGuess';
 import { SoloMagicCube } from './solo/SoloMagicCube';
 import { browserRng } from './solo/shared';
 
@@ -45,6 +46,7 @@ const SOLO_GAMES: Record<GameId, React.FC> = {
   carrom: SoloCarrom,
   'word-hunt': SoloWordHunt,
   'quiz-battle': SoloQuizBattle,
+  'draw-and-guess': SoloDrawGuess,
   'maze-race': SoloMazeRace,
   'battle-2048': SoloBattle2048,
   chess: SoloChess,

@@ -505,7 +505,7 @@ export const PoolGameView: React.FC<PoolGameViewProps> = ({ state, playerName, m
         thinking={botThinking && turn && !busy}
         detail={
           list.length > 0 ? (
-            <span className="flex flex-wrap items-center gap-[3px]" aria-label={`Still to pot: ${list.join(', ')}`}>
+            <span className={cn('flex items-center', list.length > 8 ? 'vt-pool-many' : 'flex-wrap gap-[3px]')} aria-label={`Still to pot: ${list.join(', ')}`}>
               {list.map((n) => <span key={n} className="vt-pool-dot" data-stripe={n > 8 || undefined} style={{ '--b': ballColor(n) } as React.CSSProperties}>{n}</span>)}
             </span>
           ) : state.rules === 'eight' ? 'Any ball but the eight' : ''

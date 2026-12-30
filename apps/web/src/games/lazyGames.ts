@@ -1,5 +1,6 @@
 import { lazy } from 'react';
 import chessWorkerUrl from './chess/chess.worker?worker&url';
+import mindWorkerUrl from './mind/maker.worker?worker&url';
 
 const loadSolo = () => import('./soloGames');
 const loadOnline = () => import('./jaldi/OnlineTambola');
@@ -28,6 +29,6 @@ export async function warmGames(): Promise<void> {
     else setTimeout(resolve, 1500);
   });
   const loaded = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.startsWith(`${location.origin}/assets/`));
-  if (import.meta.env.PROD) [...loaded, chessWorkerUrl].forEach((u) => void fetch(u).catch(() => {}));
+  if (import.meta.env.PROD) [...loaded, chessWorkerUrl, mindWorkerUrl].forEach((u) => void fetch(u).catch(() => {}));
   await Promise.allSettled([loadSolo().then((m) => m.warmMind()), loadOnline()]);
 }

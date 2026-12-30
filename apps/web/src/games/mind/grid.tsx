@@ -26,6 +26,8 @@ export function useCells(cols: number, rows: number) {
       }
       return out;
     },
+    /** Where a pointer is, counted in squares */
+    spot: (e: { clientX: number; clientY: number }): [number, number] => { const r = ref.current!.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * cols, ((e.clientY - r.top) / r.height) * rows]; },
     release: () => { last.current = null; },
   };
 }

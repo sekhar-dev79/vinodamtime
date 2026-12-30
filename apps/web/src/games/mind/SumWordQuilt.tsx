@@ -7,6 +7,7 @@ import {
 import { cn } from '@vinodam/ui';
 import { gridKeyDown } from '../DuelTable';
 import { place, useCells } from './grid';
+import { Ribbon, type RibbonLook } from './ribbon';
 import type { MindBoardProps } from './types';
 
 /* Sum Up */
@@ -109,7 +110,7 @@ export const SumBoard: React.FC<MindBoardProps<SumPuzzle, SumState>> = ({ p, s, 
 const Tile: React.FC<{ t: SumTile; on: boolean; target: boolean; look: boolean; size: number }> = ({ t, on, target, look, size }) => {
   const text = `${t.op ?? ''}${t.n}`;
   return (
-    <b key={text} className={cn('vt-mb-num', t.op && 'vt-mb-helper', on && 'vt-mb-on', target && 'vt-mb-target', look && 'vt-mb-lookat')} style={{ background: t.op ? undefined : toneOf(t.n), fontSize: `${(text.length > 2 ? 32 : 40) / size}cqw` }}>{text}</b>
+    <b key={text} className={cn('vt-mb-num', t.op && 'vt-mb-helper', on && 'vt-mb-on', target && 'vt-mb-target', look && 'vt-mb-lookat')} style={{ background: t.op ? undefined : toneOf(t.n), fontSize: `${(text.length > 3 ? 27 : text.length > 2 ? 34 : 44) / size}cqw` }}>{text}</b>
   );
 };
 
@@ -117,11 +118,14 @@ const Tile: React.FC<{ t: SumTile; on: boolean; target: boolean; look: boolean; 
 
 const TRAIL = ['#FF8A5B', '#3AA6E8', '#4DB85A', '#C65BD6', '#E0A100', '#F2648B', '#25B7A8', '#8A63F0', '#A97142', '#6F86A8'];
 
+const DRAW_LOOK: RibbonLook = { tones: [[255, 244, 214], [255, 214, 107]], wide: 0.72, tint: 0, head: false };
+
 export const WordBoard: React.FC<MindBoardProps<WordPuzzle, WordState>> = ({ p, s, look, active, onChange, say }) => {
   const n = p.size;
   const cells = useCells(n, n);
   const [line, setLine] = useState<number[]>([]);
   const live = useRef<number[] | null>(null);
+  const pull = useRef<(to: number | null, far: number) => void>(() => {});
   const xy = (c: number): [number, number] => [(c % n) + 0.5, Math.floor(c / n) + 0.5];
   const step = (to: number) => {
     const was = live.current!;
@@ -157,7 +161,20 @@ export const WordBoard: React.FC<MindBoardProps<WordPuzzle, WordState>> = ({ p, 
     live.current = [];
     step(c);
   };
-  const move = (e: React.PointerEvent) => { if (live.current) cells.crossed(e).forEach(step); };
+  const move = (e: React.PointerEvent) => {
+    if (!live.current) return;
+    cells.crossed(e).forEach(step);
+    // The end of the trail leans after the finger, towards a letter it could take next
+    const word = live.current;
+    const h = word[word.length - 1];
+    if (h === undefined) return;
+    const [x, y] = cells.spot(e);
+    const [dx, dy] = [x - xy(h)[0], y - xy(h)[1]];
+    const to = Math.abs(dx) > Math.abs(dy) ? h + Math.sign(dx) : h + Math.sign(dy) * n;
+    const free = neighbours(n, n)[h]!.includes(to) && stepWord(p, s, word, to) !== word;
+    const far = Math.min(0.5, Math.max(Math.abs(dx), Math.abs(dy)));
+    requestAnimationFrame(() => { if (live.current === word) pull.current(free ? to : null, far); });
+  };
   /** From the keyboard a word is built letter by letter, and Enter on its last letter ends it */
   const press = (c: number) => {
     if (!active || lift(c)) return;
@@ -165,7 +182,8 @@ export const WordBoard: React.FC<MindBoardProps<WordPuzzle, WordState>> = ({ p, 
     if (live.current[live.current.length - 1] === c && live.current.length > 1) finish();
     else { step(c); }
   };
-  const trails = [...s.found.map((f, i) => ({ f, tone: TRAIL[i % TRAIL.length]!, key: f.join() })), ...(line.length ? [{ f: line, tone: '#ffffff', key: 'line' }] : [])];
+  const trails = s.found.map((f, i) => ({ f, tone: TRAIL[i % TRAIL.length]!, key: f.join() }));
+  const used = new Set([...s.found.flat(), ...line]);
   const left = lengthsLeft(p, s);
   const slots = p.words.map((w) => w.text.length).sort((a, b) => a - b);
   const found = [...s.found];
@@ -179,15 +197,20 @@ export const WordBoard: React.FC<MindBoardProps<WordPuzzle, WordState>> = ({ p, 
         </div>
         <svg viewBox={`0 0 ${n} ${n}`} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
           {trails.map(({ f, tone, key }) => (
-            <g key={key} stroke={tone} fill={tone} opacity={key === 'line' ? 0.55 : 0.92}>
-              <polyline points={f.map((c) => xy(c).join()).join(' ')} fill="none" strokeWidth={0.7} strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx={xy(f[0]!)[0]} cy={xy(f[0]!)[1]} r={0.4} stroke="none" />
+            <g key={key} className="vt-mb-pop-svg" fill="none" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points={f.map((c) => `${xy(c)[0]},${xy(c)[1] + 0.045}`).join(' ')} stroke="rgba(0,0,0,0.42)" strokeWidth={0.8} />
+              <polyline points={f.map((c) => xy(c).join()).join(' ')} stroke={tone} strokeWidth={0.76} />
+              <polyline points={f.map((c) => `${xy(c)[0]},${xy(c)[1] - 0.24}`).join(' ')} stroke="rgba(255,255,255,0.28)" strokeWidth={0.07} />
+              <circle cx={xy(f[0]!)[0]} cy={xy(f[0]!)[1]} r={0.31} stroke="rgba(255,255,255,0.75)" strokeWidth={0.045} />
             </g>
           ))}
-          {p.letters.map((ch, c) => ch && <text key={c} x={xy(c)[0]} y={xy(c)[1] + 0.02} textAnchor="middle" dominantBaseline="central" fontSize={0.46} fontWeight={800} fill={trails.some((t) => t.f.includes(c)) ? '#14161F' : '#fff'}>{ch}</text>)}
+        </svg>
+        <Ribbon size={n} line={line} look={DRAW_LOOK} whole={8} pull={pull} />
+        <svg viewBox={`0 0 ${n} ${n}`} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
+          {p.letters.map((ch, c) => ch && <text key={c} x={xy(c)[0]} y={xy(c)[1] + 0.02} textAnchor="middle" dominantBaseline="central" fontSize={0.46} fontWeight={800} fill={used.has(c) ? '#17121F' : '#fff'}>{ch}</text>)}
         </svg>
       </div>
-      <ul className="vt-mb-slots" aria-label="Words to find">
+      <ul className="vt-mb-slots" data-many={slots.length > 5 || undefined} aria-label="Words to find">
         {slots.map((len, i) => {
           const at = found.findIndex((f) => f.length === len);
           const word = at >= 0 ? found.splice(at, 1)[0]! : null;
@@ -262,7 +285,7 @@ export const QuiltBoard: React.FC<MindBoardProps<QuiltPuzzle, QuiltState>> = ({ 
       })}
       {rect && <span className="vt-mb-draft" style={box(rect)}><b>{rect.w * rect.h}</b></span>}
       {p.clues.map((c) => (
-        <span key={c.cell} className="vt-mb-clue" style={{ left: `${(((c.cell % n) + 0.5) / n) * 100}%`, top: `${((Math.floor(c.cell / n) + 0.5) / n) * 100}%`, width: `${74 / n}%`, fontSize: `${34 / n}cqw` }}>
+        <span key={c.cell} className="vt-mb-clue" style={{ left: `${(((c.cell % n) + 0.5) / n) * 100}%`, top: `${((Math.floor(c.cell / n) + 0.5) / n) * 100}%`, width: `${74 / n}%`, fontSize: `${(c.area !== null && c.area > 9 ? 30 : 38) / n}cqw` }}>
           <Shape shape={c.shape} />
           {c.area !== null && <b>{c.area}</b>}
         </span>

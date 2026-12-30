@@ -21,8 +21,9 @@ export interface MindDef<P, S> {
   id: GameId;
   /** What each level means here, shown on the title screen */
   levels: Record<MindLevel, string>;
-  /** `fresh` is false for the puzzle of the day, which is the same for everyone */
-  make: (level: MindLevel, rng: RandomSource, fresh: boolean) => P;
+  make: (level: MindLevel, rng: RandomSource) => P;
+  /** Pictures the player has had already, so a new one is new. The puzzle of the day does not look at them. */
+  seen?: () => string[];
   start: (p: P) => S;
   done: (p: P, s: S) => boolean;
   hint: (p: P, s: S, past: readonly S[]) => MindHint<S> | null;

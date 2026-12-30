@@ -12,6 +12,7 @@ import { StageOption } from '../../stage/StageOption';
 import { formatTenths, StageTimer } from '../../stage/StageTimer';
 import { browserRng } from '../solo/shared';
 import { Lesson } from '../solo/SoloDuels';
+import { makePuzzle } from './makePuzzle';
 import type { MindDef } from './types';
 
 const LEVEL_NAME: Record<MindLevel, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard', expert: 'Master' };
@@ -21,7 +22,7 @@ interface LessonState<P, S> { p: P; s: S; look: number[]; done: boolean }
 
 /** Plays a puzzle through with nothing but its own hints, so the lesson can never say one thing and do another */
 function lessonOf<P, S>(def: MindDef<P, S>): Array<LearnStep<LessonState<P, S>>> {
-  const p = def.make(def.lesson.level, seededSource(def.lesson.seed), false);
+  const p = def.make(def.lesson.level, seededSource(def.lesson.seed));
   let s = def.start(p);
   const steps: Array<LearnStep<LessonState<P, S>>> = [{ state: { p, s, look: [], done: false }, title: 'The rules', text: def.rules, ms: 3200 }];
   for (let i = 1; i < 90; i++) {
@@ -68,19 +69,20 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
     setSolved(false);
   };
 
-  // The largest boards take a moment to think up, so the screen is drawn first
   const wanted = daily ? `daily-${today()}` : `${level}-${round}`;
   useEffect(() => {
     setGame(null);
     clear(null);
     seen.current = false;
     setAgain(Boolean(daily && doneToday()[def.id]));
-    const t = setTimeout(() => {
-      const p = daily ? def.make('medium', seededSource(seedOf(`${def.id} ${today()}`)), false) : def.make(level, browserRng, true);
+    let live = true;
+    void makePuzzle({ id: def.id, level: daily ? 'medium' : level, seed: daily ? seedOf(`${def.id} ${today()}`) : browserRng.int(0, 2 ** 31), seen: daily ? [] : def.seen?.() ?? [] }).then((made) => {
+      if (!live) return;
+      const p = made as P;
       setGame({ p, key: wanted });
       setS(def.start(p));
-    }, 20);
-    return () => clearTimeout(t);
+    });
+    return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted, def]);
 

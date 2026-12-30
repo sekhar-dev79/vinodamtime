@@ -4,7 +4,7 @@ import { audioManager } from '@vinodam/audio';
 import type { SnakeLadderAction, SnakeLadderState } from '@vinodam/game-snake-and-ladder';
 import { Button, cn, Switch } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
-import { Dice3D } from '../components/Dice3D';
+import { BoardDice, Dice3D, THROW_MS, type Throw } from '../components/Dice3D';
 import { StageOptions } from '../stage/GameStage';
 import { Pawn } from './Pawn';
 import { ladderSteps, snakeSpine, squareCentre, type Point } from './snake/geometry';
@@ -14,7 +14,6 @@ import { BOARD_THEMES, SNAKE_THEME_IDS, SNAKE_THEME_OPTIONS, type SnakeBoardThem
 const STEP_MS = 170;
 const RUNG_MS = 95;
 const SLIDE_MS = 26;
-const ROLL_MS = 640;
 /** How long a pawn you move yourself waits for your tap */
 const TAP_WAIT_MS = 6000;
 
@@ -42,6 +41,8 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
   // `shown` trails the real state: every roll, step, climb and slide is played out before the next one starts
   const [trailing, setShown] = useState(state);
   const [moving, setMoving] = useState<{ id: string; at: Point; tick: number; ms: number; hop: boolean } | null>(null);
+  /** The die that is in the air, and whose it is */
+  const [thrown, setThrown] = useState<(Throw & { by: string; down: boolean }) | null>(null);
   const [dice, setDice] = useState<Record<string, { value: number; tick: number }>>({});
   const [toast, setToast] = useState<{ text: string; tone: string; tick: number } | null>(null);
   const [goTo, setGoTo] = useState<number | null>(null);
@@ -78,7 +79,11 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
       const pace = you ? 1 : next.playerOrder.length > 3 ? 0.5 : 0.75;
       audioManager.playSfx('dice');
       setDice((d) => ({ ...d, [e.playerId]: { value: e.dice, tick: (d[e.playerId]?.tick ?? 0) + 1 } }));
-      await wait(ROLL_MS * Math.max(0.7, pace));
+      const flight = THROW_MS * Math.max(0.7, pace);
+      const own = e.playerId === (live.current.myPlayerId ?? next.playerOrder[0]);
+      setThrown((was) => ({ by: e.playerId, value: e.dice, tick: (was?.tick ?? next.movesCount) + 1, ms: flight, down: false, from: own ? { x: 88, y: 108 } : { x: 14 + ((next.playerOrder.indexOf(e.playerId) * 23) % 74), y: -8 } }));
+      await wait(flight);
+      setThrown((was) => was && { ...was, down: true });
       if (!current()) break;
       if (e.path.length === 0) {
         audioManager.playSfx('error');
@@ -221,20 +226,20 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
     const active = turnId === pid && !over;
     const rollable = active && canRoll;
     const die = dice[pid];
-    const size = compact ? 30 : 54;
+    const size = compact ? 24 : 54;
     const sq = moving?.id === pid ? null : (shown.positions[pid] ?? 0);
     return (
-      <div key={pid} className={cn('vt-seat', compact && 'vt-seat-compact', active && 'vt-seat-live')} data-place={place} style={{ '--seat': look.bg, '--seat-ink': look.dark } as React.CSSProperties}>
+      <div key={pid} className={cn('vt-seat vt-seat-right', compact && 'vt-seat-compact', active && 'vt-seat-live')} data-place={place} style={{ '--seat': look.bg, '--seat-ink': look.dark } as React.CSSProperties}>
         <button
           type="button"
           className={cn('vt-dice', rollable && 'vt-dice-ready', asked !== null && active && 'vt-dice-shake')}
-          style={{ width: size + (compact ? 10 : 16), height: size + (compact ? 10 : 16) }}
+          style={{ width: size + (compact ? 6 : 16), height: size + (compact ? 6 : 16) }}
           disabled={!rollable}
           onClick={roll}
           aria-label={rollable ? 'Roll the dice' : `${playerName(pid)}'s dice${die ? `, last roll ${die.value}` : ''}`}
         >
-          <span key={die?.tick ?? 0} className={cn('block', die && 'vt-dice-toss')}>
-            <Dice3D value={die?.value ?? null} rollTick={die?.tick ?? 0} size={size} accentColor="#1E293B" />
+          <span key={die?.tick ?? 0} className={cn('block transition-opacity duration-200', thrown?.by === pid && !thrown.down && 'vt-dice-away')}>
+            <Dice3D value={die?.value ?? null} size={size} />
           </span>
         </button>
         <div className="vt-seat-info">
@@ -247,9 +252,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
             {compact ? sq || (sq === 0 ? 'Start' : '...') : sq === null ? 'Moving' : sq === 0 ? 'At the start' : `Square ${sq}`}
           </p>
         </div>
-        {!compact && (
-          <span className="block h-10 w-8 shrink-0"><Pawn look={look} /></span>
-        )}
+        {!compact && <span className="block h-10 w-8 shrink-0"><Pawn look={look} /></span>}
       </div>
     );
   };
@@ -324,6 +327,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
               </span>
             );
           })}
+          <BoardDice roll={thrown} />
           {toast && <p key={toast.tick} className="vt-board-toast z-[70]" data-tone={toast.tone}>{toast.text}</p>}
         </div>
       </div>

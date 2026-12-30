@@ -65,7 +65,7 @@ const QUILT: MindDef<QuiltPuzzle, QuiltState> = {
 const SEEN = 'vt_pictures_v1';
 const seenPictures = (): string[] => { try { return JSON.parse(localStorage.getItem(SEEN) ?? '[]') as string[]; } catch { return []; } };
 const PICTURE: MindDef<PicturePuzzle, PictureState> = {
-  id: 'hidden-picture', make: (level, rng, fresh) => makePicture(level, rng, fresh ? seenPictures() : []), start: startPicture, done: pictureDone, hint: hintPicture, Board: PictureBoard,
+  id: 'hidden-picture', seen: seenPictures, make: (level, rng) => makePicture(level, rng, []), start: startPicture, done: pictureDone, hint: hintPicture, Board: PictureBoard,
   levels: { easy: 'A small picture, 5×5', medium: 'A picture in colour, 10×10', hard: 'A rangoli, 11×11, never the same twice', expert: 'A large rangoli, 15×15' },
   status: (p, s) => `${linesDone(p, s).filter(Boolean).length} of ${p.w + p.h} lines`,
   tip: 'The numbers are the blocks of filled squares in each line, in order',

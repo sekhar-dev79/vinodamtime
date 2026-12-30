@@ -55,6 +55,7 @@ export type GameId =
   | 'carrom'
   | 'word-hunt'
   | 'quiz-battle'
+  | 'draw-and-guess'
   | 'maze-race'
   | 'battle-2048'
   | 'chess'
@@ -495,6 +496,8 @@ export interface ServerToClientEvents {
   'room:host-transferred': (payload: { roomCode: string; newHostPlayerId: string; stateVersion: number }) => void;
   'room:reaction': (payload: ReactionPayload) => void;
   'game:state': (state: JaldiGameStateDto | GenericGameStateDto) => void;
+  /** Fresh strokes from the one drawing, passed straight on */
+  'draw:ink': (payload: DrawInkDto) => void;
   'game:complete': (result: GameResultDto) => void;
   'game:cancel': (payload: { gameId: string; roomCode: string; reason: string; refundedCoins: number }) => void;
   'jaldi:number-called': (payload: {
@@ -534,6 +537,9 @@ export interface ClientToServerEvents {
   'game:cancel': (payload: { roomCode: string; gameId: string; reason?: string }, cb: AckCallback<{ cancelled: boolean }>) => void;
   'game:rematch': (payload: { roomCode: string; resetCoins?: boolean }, cb: AckCallback<RoomDto>) => void;
   'game:action': (payload: { roomCode: string; gameId: string; action: Record<string, unknown>; idempotencyKey?: string }, cb: AckCallback<GenericGameStateDto>) => void;
+  'draw:ink': (payload: DrawInkDto & { roomCode: string }, cb?: AckCallback<{ kept: boolean }>) => void;
+  /** The whole sheet, for someone who has just come in */
+  'draw:sheet': (payload: { roomCode: string; gameId: string }, cb: AckCallback<{ turn: number; marks: unknown[] }>) => void;
   'jaldi:draw': (payload: { roomCode: string; gameId: string; idempotencyKey?: string }, cb: AckCallback<{ number: number; drawIndex: number }>) => void;
   'jaldi:calling-mode': (
     payload: { roomCode: string; gameId: string; callingMode: CallingMode; autoIntervalSeconds?: number; voiceEnabled?: boolean; voiceLocale?: Locale },
@@ -542,6 +548,14 @@ export interface ClientToServerEvents {
   'jaldi:mark-number': (payload: { roomCode: string; gameId: string; ticketId: string; number: number; marked: boolean }, cb: AckCallback<{ marks: number[] }>) => void;
   'jaldi:claim': (payload: { roomCode: string; gameId: string; ticketId: string; patternId: string; idempotencyKey?: string }, cb: AckCallback<JaldiPendingClaimDto>) => void;
   'spectate:join': (payload: { spectatorCode: string }, cb: AckCallback<SpectatorSnapshotDto>) => void;
+}
+
+export interface DrawInkDto {
+  gameId: string;
+  /** Which drawing of the match this belongs to */
+  turn: number;
+  /** Pieces of ink, as the drawing game describes them */
+  ops: unknown[];
 }
 
 export interface GenericGameStateDto {

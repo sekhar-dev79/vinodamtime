@@ -7,18 +7,52 @@ import {
 import { cn } from '@vinodam/ui';
 import { gridKeyDown } from '../DuelTable';
 import { CrownIcon, MoonIcon, place, SunIcon, useCells } from './grid';
+import { Ribbon, type RibbonLook } from './ribbon';
 import type { MindBoardProps } from './types';
 
 /* One Path */
 
-const mix = (t: number) => `color-mix(in oklab, #FF7A59 ${Math.round((1 - t) * 100)}%, #7C5CFF)`;
+const PATH_LOOK: RibbonLook = { tones: [[255, 138, 76], [240, 82, 140], [124, 92, 255]], wide: 0.5, tint: 0.34, head: true };
+
+/** Squares, walls and numbers stay put while the line moves, so they are drawn once */
+const PathFloor = React.memo<{ p: PathPuzzle }>(({ p }) => {
+  const n = p.size;
+  return (
+    <svg viewBox={`0 0 ${n} ${n}`} className="absolute inset-0 h-full w-full" aria-hidden="true">
+      {p.numbers.map((_, c) => <rect key={c} x={(c % n) + 0.035} y={Math.floor(c / n) + 0.035} width={0.93} height={0.93} rx={0.15} className="vt-mb-slab" />)}
+    </svg>
+  );
+});
+PathFloor.displayName = 'PathFloor';
+const PathMarks = React.memo<{ p: PathPuzzle; reached: number }>(({ p, reached }) => {
+  const n = p.size;
+  return (
+    <svg viewBox={`0 0 ${n} ${n}`} className="absolute inset-0 h-full w-full" aria-hidden="true">
+      {p.walls.map((w) => {
+        const [a, b] = [Math.floor(w / 1000), w % 1000];
+        const [x, y] = [(a % n) + 0.5, Math.floor(a / n) + 0.5];
+        return b === a + 1 ? <line key={w} x1={x + 0.5} x2={x + 0.5} y1={y - 0.44} y2={y + 0.44} className="vt-mb-wall" /> : <line key={w} x1={x - 0.44} x2={x + 0.44} y1={y + 0.5} y2={y + 0.5} className="vt-mb-wall" />;
+      })}
+      {p.numbers.map((k, c) => k > 0 && (
+        <g key={c} transform={`translate(${(c % n) + 0.5} ${Math.floor(c / n) + 0.5})`}>
+          <circle cy={0.035} r={0.335} fill="rgba(0,0,0,0.45)" />
+          <circle r={0.33} fill={k <= reached ? '#FFFFFF' : '#171327'} stroke={k <= reached ? '#171327' : k === reached + 1 ? '#FFD66B' : 'rgba(255,255,255,0.55)'} strokeWidth={0.045} />
+          <text y={0.012} textAnchor="middle" dominantBaseline="central" fontSize={k > 9 ? 0.33 : 0.4} fontWeight={800} fill={k <= reached ? '#171327' : '#fff'}>{k}</text>
+        </g>
+      ))}
+    </svg>
+  );
+});
+PathMarks.displayName = 'PathMarks';
 
 export const PathBoard: React.FC<MindBoardProps<PathPuzzle, PathState>> = ({ p, s, look, active, onChange, say }) => {
   const n = p.size;
-  const cells = useCells(n, n);
-  const drag = useRef<{ line: PathState; fresh: boolean } | null>(null);
-  const xy = (c: number): [number, number] => [(c % n) + 0.5, Math.floor(c / n) + 0.5];
+  const near = useMemo(() => neighbours(n, n), [n]);
+  const box = useRef<HTMLDivElement>(null);
+  const pull = useRef<(to: number | null, far: number) => void>(() => {});
+  const drag = useRef<{ line: PathState; fresh: boolean; at: DOMRect; x: number; y: number } | null>(null);
   const head = s[s.length - 1]!;
+  const reached = useMemo(() => s.reduce((m, k) => Math.max(m, p.numbers[k]!), 0), [s, p]);
 
   const go = (line: PathState, to: number, same: boolean): PathState => {
     const next = extendPath(p, line, to);
@@ -27,73 +61,79 @@ export const PathBoard: React.FC<MindBoardProps<PathPuzzle, PathState>> = ({ p, 
     onChange(next, same);
     return next;
   };
-  /** A tap further along runs straight there */
-  const runTo = (to: number): number[] => {
-    const [hx, hy, x, y] = [head % n, Math.floor(head / n), to % n, Math.floor(to / n)];
-    if (s.includes(to)) return [to];
-    if (hx !== x && hy !== y) return [];
-    const [dx, dy] = [Math.sign(x - hx), Math.sign(y - hy)];
-    return Array.from({ length: Math.max(Math.abs(x - hx), Math.abs(y - hy)) }, (_, i) => (hy + dy * (i + 1)) * n + hx + dx * (i + 1));
+  /** The squares between the end of the line and another one: straight along, or round one corner. Nothing when the way is shut. */
+  const wayTo = (line: PathState, to: number): number[] => {
+    const h = line[line.length - 1]!;
+    const [hx, hy, x, y] = [h % n, Math.floor(h / n), to % n, Math.floor(to / n)];
+    const walk = (cells: number[]) => { let l = line; for (const c of cells) { const next = extendPath(p, l, c); if (next.length <= l.length) return []; l = next; } return cells; };
+    if (hx === x || hy === y) {
+      const [dx, dy] = [Math.sign(x - hx), Math.sign(y - hy)];
+      return walk(Array.from({ length: Math.max(Math.abs(x - hx), Math.abs(y - hy)) }, (_, i) => (hy + dy * (i + 1)) * n + hx + dx * (i + 1)));
+    }
+    if (Math.abs(hx - x) > 1 || Math.abs(hy - y) > 1) return [];
+    const across = walk([hy * n + x, to]);
+    return across.length ? across : walk([y * n + hx, to]);
+  };
+  const spot = (e: React.PointerEvent, r: DOMRect): [number, number] => [((e.clientX - r.left) / r.width) * n, ((e.clientY - r.top) / r.height) * n];
+  /** Takes the line to where the finger is, then lets its end lean the rest of the way */
+  const follow = (x: number, y: number) => {
+    const d = drag.current!;
+    const steps = Math.max(1, Math.ceil(Math.hypot(x - d.x, y - d.y) / 0.2));
+    for (let i = 1; i <= steps; i++) {
+      const [px, py] = [d.x + ((x - d.x) * i) / steps, d.y + ((y - d.y) * i) / steps];
+      if (px < 0 || py < 0 || px >= n || py >= n) continue;
+      const c = Math.floor(py) * n + Math.floor(px);
+      const at = d.line.indexOf(c);
+      if (at === d.line.length - 1) continue;
+      // Back over the line only on purpose: one square at a time, or right through the middle of an older one
+      const back = at >= 0;
+      if (back && at < d.line.length - 2 && Math.hypot(px % 1 - 0.5, py % 1 - 0.5) > 0.26) continue;
+      for (const to of back ? [c] : wayTo(d.line, c)) {
+        const next = go(d.line, to, !d.fresh);
+        if (next !== d.line) { d.line = next; d.fresh = false; }
+      }
+    }
+    d.x = x;
+    d.y = y;
+    const h = d.line[d.line.length - 1]!;
+    const [dx, dy] = [x - (h % n) - 0.5, y - Math.floor(h / n) - 0.5];
+    const to = Math.abs(dx) > Math.abs(dy) ? h + Math.sign(dx) : h + Math.sign(dy) * n;
+    const free = near[h]!.includes(to) && (to === d.line[d.line.length - 2] || (!d.line.includes(to) && extendPath(p, d.line, to) !== d.line));
+    // The board draws the new squares first, then the end leans on from there
+    const far = Math.min(0.5, Math.max(Math.abs(dx), Math.abs(dy)));
+    requestAnimationFrame(() => { if (drag.current === d) pull.current(free ? to : null, far); });
   };
   const down = (e: React.PointerEvent) => {
-    if (!active) return;
+    if (!active || e.button !== 0) return;
     audioManager.unlock();
-    cells.ref.current!.setPointerCapture(e.pointerId);
-    cells.crossed(e);
-    const c = cells.at(e);
-    let line = s;
-    let fresh = true;
-    for (const to of runTo(c)) { const next = go(line, to, !fresh); if (next === line) break; line = next; fresh = false; }
-    if (c >= 0 && line === s && c !== head && p.numbers[c] && neighbours(n, n)[head]!.includes(c)) say(`${1 + s.reduce((m, k) => Math.max(m, p.numbers[k]!), 0)} comes next`);
-    drag.current = { line, fresh };
+    box.current!.setPointerCapture(e.pointerId);
+    const at = box.current!.getBoundingClientRect();
+    const [x, y] = spot(e, at);
+    const c = Math.floor(y) * n + Math.floor(x);
+    drag.current = { line: s, fresh: true, at, x: (head % n) + 0.5, y: Math.floor(head / n) + 0.5 };
+    const d = drag.current;
+    for (const to of s.includes(c) ? [c] : wayTo(s, c)) { const next = go(d.line, to, !d.fresh); if (next === d.line) break; d.line = next; d.fresh = false; }
+    if (d.line === s && c !== head && p.numbers[c]! > reached + 1 && near[head]!.includes(c)) say(`${reached + 1} comes next`);
+    d.x = x;
+    d.y = y;
   };
   const move = (e: React.PointerEvent) => {
     const d = drag.current;
-    if (!d || !active) return;
-    for (const c of cells.crossed(e)) {
-      const next = go(d.line, c, !d.fresh);
-      if (next !== d.line) { d.line = next; d.fresh = false; }
-    }
+    if (d && active) follow(...spot(e, d.at));
   };
-  const up = () => { drag.current = null; cells.release(); };
+  const up = () => { drag.current = null; pull.current(null, 0); };
   const keys = (e: React.KeyboardEvent) => {
     const step = { ArrowUp: -n, ArrowDown: n, ArrowLeft: -1, ArrowRight: 1 }[e.key];
     if (!active || !step) return;
     e.preventDefault();
-    const to = head + step;
-    if (neighbours(n, n)[head]!.includes(to)) go(s, to, false);
+    if (near[head]!.includes(head + step)) go(s, head + step, false);
   };
-  const [hx, hy] = xy(head);
   return (
-    <div ref={cells.ref} className="vt-mb-board" tabIndex={active ? 0 : -1} role="application" aria-label={`A grid of ${n} by ${n}. Arrow keys draw the line.`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={keys}>
-      <svg viewBox={`0 0 ${n} ${n}`} className="block h-full w-full">
-        {p.numbers.map((_, c) => {
-          const [x, y] = xy(c);
-          const at = s.indexOf(c);
-          return <rect key={c} x={x - 0.47} y={y - 0.47} width={0.94} height={0.94} rx={0.12} fill={at >= 0 ? mix(at / (n * n)) : 'var(--mb-cell)'} fillOpacity={at >= 0 ? 0.3 : 1} />;
-        })}
-        {s.slice(1).map((c, i) => {
-          const [a, b, x, y] = [...xy(s[i]!), ...xy(c)];
-          return <line key={i} x1={a} y1={b} x2={x} y2={y} stroke={mix(i / (n * n))} strokeWidth={0.46} strokeLinecap="round" />;
-        })}
-        {p.walls.map((w) => {
-          const [a, b] = [Math.floor(w / 1000), w % 1000];
-          const [x, y] = xy(a);
-          return b === a + 1 ? <line key={w} x1={x + 0.5} x2={x + 0.5} y1={y - 0.46} y2={y + 0.46} className="vt-mb-wall" /> : <line key={w} x1={x - 0.46} x2={x + 0.46} y1={y + 0.5} y2={y + 0.5} className="vt-mb-wall" />;
-        })}
-        <circle cx={hx} cy={hy} r={0.3} fill="#fff" className="vt-mb-head" />
-        {p.numbers.map((k, c) => {
-          if (!k) return null;
-          const [x, y] = xy(c);
-          return (
-            <g key={c}>
-              <circle cx={x} cy={y} r={0.33} fill="#14161F" stroke={s.includes(c) ? '#fff' : 'rgba(255,255,255,0.35)'} strokeWidth={0.035} />
-              <text x={x} y={y + 0.015} textAnchor="middle" dominantBaseline="central" fontSize={0.36} fontWeight={800} fill="#fff">{k}</text>
-            </g>
-          );
-        })}
-        {[...look].map((c) => { const [x, y] = xy(c); return <rect key={c} x={x - 0.45} y={y - 0.45} width={0.9} height={0.9} rx={0.12} className="vt-mb-look" />; })}
-      </svg>
+    <div ref={box} className="vt-mb-board" tabIndex={active ? 0 : -1} role="application" aria-label={`A grid of ${n} by ${n}. Arrow keys draw the line.`} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={keys}>
+      <PathFloor p={p} />
+      <Ribbon size={n} line={s} look={PATH_LOOK} whole={n * n} pull={pull} />
+      <PathMarks p={p} reached={reached} />
+      {[...look].map((c) => <span key={c} className="vt-mb-ring" style={{ left: `${((c % n) / n) * 100}%`, top: `${(Math.floor(c / n) / n) * 100}%`, width: `${100 / n}%`, height: `${100 / n}%` }} />)}
     </div>
   );
 };
@@ -121,7 +161,7 @@ export const SkyBoard: React.FC<MindBoardProps<SkyPuzzle, SkyState>> = ({ p, s, 
             onClick={() => tap(i)}
             onContextMenu={(e) => { e.preventDefault(); tap(i, true); }}
             aria-label={`${place(i, n)}: ${v === 1 ? 'sun' : v === 2 ? 'moon' : 'empty'}${p.given[i] ? ', fixed' : ''}${bad.has(i) ? ', breaks a rule' : ''}`}
-            className={cn('vt-mb-cell', p.given[i]! > 0 && 'vt-mb-given', bad.has(i) && 'vt-mb-bad', look.has(i) && 'vt-mb-lookat')}
+            className={cn('vt-mb-cell vt-mb-sky', v === 1 && 'vt-mb-day', v === 2 && 'vt-mb-night', p.given[i]! > 0 && 'vt-mb-given', bad.has(i) && 'vt-mb-bad', look.has(i) && 'vt-mb-lookat')}
           >
             {v > 0 && <span key={v} className="vt-mb-pop">{v === 1 ? <SunIcon className="h-full w-full" /> : <MoonIcon className="h-full w-full" />}</span>}
           </button>
@@ -141,7 +181,7 @@ export const SkyBoard: React.FC<MindBoardProps<SkyPuzzle, SkyState>> = ({ p, s, 
 
 /* Crowns */
 
-const AREA = ['#FFB3A7', '#FFD98A', '#B8E6A0', '#9ED8F5', '#D3BBFF', '#FFBFE3', '#8FE3CF', '#E3C9A4', '#C7D0DD', '#F3F08D'];
+const AREA = ['#F98C7E', '#FFC45C', '#93D17B', '#6CBDF0', '#B594F7', '#FF9FD0', '#56CDB4', '#D8AE7C', '#AEBBCB', '#EFE267'];
 
 export const CrownBoard: React.FC<MindBoardProps<CrownPuzzle, CrownState>> = ({ p, s, look, active, onChange }) => {
   const n = p.size;
@@ -192,7 +232,7 @@ export const CrownBoard: React.FC<MindBoardProps<CrownPuzzle, CrownState>> = ({ 
       <div className="vt-mb-grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
         {s.map((v, i) => {
           const a = p.areas[i]!;
-          const edge = (on: boolean) => (on ? '3px' : '0.5px');
+          const edge = (on: boolean) => (on ? 'clamp(2px, 0.85cqw, 4px)' : '0.5px');
           return (
             <button
               key={i}
@@ -202,7 +242,7 @@ export const CrownBoard: React.FC<MindBoardProps<CrownPuzzle, CrownState>> = ({ 
               aria-label={`${place(i, n)}, area ${a + 1}: ${v === 2 ? 'crown' : v === 1 ? 'cross' : 'open'}${bad.has(i) ? ', clashes' : ''}`}
               className={cn('vt-mb-area', bad.has(i) && 'vt-mb-bad', look.has(i) && 'vt-mb-lookat')}
               style={{
-                background: AREA[a],
+                backgroundColor: AREA[a],
                 borderTopWidth: edge(i >= n && p.areas[i - n] !== a), borderLeftWidth: edge(i % n > 0 && p.areas[i - 1] !== a),
                 borderBottomWidth: edge(i < n * n - n && p.areas[i + n] !== a), borderRightWidth: edge(i % n < n - 1 && p.areas[i + 1] !== a),
               }}

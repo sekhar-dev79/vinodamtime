@@ -51,9 +51,9 @@ export const PictureBoard: React.FC<MindBoardProps<PicturePuzzle, PictureState>>
   const up = () => { drag.current = null; cells.release(); };
   const press = (c: number) => { if (active) { drag.current = { from: c, to: s[c] === tool ? 0 : tool, state: s, fresh: true, way: null }; put(c); drag.current = null; } };
   const unit = 100 / (w + deepRow * 0.62);
-  const font = { fontSize: `${unit * 0.56}cqw` };
+  const font = { fontSize: `${unit * 0.66}cqw` };
   return (
-    <div>
+    <div className="vt-mb-desk">
       <div className="vt-mb-board vt-mb-picture" style={{ gridTemplateColumns: `${deepRow * 0.62}fr ${w}fr`, aspectRatio: `${w + deepRow * 0.62} / ${h + deepCol * 0.66}`, gridTemplateRows: `${deepCol * 0.66}fr ${h}fr`, height: 'auto' }}>
         <span />
         <div className="vt-mb-cols" style={{ gridTemplateColumns: `repeat(${w}, minmax(0, 1fr))`, ...font }} aria-hidden="true">{p.cols.map((c, x) => <span key={x} className={cn(ready[h + x] && 'vt-mb-ready')}>{(c.length ? c : [0]).map((k, i) => <b key={i}>{k}</b>)}</span>)}</div>
@@ -267,7 +267,7 @@ export const WaterBoard: React.FC<MindBoardProps<WaterPuzzle, WaterState>> = ({ 
             className={cn('vt-mb-tube', picked === i && !flow && 'vt-mb-up', full && 'vt-mb-full', look.has(i) && 'vt-mb-lookat')}
             style={moving ? { transform: `translate(${flow.dx}px, ${flow.dy}px) rotate(${flow.dx < 0 && flow.dx > -400 && refs.current[flow.b]!.getBoundingClientRect().left < refs.current[i]!.getBoundingClientRect().left ? -58 : 58}deg)`, zIndex: 5 } : undefined}
           >
-            {t.map((c, k) => <i key={k} style={{ background: WATER[c] }}><em>{MARK[c]}</em></i>)}
+            {t.map((c, k) => <i key={k} className={cn(k === t.length - 1 && 'vt-mb-top')} style={{ backgroundColor: WATER[c] }}><em data-dark={c === 8 || c > 9 || undefined}>{MARK[c]}</em></i>)}
             {flow?.b === i && <u style={{ background: WATER[flow.c] }} />}
           </button>
         );

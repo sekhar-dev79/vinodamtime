@@ -408,7 +408,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
       >
         {!free && (
           <span
-            className={cn('shrink-0 rounded-full border-2 border-white/70', compact ? 'h-7 w-7' : 'h-9 w-9')}
+            className={cn('shrink-0 rounded-full border-2 border-white/70', compact ? 'h-5 w-5' : 'h-9 w-9')}
             style={{ background: `radial-gradient(circle at 35% 30%, ${color[0]}, ${color[1]} 65%, ${color[2]})` }}
             role="img"
             aria-label={`${side} coins`}

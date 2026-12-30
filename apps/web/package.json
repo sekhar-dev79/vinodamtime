@@ -25,6 +25,7 @@
     "@vinodam/game-color-rush": "workspace:*",
     "@vinodam/game-connect-four": "workspace:*",
     "@vinodam/game-engine": "workspace:*",
+    "@vinodam/game-draw-guess": "workspace:*",
     "@vinodam/game-jaldi-five": "workspace:*",
     "@vinodam/game-last-card": "workspace:*",
     "@vinodam/game-ludo": "workspace:*",

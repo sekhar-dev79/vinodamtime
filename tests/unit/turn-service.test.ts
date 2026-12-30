@@ -39,7 +39,7 @@ describe('online turns', () => {
     }
     const before = (await t.game()).stateVersion;
     expect(t.seen).toEqual([]);
-    await vi.advanceTimersByTimeAsync(1400);
+    await vi.advanceTimersByTimeAsync(1600);
     expect((await t.game()).stateVersion).toBe(before + 1);
     expect(t.seen).toHaveLength(1);
   });
@@ -80,6 +80,28 @@ describe('online turns', () => {
     expect(t.service.toDto(await t.game()).turnEndsAt).toBeGreaterThan(Date.now() + 170_000);
     await vi.advanceTimersByTimeAsync(181_000);
     expect((await t.game()).status).toBe('COMPLETED');
+  });
+
+  it('takes ink only from the one drawing, on the sheet of this turn, and starts the next one clean', async () => {
+    const t = await setup('draw-and-guess', ['asha', 'bala'], { rounds: 1, drawSeconds: 40 });
+    const state = async () => (await t.game()).genericState as { drawerId: string; turn: number; phase: string };
+    const { drawerId } = await state();
+    const other = drawerId === 'asha' ? 'bala' : 'asha';
+    const dot = [{ k: 'p' as const, i: 1, c: 0, w: 1, p: [5, 5] }];
+    const add = (who: string, turn: number, room = 'ABC123') => t.service.addInk(room, t.id, who, turn, dot);
+    expect(await add(drawerId, 1)).toBe(false);
+    await t.service.applyAction('ABC123', t.id, drawerId, { type: 'choose', index: 0 });
+    expect(await add(drawerId, 1)).toBe(true);
+    expect(await add(other, 1)).toBe(false);
+    expect(await add(drawerId, 2)).toBe(false);
+    expect(await add(drawerId, 1, 'XYZ999')).toBe(false);
+    expect(await t.service.readSheet('ABC123', t.id, other)).toEqual({ turn: 1, marks: dot });
+    const version = (await t.game()).stateVersion;
+    await add(drawerId, 1);
+    expect((await t.game()).stateVersion).toBe(version);
+    for (let i = 0; i < 60 && (await state()).turn === 1; i++) await vi.advanceTimersByTimeAsync(1000);
+    expect(await state()).toMatchObject({ turn: 2, drawerId: other });
+    expect(await t.service.readSheet('ABC123', t.id, drawerId)).toEqual({ turn: 2, marks: [] });
   });
 
   it('moves a quiz on by itself when nobody answers', async () => {

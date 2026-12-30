@@ -1,5 +1,6 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
+import { readInk } from '@vinodam/game-draw-guess';
 import type {
   AckCallback,
   ClientToServerEvents,
@@ -93,6 +94,15 @@ export function attachSocketServer(deps: {
     if (cur.count >= maxPer5s) return false;
     cur.count += 1;
     return true;
+  };
+
+  /** A moving pen sends small pieces many times a second, so it is counted apart from everything else */
+  const inkBuckets = new Map<string, { count: number; resetAt: number }>();
+  const allowInk = (socketId: string): boolean => {
+    const now = Date.now();
+    const cur = inkBuckets.get(socketId);
+    if (!cur || cur.resetAt <= now) { inkBuckets.set(socketId, { count: 1, resetAt: now + 5000 }); return true; }
+    return ++cur.count <= 200;
   };
 
   const broadcastRoom = async (roomCode: string) => {
@@ -500,6 +510,31 @@ export function attachSocketServer(deps: {
       });
     });
 
+    socket.on('draw:ink', (payload, cb) => {
+      const session = socket.data.session;
+      const roomCode = roomCodeSchema.safeParse(payload?.roomCode);
+      const ops = readInk(payload?.ops);
+      const { gameId, turn } = payload ?? {};
+      if (!session || !roomCode.success || !ops || typeof gameId !== 'string' || typeof turn !== 'number' || !socket.data.joinedRooms.has(roomCode.data) || !allowInk(socket.id)) {
+        cb?.({ ok: true, data: { kept: false } });
+        return;
+      }
+      turnGameService
+        .addInk(roomCode.data, gameId, session.playerId, turn, ops)
+        .then((kept) => {
+          if (kept) socket.to(`room:${roomCode.data}`).emit('draw:ink', { gameId, turn, ops });
+          cb?.({ ok: true, data: { kept } });
+        })
+        .catch(() => cb?.({ ok: true, data: { kept: false } }));
+    });
+
+    socket.on('draw:sheet', (payload, cb) => {
+      handle(socket.id, cb, async () => {
+        const session = requirePlayer();
+        return turnGameService.readSheet(roomCodeSchema.parse(payload?.roomCode), String(payload?.gameId), session.playerId);
+      });
+    });
+
     socket.on('jaldi:draw', (payload, cb) => {
       handle(socket.id, cb, async () => {
         const session = requirePlayer();
@@ -562,6 +597,7 @@ export function attachSocketServer(deps: {
 
     socket.on('disconnect', () => {
       rateBuckets.delete(socket.id);
+      inkBuckets.delete(socket.id);
       const pid = socket.data.session?.playerId;
       if (!pid) return;
       // Preserve player membership & game state on temporary disconnects; only flip isConnected flag

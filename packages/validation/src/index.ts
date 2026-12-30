@@ -113,6 +113,7 @@ export const gameIdSchema = z.enum([
   'carrom',
   'word-hunt',
   'quiz-battle',
+  'draw-and-guess',
   'maze-race',
   'battle-2048',
   'chess',

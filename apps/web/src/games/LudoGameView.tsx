@@ -4,7 +4,7 @@ import { audioManager } from '@vinodam/audio';
 import { getLudoGeometry, getLudoPath, type LudoAction, type LudoState } from '@vinodam/game-ludo';
 import { Button, cn, Switch } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
-import { Dice3D } from '../components/Dice3D';
+import { BoardDice, Dice3D, THROW_MS, type Throw } from '../components/Dice3D';
 import { StageOptions } from '../stage/GameStage';
 import { Pawn } from './Pawn';
 import { armsOf, boardTurn, relativeSeat, squareSize, stackOffset, tokenPoint, variantOf, type BoardPoint } from './ludo/geometry';
@@ -13,7 +13,6 @@ import { DEFAULT_COLOR_HEX, LUDO_THEME_IDS, LUDO_THEME_OPTIONS, LUDO_THEMES, typ
 
 const STEP_MS = 150;
 const RUN_HOME_MS = 34;
-const ROLL_MS = 640;
 
 export interface LudoGameViewProps {
   state: LudoState;
@@ -42,6 +41,8 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
   const [trailing, setShown] = useState(state);
   const [trailingTokens, setTokens] = useState(state.tokens);
   const [hop, setHop] = useState<Hop | null>(null);
+  /** The die that is in the air, and whose it is */
+  const [thrown, setThrown] = useState<(Throw & { by: string; down: boolean }) | null>(null);
   const [dice, setDice] = useState<Record<string, { value: number; tick: number }>>({});
   const [busy, setBusy] = useState(false);
   const [asked, setAsked] = useState<number | null>(null);
@@ -61,6 +62,14 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
   const viewerId = myPlayerId && state.playerOrder.includes(myPlayerId) ? myPlayerId : state.playerOrder[0]!;
   const arms = armsOf(state);
   const turnDeg = boardTurn(state, viewerId);
+  /** Where a player's hand is when the die leaves it */
+  const handOf = (pid: string) => {
+    const seat = relativeSeat(state, viewerId, pid);
+    if (state.playerOrder.length > 4) return seat === 0 ? { x: 88, y: 108 } : { x: 12 + ((seat * 19) % 78), y: -8 };
+    return { x: seat < 2 ? 40 : 90, y: seat === 0 || seat === 3 ? 108 : -8 };
+  };
+  const handRef = useRef(handOf);
+  handRef.current = handOf;
   const { finishedPos } = getLudoGeometry(variantOf(state));
 
   const run = useCallback(async () => {
@@ -82,7 +91,9 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
       if (event.kind === 'roll') {
         audioManager.playSfx('dice');
         setDice((d) => ({ ...d, [event.playerId]: { value: event.dice, tick: (d[event.playerId]?.tick ?? 0) + 1 } }));
-        await wait(ROLL_MS);
+        setThrown((was) => ({ by: event.playerId, value: event.dice, tick: (was?.tick ?? next.movesCount) + 1, ms: THROW_MS, down: false, from: handRef.current(event.playerId) }));
+        await wait(THROW_MS);
+        setThrown((was) => was && { ...was, down: true });
         if (!live()) break;
         if (event.dice === 6 && event.outcome !== 'three-sixes') audioManager.playSfx('ludo-six');
         if (event.outcome !== 'move') {
@@ -286,14 +297,14 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
     const rank = shown.rankings.indexOf(pid);
     const die = dice[pid];
     const myDie = pid === viewerId;
-    const size = compact ? 30 : myDie ? 54 : 42;
+    const size = compact ? 28 : myDie ? 50 : 40;
     const rollable = active && canRoll;
     const captures = shown.captures?.[pid] ?? 0;
     const needsCapture = (state.mode === 'quick' || state.mode === 'master') && !over;
     return (
       <div
         key={pid}
-        className={cn('vt-seat', compact && 'vt-seat-compact', active && 'vt-seat-live')}
+        className={cn('vt-seat vt-seat-right', compact && 'vt-seat-compact', active && 'vt-seat-live')}
         data-place={place}
         style={{ '--seat': look.bg, '--seat-ink': look.dark } as React.CSSProperties}
       >
@@ -305,8 +316,8 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
           onClick={() => act({ type: 'roll' })}
           aria-label={rollable ? 'Roll the dice' : `${playerName(pid)}'s dice${die ? `, last roll ${die.value}` : ''}`}
         >
-          <span key={die?.tick ?? 0} className={cn('block', die && 'vt-dice-toss')}>
-            <Dice3D value={die?.value ?? null} rollTick={die?.tick ?? 0} size={size} accentColor="#1E293B" />
+          <span key={die?.tick ?? 0} className={cn('block transition-opacity duration-200', thrown?.by === pid && !thrown.down && 'vt-dice-away')}>
+            <Dice3D value={die?.value ?? null} size={size} />
           </span>
         </button>
         <div className="vt-seat-info">
@@ -374,6 +385,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
           ))}
           {landing && <span key={landing.tick} className="vt-ludo-burst" style={{ left: `${landing.x}%`, top: `${landing.y}%` }} />}
 
+          <BoardDice roll={thrown} />
           {placed.map(({ pid, pos, index, at, stack }) => {
             const key = `${pid}-${index}`;
             const lit = canMove && pid === ownerId && shown.movableTokenIndices.includes(index);

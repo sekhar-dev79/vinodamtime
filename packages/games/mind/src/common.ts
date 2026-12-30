@@ -20,12 +20,17 @@ export const chance = (rng: RandomSource, share: number): boolean => rng.int(0, 
 export const range = (n: number): number[] => Array.from({ length: n }, (_, i) => i);
 
 /** Squares up, right, down and left of each square */
+const around = new Map<number, number[][]>();
 export function neighbours(w: number, h: number): number[][] {
-  return range(w * h).map((i) => {
+  const kept = around.get(w * 100 + h);
+  if (kept) return kept;
+  const made = range(w * h).map((i) => {
     const x = i % w;
     const y = Math.floor(i / w);
     return [y > 0 ? i - w : -1, x < w - 1 ? i + 1 : -1, y < h - 1 ? i + w : -1, x > 0 ? i - 1 : -1].filter((n) => n >= 0);
   });
+  around.set(w * 100 + h, made);
+  return made;
 }
 
 /** The same number for the same words, for a puzzle that everyone gets on the same day */

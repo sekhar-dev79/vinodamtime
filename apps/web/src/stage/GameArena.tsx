@@ -77,6 +77,10 @@ function drawMote(g: CanvasRenderingContext2D, kind: ParticleKind, m: Mote, t: n
   g.fill();
 }
 
+/** Set once a device has shown that it cannot draw everything in time. It holds until the page is closed. */
+const markSlow = () => { document.documentElement.dataset.light = '1'; };
+const isSlow = () => document.documentElement.dataset.light === '1';
+
 /** Drifting motes on one low-res canvas, capped near 30fps so physics-heavy boards keep the frame budget */
 const ArenaParticles: React.FC<{ mood: GameMood }> = ({ mood }) => {
   const ref = useRef<HTMLCanvasElement | null>(null);
@@ -89,6 +93,16 @@ const ArenaParticles: React.FC<{ mood: GameMood }> = ({ mood }) => {
     let motes: Mote[] = [];
     let raf = 0;
     let last = 0;
+    let before = 0;
+    let late = 0;
+    let seen = 0;
+    // While a finger is on the board, every bit of drawing time belongs to the game
+    let held = false;
+    const hold = () => { held = true; };
+    const free = () => { held = false; };
+    window.addEventListener('pointerdown', hold, { passive: true });
+    window.addEventListener('pointerup', free, { passive: true });
+    window.addEventListener('pointercancel', free, { passive: true });
 
     const resize = () => {
       canvas.width = canvas.clientWidth;
@@ -99,8 +113,20 @@ const ArenaParticles: React.FC<{ mood: GameMood }> = ({ mood }) => {
       );
     };
     const frame = (now: number) => {
+      // Frames that come late again and again mean the device has too much to draw
+      const gap = now - before;
+      before = now;
+      if (gap < 500) {
+        seen++;
+        if (gap > 26) late++;
+        if (seen === 150) {
+          if (late > 55) { markSlow(); g.clearRect(0, 0, canvas.width, canvas.height); return; }
+          seen = 0;
+          late = 0;
+        }
+      }
       raf = requestAnimationFrame(frame);
-      if (now - last < 31) return;
+      if (held || now - last < 31) return;
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const t = now / 1000;
@@ -122,8 +148,11 @@ const ArenaParticles: React.FC<{ mood: GameMood }> = ({ mood }) => {
 
     resize();
     window.addEventListener('resize', resize);
-    raf = requestAnimationFrame(frame);
+    if (!isSlow()) raf = requestAnimationFrame(frame);
     return () => {
+      window.removeEventListener('pointerdown', hold);
+      window.removeEventListener('pointerup', free);
+      window.removeEventListener('pointercancel', free);
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
     };

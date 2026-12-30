@@ -21,6 +21,8 @@ All Socket.IO connections require a valid session token (cookie or `auth.token`)
 | `game:resume` | Host | Resume paused game from exact state |
 | `game:cancel` | Host | Cancel game and execute configured refund policy |
 | `game:rematch` | Host | Return room to `CONFIGURING`/`LOBBY` preserving party & optional coins |
+| `draw:ink` | Drawer | Draw and Guess: new strokes for the current drawing. Checked, kept in memory for this turn only, and passed on to the others |
+| `draw:sheet` | Member | Draw and Guess: everything on the current drawing, for someone who has just come in or back |
 | `game:action` | Player | Submit move/action for secondary games (Tic-Tac-Toe, Connect Four, etc.) |
 | `jaldi:draw` | Host | Reveal next number from committed sequence (manual mode) |
 | `jaldi:calling-mode` | Host | Switch manual/auto or adjust validated speed / voice flag |

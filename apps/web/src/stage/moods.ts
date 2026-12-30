@@ -164,6 +164,15 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     howTo: ['Pick one of four answers. A right one is worth 100 points, and up to 50 more if you are quick.', 'Several right in a row add a bonus.', 'Once each: fifty-fifty takes away two wrong answers, and double or drop counts the next answer twice but costs 100 if you miss.'],
     reserve: 260,
   },
+  'draw-and-guess': {
+    scene: 'A clean sheet, a sharp pencil, and friends who all shout at once.',
+    edge: '#07202B', mid: '#0E5266', glow: '#1C97A8',
+    key: '#FFC94A', keyEdge: '#96670A', keyInk: '#2A1A00', accent: '#FF8FA3',
+    particles: 'dust', particleColors: ['#FFE3A0', '#BDF3FF'], pattern: 'dots',
+    music: { root: 50, scale: MOHANAM, tempo: 92, voice: 'pluck', density: 0.42, pulse: true },
+    howTo: ['One player draws a secret word. The others type what they think it is.', 'Quick guesses earn more, and the one drawing earns points for everybody who gets it.', 'No letters or numbers in the drawing.'],
+    reserve: 400,
+  },
   'maze-race': {
     scene: 'Torches lit. The stone walls have moved again.',
     edge: '#0B0E13', mid: '#252F3D', glow: '#6E4B2C',

@@ -61,3 +61,13 @@
 - Today's puzzles stand on the front page with a tick for the ones that are done. The first time at a puzzle goes to the "Fastest" ranks.
 - Three new badges.
 - Touching or dragging in a game no longer selects text, lifts pictures or opens a copy menu.
+
+### Draw and Guess, a real dice throw, and smoother games
+
+- New game: Draw and Guess. One player draws a secret word, and the others race to type what it is. Two to twelve players online with live strokes, two to eight around one phone, or alone with 50 pictures the computer draws. Words and guesses in English or Telugu.
+- In Ludo and in Snake & Ladder the die is thrown across the board. It tumbles, bounces, rolls and comes to rest on its number. Every player's dice now sit on the right.
+- One Path and Word Trails: the line glides after the finger, and a finger that cuts a corner no longer stops it.
+- The cube turns only the layer you hold, and a flick carries it on.
+- New materials for the mind games. Suns and moons light up their squares, clues grew larger, and digits and pieces fit their squares on every screen.
+- Puzzles are thought up in the background, so the largest ones no longer hold up the page.
+- Backgrounds rest while a finger is on the board, and stay still on phones that cannot keep up.

@@ -94,6 +94,13 @@ export const MATCH_OPTIONS: Partial<Record<GameId, ReadonlyArray<MatchOption>>> 
     { key: 'questionCount', label: 'Questions', choices: [{ value: 6, label: '6' }, { value: 10, label: '10' }, { value: 15, label: '15' }] },
     { key: 'answerSeconds', label: 'Time to answer', choices: [{ value: 20, label: '20 seconds' }, { value: 10, label: '10 seconds' }, { value: 30, label: '30 seconds' }] },
   ],
+  'draw-and-guess': [
+    { key: 'rounds', label: 'Everybody draws', choices: [{ value: 2, label: 'Twice' }, { value: 1, label: 'Once' }, { value: 3, label: 'Three times' }] },
+    { key: 'drawSeconds', label: 'Time to draw', choices: [{ value: 80, label: '80 seconds' }, { value: 50, label: '50 seconds' }, { value: 120, label: '2 minutes' }] },
+    { key: 'words', label: 'Words', choices: [{ value: 'mixed', label: 'Mixed' }, { value: 'easy', label: 'Easy' }, { value: 'hard', label: 'Hard' }] },
+    { key: 'language', label: 'Language', choices: [{ value: 'en', label: 'English' }, { value: 'te', label: 'Telugu' }] },
+    { key: 'hints', label: 'Letters', choices: YES_NO('Appear one by one', 'Stay hidden') },
+  ],
   'maze-race': [
     { key: 'size', label: 'Maze', choices: [{ value: 13, label: 'Medium' }, { value: 9, label: 'Small' }, { value: 17, label: 'Large' }, { value: 21, label: 'Huge' }] },
     { key: 'loops', label: 'Ways to the flag', choices: YES_NO('More than one', 'Only one') },

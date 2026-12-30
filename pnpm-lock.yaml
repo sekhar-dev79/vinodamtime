@@ -102,6 +102,9 @@ importers:
       '@vinodam/game-engine':
         specifier: workspace:*
         version: link:../../packages/game-engine
+      '@vinodam/game-draw-guess':
+        specifier: workspace:*
+        version: link:../../packages/games/draw-guess
       '@vinodam/game-jaldi-five':
         specifier: workspace:*
         version: link:../../packages/games/jaldi-five
@@ -235,6 +238,9 @@ importers:
       '@vinodam/game-engine':
         specifier: workspace:*
         version: link:../../packages/game-engine
+      '@vinodam/game-draw-guess':
+        specifier: workspace:*
+        version: link:../../packages/games/draw-guess
       '@vinodam/game-jaldi-five':
         specifier: workspace:*
         version: link:../../packages/games/jaldi-five
@@ -474,6 +480,18 @@ importers:
         version: link:../../fairness
 
   packages/games/connect-four:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/games/draw-guess:
     dependencies:
       '@vinodam/fairness':
         specifier: workspace:*

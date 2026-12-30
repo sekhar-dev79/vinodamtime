@@ -17,6 +17,7 @@ const OWN: Record<GameId, Array<SfxType | ImpactKind>> = {
   carrom: ['carrom-hit', 'carrom-wall', 'carrom-pocket'],
   'word-hunt': [],
   'quiz-battle': [],
+  'draw-and-guess': ['card-pair', 'card-flip', 'winner'],
   'maze-race': ['footstep', 'bump'],
   'battle-2048': ['tile-slide', 'tile-merge', 'winner'],
   chess: ['chess-move', 'chess-take', 'chess-castle'],

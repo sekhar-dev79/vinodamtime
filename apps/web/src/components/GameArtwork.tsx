@@ -14,6 +14,7 @@ const PALETTES: Record<GameId, { bg: string; fg: string; accent: string }> = {
   carrom: { bg: '#FEF3C7', fg: '#92400E', accent: '#1E293B' },
   'word-hunt': { bg: '#E0F2FE', fg: '#0369A1', accent: '#D97706' },
   'quiz-battle': { bg: '#FCE7F3', fg: '#9D174D', accent: '#0F766E' },
+  'draw-and-guess': { bg: '#FFF4DC', fg: '#7A3E00', accent: '#E5383B' },
   'maze-race': { bg: '#F1F5F9', fg: '#334155', accent: '#0284C7' },
   'battle-2048': { bg: '#FFEDD5', fg: '#9A3412', accent: '#EAB308' },
   chess: { bg: '#F5EFE6', fg: '#3E2723', accent: '#B45309' },
@@ -209,6 +210,15 @@ export const GameArtwork: React.FC<{ gameId: GameId; className?: string }> = ({ 
             <text x="90" y="54" textAnchor="middle" fill={p.fg} fontSize="26" fontWeight="900">?</text>
             <circle cx="58" cy="28" r="4" fill="#FACC15" />
             <circle cx="122" cy="68" r="4" fill="#34D399" />
+          </>
+        )}
+        {gameId === 'draw-and-guess' && (
+          <>
+            <rect x="36" y="12" width="92" height="70" rx="8" fill="#FFF" stroke={p.fg} strokeWidth="3" />
+            <path d="M50 66 C50 44 60 30 72 40 C80 47 70 58 64 50 C58 38 84 24 96 34 C104 42 100 58 112 62" stroke={p.accent} strokeWidth="4.5" strokeLinecap="round" fill="none" />
+            <circle cx="54" cy="28" r="6" fill="#FFD21F" />
+            <path d="M107 57 L134 26 L145 35 L118 66 L105 70 Z" fill="#1E88E5" stroke={p.fg} strokeWidth="3" strokeLinejoin="round" />
+            <path d="M134 26 L140 20 Q144 17 148 20 L151 23 Q154 27 150 30 L145 35 Z" fill="#F178B6" stroke={p.fg} strokeWidth="3" strokeLinejoin="round" />
           </>
         )}
         {gameId === 'maze-race' && (

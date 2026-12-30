@@ -29,7 +29,7 @@ const QUIZ_THEME_OPTIONS = QUIZ_THEME_IDS.map((id) => ({
 const LETTERS = ['A', 'B', 'C', 'D'] as const;
 const TOPICS: Record<string, string> = { india: 'India', festivals: 'Festivals', science: 'Science', sports: 'Sports', fun: 'Fun and general' };
 
-const TimeBar: React.FC<{ endsAt: number; seconds: number; now: () => number; urgent: boolean }> = ({ endsAt, seconds, now, urgent }) => {
+export const TimeBar: React.FC<{ endsAt: number; seconds: number; now: () => number; urgent: boolean }> = ({ endsAt, seconds, now, urgent }) => {
   const [left, setLeft] = useState(seconds);
   const clock = useRef(now);
   clock.current = now;
