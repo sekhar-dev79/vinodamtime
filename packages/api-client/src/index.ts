@@ -14,6 +14,7 @@ import type {
   PublicProfileDto,
   RankMetric,
   RankPeriod,
+  SiteStatsDto,
   RoomCoinConfig,
   RoomDto,
   RoomMode,
@@ -199,8 +200,12 @@ export class VinodamApiClient {
     return this.request('/me/delete', { method: 'POST', body: JSON.stringify({ password }) });
   }
 
-  getLeaderboard(q: { metric: RankMetric; period: RankPeriod; game?: GameId }): Promise<LeaderboardDto> {
-    return this.request(`/leaderboards?metric=${q.metric}&period=${q.period}${q.game ? `&game=${q.game}` : ''}`);
+  getLeaderboard(q: { metric: RankMetric; period: RankPeriod; game?: GameId; variant?: string }): Promise<LeaderboardDto> {
+    return this.request(`/leaderboards?metric=${q.metric}&period=${q.period}${q.game ? `&game=${q.game}` : ''}${q.variant ? `&variant=${encodeURIComponent(q.variant)}` : ''}`);
+  }
+
+  getSiteStats(days = 30): Promise<SiteStatsDto> {
+    return this.request(`/stats/site?days=${days}`);
   }
 
   getPlayer(username: string): Promise<PublicProfileDto> {

@@ -5,10 +5,12 @@ import { audioManager } from '@vinodam/audio';
 import { resolveEffectiveAppearance, SUPPORTED_LOCALES_META } from '@vinodam/config';
 import { Avatar, Button, cn, Dialog } from '@vinodam/ui';
 import { useT } from '../lib/i18n';
+import { countView } from '../lib/visits';
 import { useAppStore } from '../state/useAppStore';
 import { useProgress } from '../state/useProgress';
 import { BrandLogo } from './BrandLogo';
 import { CelebrationOverlay } from './CelebrationOverlay';
+import { DeveloperLine } from './DeveloperCredit';
 import { BadgeToaster } from './progress';
 import { ThemeGallery } from './ThemeGallery';
 
@@ -23,7 +25,7 @@ const NAV: ReadonlyArray<{ to: string; label: string; icon: LucideIcon; also?: s
 const FOOTER: ReadonlyArray<[string, ReadonlyArray<[string, string]>]> = [
   ['Play', [['/games', 'All games'], ['/rooms/create', 'Create a room'], ['/rooms/join', 'Join a room'], ['/offline', 'Without internet']]],
   ['You', [['/profile', 'Profile'], ['/badges', 'Badges'], ['/ranks', 'Ranks'], ['/settings', 'Settings']]],
-  ['Help', [['/how-to-play', 'How to play'], ['/faq', 'Questions'], ['/fairness', 'Check a game'], ['/contact', 'Contact'], ['/about', 'About'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]],
+  ['Help', [['/how-to-play', 'How to play'], ['/faq', 'Questions'], ['/fairness', 'Check a game'], ['/contact', 'Contact'], ['/about', 'About'], ['/stats', 'Site numbers'], ['/privacy', 'Privacy'], ['/terms', 'Terms']]],
 ];
 
 const ICON_BUTTON =
@@ -47,6 +49,8 @@ export const AppShell: React.FC = () => {
   const setInstallPrompt = useAppStore((s) => s.setInstallPrompt);
   const account = useProgress((s) => s.profile?.account);
   const [panel, setPanel] = useState<'theme' | 'language' | null>(null);
+
+  useEffect(() => countView(location.pathname), [location.pathname]);
 
   const isGameRoute =
     location.pathname.startsWith('/solo/') ||
@@ -185,6 +189,7 @@ export const AppShell: React.FC = () => {
               ))}
             </div>
           </div>
+          <DeveloperLine className="mx-auto max-w-6xl border-t border-[var(--vt-border)] px-4 py-4" />
         </footer>
       )}
 

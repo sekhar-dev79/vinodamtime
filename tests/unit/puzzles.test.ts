@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyBrainvitaMove, BRAINVITA_VARIANTS, createBrainvitaState, redoBrainvitaMove, solveBrainvita, undoBrainvitaMove, type BrainvitaCell } from '../../packages/games/brainvita/src/index.js';
+import { applyBrainvitaMove, BRAINVITA_VARIANTS, brainvitaSolution, createBrainvitaState, redoBrainvitaMove, solveBrainvita, undoBrainvitaMove, type BrainvitaCell } from '../../packages/games/brainvita/src/index.js';
 import {
   chordMinesweeperCell, createMinesweeperState, hintMinesweeper, minesweeper3BV, minesweeperNeighbors, revealMinesweeperCell, toggleMinesweeperFlag,
 } from '../../packages/games/minesweeper/src/index.js';
@@ -7,9 +7,13 @@ import { createSlidingPuzzleState, hintSlidingTile, slideTile } from '../../pack
 import { seededRng } from './helpers/rng.js';
 
 describe('brainvita', () => {
-  it.each(BRAINVITA_VARIANTS.map((v) => v.id))('%s can be solved down to one marble', (variant) => {
+  it.each(BRAINVITA_VARIANTS.map((v) => v.id))('finds a way home for a hint on %s', (variant) => {
     let s = createBrainvitaState(variant);
-    const moves = solveBrainvita(s.board, s.size, 4_000_000);
+    // The largest boards are too much to solve cold, so hints follow the written solution there until few marbles are left
+    const written = brainvitaSolution(variant);
+    const cold = s.size <= 7 && !['square6'].includes(variant);
+    for (const m of cold ? [] : written.slice(0, written.length - 14)) s = applyBrainvitaMove(s, m);
+    const moves = solveBrainvita(s.board, s.size, 4_000_000, s.tri);
     expect(Array.isArray(moves)).toBe(true);
     for (const m of moves as Exclude<typeof moves, string>) s = applyBrainvitaMove(s, m);
     expect(s).toMatchObject({ marblesLeft: 1, won: true, completed: true });

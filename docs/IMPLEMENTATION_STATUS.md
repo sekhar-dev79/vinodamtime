@@ -12,7 +12,8 @@ Last updated after live build, automated test verification, and browser QA pass.
 | Frontend (`apps/web`): PWA, 15 game themes, 6 ticket themes | Completed | Verified live on desktop (1280×800) and mobile (390×844) with zero console errors and zero overflow |
 | Standalone Admin Console (`apps/admin`) | Completed | Vite build passes; RBAC login & overview endpoint connected |
 | Secondary Playable Games (Tic-Tac-Toe, Connect Four, Memory Match, Number Rush, Color Rush, Reaction Battle) | Completed | Solo/offline playable; Tic-Tac-Toe & Connect Four also wired into online private rooms |
-| All 20 games | Completed | Solo or on one device; 12 of them also online |
+| All 26 games | Completed | Solo or on one device; 17 of them also online |
+| Public site numbers (`/stats`) | Completed | Daily counts without cookies, stored addresses or outside services |
 | Accounts, profiles, badges, ranks | Completed | Username and password, recovery code instead of email; tested on memory storage and MongoDB |
 | Automated Tests (Unit, Property-Based, Statistical, Integration) | Completed | `17/17` unit/property/statistical tests pass; `2/2` real HTTP+Socket.IO multiplayer integration & concurrency tests pass |
 | Browser Visual & Functional QA | Completed | Verified Home, Telugu switch, Guest Profile, Create Room, QR Code, Configure Jaldi Five, Equal Split, Host 1–90 board, Pause/Resume, Mobile 3×9 ticket & bottom nav; 6 minor visual polish fixes applied |

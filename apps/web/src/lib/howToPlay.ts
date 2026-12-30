@@ -64,7 +64,7 @@ export const HOW_TO_PLAY: Record<GameId, { goal: string; steps: string[] }> = {
   },
   brainvita: {
     goal: 'Clear the board until one marble is left.',
-    steps: ['Jump a marble over its neighbour into an empty hole. The one you jumped is removed.', 'Jumps go up, down or sideways, never on a slant.', 'The best finish leaves the last marble in the middle.'],
+    steps: ['Jump a marble over its neighbour into an empty hole. The one you jumped is removed.', 'Jumps go up, down or sideways. Only on the triangle boards they also go along the slant.', 'The best finish leaves the last marble in the middle.', 'The clock runs from your first look. Solve a board quickly and you can be the fastest in the ranks.'],
   },
   minesweeper: {
     goal: 'Open every square that has no mine.',
@@ -101,6 +101,62 @@ export const HOW_TO_PLAY: Record<GameId, { goal: string; steps: string[] }> = {
   'maze-race': {
     goal: 'Be first to reach the way out.',
     steps: ['Swipe, or use the arrow keys, to run.', 'You run on until the path gives you a choice.', 'Everyone gets the same maze.'],
+  },
+  'nine-mens-morris': {
+    goal: 'Bring your rival down to two men, or leave them with no move.',
+    steps: [
+      'Take turns to put your men on the points, one at a time.',
+      'Three in a row along a line make a mill. Each time you close one, take a rival man that is not in a mill itself.',
+      'When every man is down, slide one along a line to the next free point.',
+      'With only three men left you may fly to any free point.',
+    ],
+  },
+  reversi: {
+    goal: 'Have the most discs of your colour when nobody can move.',
+    steps: [
+      'Place a disc so that rival discs lie in a straight line between it and another of yours. They all turn over.',
+      'If you have no such move, your turn passes.',
+      'Corners can never be turned back. Stay off the squares beside an empty one.',
+    ],
+  },
+  'vamana-guntalu': {
+    goal: 'Win more seeds than your rival.',
+    steps: [
+      'Lift all the seeds from one of your pits and drop them one by one in the pits that follow, round the board.',
+      'When your hand is empty, lift the next pit and go on.',
+      'If the next pit is empty, you win the seeds in the pit after it, and your turn is over.',
+      'A pit that reaches exactly four goes to the player whose side it is on.',
+      'Houses play it differently. You can switch the rule of four off, or play Kalah, which has a store at each end.',
+    ],
+  },
+  'last-card': {
+    goal: 'Be first to play every card in your hand.',
+    steps: [
+      'Play a card that matches the top one by suit or by number. A wild card fits anything, and you choose the suit.',
+      'If nothing fits, draw one. If that one fits, you may play it.',
+      'Skip passes over the next player, Turn changes direction, and Plus two makes the next player draw two.',
+      'Tap “Last card!” before you play your second to last card, or you draw two.',
+      'You may play a Plus four while you hold the suit in play, but if the next player challenges you, you draw the four.',
+    ],
+  },
+  '8-ball-pool': {
+    goal: 'Pot all your balls, then the eight.',
+    steps: [
+      'Drag round the table to aim. Pull the cue back on the power bar and let go to shoot.',
+      'After the break, the first ball you pot decides your group: solids (1 to 7) or stripes (9 to 15).',
+      'Pot one of yours and you shoot again.',
+      'Hit your own ball first, and make sure something reaches a cushion or a pocket. Otherwise your rival may put the white ball anywhere.',
+      'Pot the eight too early, or lose the white ball with it, and you lose.',
+    ],
+  },
+  'magic-cube': {
+    goal: 'Make every side of the cube one colour.',
+    steps: [
+      'Drag across the cube to turn a layer. Drag beside it to look round.',
+      'The middle of each side never moves, so it tells you which colour belongs there.',
+      'Work in layers: the bottom first, then the middle, then the top.',
+      'Stuck? A hint shows the next turn, and Learn solves the whole cube in front of you.',
+    ],
   },
   'battle-2048': {
     goal: 'Join equal tiles until you make the big one.',

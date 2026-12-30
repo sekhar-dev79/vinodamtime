@@ -62,7 +62,13 @@ export type GameId =
   | 'sudoku'
   | 'brainvita'
   | 'minesweeper'
-  | 'sliding-puzzle';
+  | 'sliding-puzzle'
+  | 'nine-mens-morris'
+  | 'reversi'
+  | 'vamana-guntalu'
+  | 'last-card'
+  | '8-ball-pool'
+  | 'magic-cube';
 
 export type GameCategory = 'traditional' | 'strategy' | 'puzzle' | 'brain' | 'quick' | 'party';
 
@@ -632,7 +638,7 @@ export interface PublicProfileDto {
   stats: PlayerStatsDto;
 }
 
-export type RankMetric = 'xp' | 'plays' | 'wins' | 'time' | 'streak' | 'online';
+export type RankMetric = 'xp' | 'plays' | 'wins' | 'time' | 'streak' | 'online' | 'fast';
 export type RankPeriod = 'all' | 'week';
 
 export interface RankRowDto {
@@ -642,8 +648,34 @@ export interface RankRowDto {
   value: number;
 }
 
+/** One day of the site, as counts only */
+export interface SiteDayDto {
+  day: string;
+  views: number;
+  visitors: number;
+  plays: number;
+}
+
+export interface SiteStatsDto {
+  /** Oldest first, with quiet days filled in */
+  days: SiteDayDto[];
+  /** Since counting began */
+  total: { since: string; views: number; visitors: number; plays: number };
+  /** Over the days asked for, most first */
+  pages: Array<{ page: string; views: number }>;
+  games: Array<{ gameId: GameId; plays: number }>;
+  devices: { phone: number; tablet: number; computer: number };
+  players: number;
+  /** Seen in the last five minutes */
+  now: number;
+}
+
 export interface LeaderboardDto {
   metric: RankMetric;
+  /** Which setup the times are for, when ranking by speed */
+  variant?: string | null;
+  /** Setups of this game that somebody has a time for */
+  variants?: string[];
   period: RankPeriod;
   gameId: GameId | null;
   rows: RankRowDto[];

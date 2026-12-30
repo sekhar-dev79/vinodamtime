@@ -22,6 +22,12 @@ const PALETTES: Record<GameId, { bg: string; fg: string; accent: string }> = {
   brainvita: { bg: '#ECFDF5', fg: '#065F46', accent: '#D97706' },
   minesweeper: { bg: '#F1F5F9', fg: '#1E293B', accent: '#DC2626' },
   'sliding-puzzle': { bg: '#FFF7ED', fg: '#C2410C', accent: '#0F766E' },
+  'nine-mens-morris': { bg: '#F3EEE3', fg: '#5B4A2F', accent: '#0F766E' },
+  reversi: { bg: '#E7F6EF', fg: '#0F5F45', accent: '#111827' },
+  'vamana-guntalu': { bg: '#FFF3E0', fg: '#8A3B12', accent: '#D97706' },
+  'last-card': { bg: '#F3ECFF', fg: '#5B21B6', accent: '#E11D48' },
+  '8-ball-pool': { bg: '#E6F1FB', fg: '#0B3B66', accent: '#F59E0B' },
+  'magic-cube': { bg: '#EEF1FF', fg: '#1E2A5A', accent: '#F59E0B' },
 };
 
 export const GameArtwork: React.FC<{ gameId: GameId; className?: string }> = ({ gameId, className = 'h-24 w-full' }) => {
@@ -309,6 +315,66 @@ export const GameArtwork: React.FC<{ gameId: GameId; className?: string }> = ({ 
             <text x="90" y="54" textAnchor="middle" fontSize="15">🚩</text>
             <circle cx="90" cy="72" r="6" fill="#0F172A" />
           </>
+        )}
+        {gameId === 'nine-mens-morris' && (
+          <g fill="none" stroke={p.fg} strokeWidth="2.6" strokeLinejoin="round">
+            <rect x="54" y="12" width="72" height="72" /><rect x="66" y="24" width="48" height="48" /><rect x="78" y="36" width="24" height="24" />
+            <path d="M90 12v24M90 60v24M54 48h24M102 48h24" />
+            {[[54, 12, 0], [90, 12, 0], [126, 12, 0], [90, 36, 1], [102, 48, 1], [66, 72, 0], [90, 84, 1], [78, 60, 1]].map(([x, y, d], i) => (
+              <circle key={i} cx={x} cy={y} r="6.6" fill={d ? '#1F2937' : '#FBF4E2'} stroke={d ? '#0B1220' : '#8B6B34'} strokeWidth="1.8" />
+            ))}
+          </g>
+        )}
+        {gameId === 'reversi' && (
+          <>
+            <rect x="50" y="8" width="80" height="80" rx="7" fill="#15795A" stroke={p.fg} strokeWidth="3" />
+            <path d="M70 8v80M90 8v80M110 8v80M50 28h80M50 48h80M50 68h80" stroke="#0B4A37" strokeWidth="1.6" />
+            {[[80, 38, 1], [100, 38, 0], [80, 58, 0], [100, 58, 0], [120, 58, 0], [60, 38, 1], [100, 18, 1], [80, 78, 1]].map(([x, y, w], i) => (
+              <circle key={i} cx={x} cy={y} r="7.6" fill={w ? '#FBFAF3' : '#171C1A'} stroke={w ? '#C9C6B6' : '#000'} strokeWidth="1.2" />
+            ))}
+          </>
+        )}
+        {gameId === 'vamana-guntalu' && (
+          <>
+            <rect x="24" y="22" width="132" height="52" rx="26" fill="#9A4A1C" stroke="#5D260A" strokeWidth="3" />
+            {[0, 1, 2, 3, 4].map((c) => [0, 1].map((k) => <circle key={`${c}${k}`} cx={44 + c * 23} cy={37 + k * 22} r="8.4" fill="#6A2C0D" />))}
+            {[[41, 35], [46, 39], [44, 33], [66, 37], [69, 40], [88, 58], [92, 60], [90, 55], [94, 56], [114, 36], [134, 59], [138, 61], [137, 56], [65, 59]].map(([x, y], i) => (
+              <ellipse key={i} cx={x} cy={y} rx="2.7" ry="2.1" fill={i % 3 ? '#F7DDA5' : '#E8B65A'} stroke="#4A1D06" strokeWidth="0.6" />
+            ))}
+          </>
+        )}
+        {gameId === 'last-card' && (
+          <>
+            {[['#E5484D', -20, 60], ['#F2B705', -7, 78], ['#1F9D63', 7, 98], ['#2F7CE8', 20, 118]].map(([fill, turn, x], i) => (
+              <g key={i} transform={`rotate(${turn} ${x} 90)`}>
+                <rect x={(x as number) - 17} y="20" width="36" height="54" rx="6" fill="#fff" stroke="#1B1436" strokeWidth="2.2" />
+                <rect x={(x as number) - 13.5} y="23.5" width="29" height="47" rx="4" fill={fill as string} />
+                <text x={(x as number) + 1} y="54" textAnchor="middle" fontSize="20" fontWeight="900" fill="#fff">{['7', '3', '9', '1'][i]}</text>
+              </g>
+            ))}
+          </>
+        )}
+        {gameId === '8-ball-pool' && (
+          <>
+            <rect x="26" y="14" width="128" height="68" rx="9" fill="#6B3A17" />
+            <rect x="33" y="21" width="114" height="54" rx="3" fill="#1C6FB3" />
+            {[[33, 21], [90, 19], [147, 21], [33, 75], [90, 77], [147, 75]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="5" fill="#0A0F18" />)}
+            <path d="M40 60 L70 52" stroke="#E9C58B" strokeWidth="3" strokeLinecap="round" />
+            <circle cx="77" cy="50" r="5.4" fill="#fff" />
+            <circle cx="108" cy="42" r="8" fill="#14161B" /><circle cx="108" cy="42" r="4" fill="#fff" /><text x="108" y="44.6" textAnchor="middle" fontSize="7" fontWeight="900" fill="#14161B">8</text>
+            <circle cx="122" cy="56" r="5.4" fill="#F4B400" /><circle cx="126" cy="36" r="5.4" fill="#D8322E" />
+          </>
+        )}
+        {gameId === 'magic-cube' && (
+          <g stroke="#10152E" strokeWidth="2.4" strokeLinejoin="round">
+            {[0, 1, 2].map((a) => [0, 1, 2].map((b) => (
+              <React.Fragment key={`${a}${b}`}>
+                <path d={`M${90 + (a - b) * 12} ${10 + (a + b) * 7} l12 7 l-12 7 l-12 -7z`} fill={['#FFE14D', '#FFFFFF', '#FFE14D', '#FFE14D', '#FFE14D', '#FF8A3D', '#FFE14D', '#FFE14D', '#FFE14D'][a * 3 + b]} />
+                <path d={`M${54 + a * 12} ${31 + a * 7 + b * 14} l12 7 v14 l-12 -7z`} fill={['#E5484D', '#E5484D', '#1F9D63', '#E5484D', '#E5484D', '#E5484D', '#2F7CE8', '#E5484D', '#E5484D'][a * 3 + b]} />
+                <path d={`M${90 + a * 12} ${52 - a * 7 + b * 14} l12 -7 v14 l-12 7z`} fill={['#2F7CE8', '#2F7CE8', '#2F7CE8', '#FFFFFF', '#2F7CE8', '#2F7CE8', '#2F7CE8', '#2F7CE8', '#E5484D'][a * 3 + b]} />
+              </React.Fragment>
+            )))}
+          </g>
         )}
         {gameId === 'sliding-puzzle' && (
           <>

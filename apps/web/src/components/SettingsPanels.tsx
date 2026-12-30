@@ -37,11 +37,12 @@ const Slider: React.FC<{
 export const SoundSettings: React.FC = () => {
   const prefs = useAppStore((s) => s.preferences);
   const set = useAppStore((s) => s.setPreferences);
-  const { music, haptics, setStagePrefs } = useStagePrefs();
+  const { music, musicVolume, haptics, setStagePrefs } = useStagePrefs();
   return (
     <div className="space-y-4">
+      <Switch label="Game sounds" description="Dice, coins, pieces, buttons and results" checked={prefs.sfxEnabled} onChange={(v) => set({ sfxEnabled: v })} />
       <Slider
-        label="Volume"
+        label="Game sound volume"
         shown={`${Math.round(prefs.volume * 100)}%`}
         value={prefs.volume}
         min={0}
@@ -50,8 +51,8 @@ export const SoundSettings: React.FC = () => {
         onChange={(volume) => set({ volume })}
         onDone={() => audioManager.playSfx('coin')}
       />
-      <Switch label="Sound effects" description="Dice, pieces, tiles, buttons and results" checked={prefs.sfxEnabled} onChange={(v) => set({ sfxEnabled: v })} />
-      <Switch label="Music while playing" description="Every game has its own" checked={music && prefs.sfxEnabled} disabled={!prefs.sfxEnabled} onChange={(v) => setStagePrefs({ music: v })} />
+      <Switch label="Background music" description="Every game has its own tune" checked={music} onChange={(v) => setStagePrefs({ music: v })} />
+      <Slider label="Music volume" shown={`${Math.round(musicVolume * 100)}%`} value={musicVolume} min={0} max={1} step={0.05} onChange={(v) => setStagePrefs({ musicVolume: v })} />
       <Switch label="Vibration" description="On phones that support it" checked={haptics} onChange={(v) => setStagePrefs({ haptics: v })} />
       <Switch label="Voice calls numbers" description="In Jaldi Five, in your language" checked={prefs.voiceEnabled} onChange={(v) => set({ voiceEnabled: v })} />
       {prefs.voiceEnabled && (

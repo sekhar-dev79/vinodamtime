@@ -105,21 +105,36 @@ importers:
       '@vinodam/game-jaldi-five':
         specifier: workspace:*
         version: link:../../packages/games/jaldi-five
+      '@vinodam/game-last-card':
+        specifier: workspace:*
+        version: link:../../packages/games/last-card
       '@vinodam/game-ludo':
         specifier: workspace:*
         version: link:../../packages/games/ludo
       '@vinodam/game-maze-race':
         specifier: workspace:*
         version: link:../../packages/games/maze-race
+      '@vinodam/game-morris':
+        specifier: workspace:*
+        version: link:../../packages/games/morris
+      '@vinodam/game-pool':
+        specifier: workspace:*
+        version: link:../../packages/games/pool
       '@vinodam/game-quiz-battle':
         specifier: workspace:*
         version: link:../../packages/games/quiz-battle
+      '@vinodam/game-reversi':
+        specifier: workspace:*
+        version: link:../../packages/games/reversi
       '@vinodam/game-snake-and-ladder':
         specifier: workspace:*
         version: link:../../packages/games/snake-and-ladder
       '@vinodam/game-tic-tac-toe':
         specifier: workspace:*
         version: link:../../packages/games/tic-tac-toe
+      '@vinodam/game-vamana':
+        specifier: workspace:*
+        version: link:../../packages/games/vamana
       '@vinodam/game-word-hunt':
         specifier: workspace:*
         version: link:../../packages/games/word-hunt
@@ -217,15 +232,21 @@ importers:
       '@vinodam/game-connect-four':
         specifier: workspace:*
         version: link:../../packages/games/connect-four
-      '@vinodam/game-jaldi-five':
-        specifier: workspace:*
-        version: link:../../packages/games/jaldi-five
       '@vinodam/game-engine':
         specifier: workspace:*
         version: link:../../packages/game-engine
+      '@vinodam/game-jaldi-five':
+        specifier: workspace:*
+        version: link:../../packages/games/jaldi-five
+      '@vinodam/game-last-card':
+        specifier: workspace:*
+        version: link:../../packages/games/last-card
       '@vinodam/game-ludo':
         specifier: workspace:*
         version: link:../../packages/games/ludo
+      '@vinodam/game-magic-cube':
+        specifier: workspace:*
+        version: link:../../packages/games/magic-cube
       '@vinodam/game-maze-race':
         specifier: workspace:*
         version: link:../../packages/games/maze-race
@@ -235,15 +256,24 @@ importers:
       '@vinodam/game-minesweeper':
         specifier: workspace:*
         version: link:../../packages/games/minesweeper
+      '@vinodam/game-morris':
+        specifier: workspace:*
+        version: link:../../packages/games/morris
       '@vinodam/game-number-rush':
         specifier: workspace:*
         version: link:../../packages/games/number-rush
+      '@vinodam/game-pool':
+        specifier: workspace:*
+        version: link:../../packages/games/pool
       '@vinodam/game-quiz-battle':
         specifier: workspace:*
         version: link:../../packages/games/quiz-battle
       '@vinodam/game-reaction-battle':
         specifier: workspace:*
         version: link:../../packages/games/reaction-battle
+      '@vinodam/game-reversi':
+        specifier: workspace:*
+        version: link:../../packages/games/reversi
       '@vinodam/game-sliding-puzzle':
         specifier: workspace:*
         version: link:../../packages/games/sliding-puzzle
@@ -256,6 +286,9 @@ importers:
       '@vinodam/game-tic-tac-toe':
         specifier: workspace:*
         version: link:../../packages/games/tic-tac-toe
+      '@vinodam/game-vamana':
+        specifier: workspace:*
+        version: link:../../packages/games/vamana
       '@vinodam/game-word-hunt':
         specifier: workspace:*
         version: link:../../packages/games/word-hunt
@@ -458,7 +491,31 @@ importers:
         specifier: workspace:*
         version: link:../../shared-types
 
+  packages/games/last-card:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
   packages/games/ludo:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/games/magic-cube:
     dependencies:
       '@vinodam/fairness':
         specifier: workspace:*
@@ -500,11 +557,35 @@ importers:
         specifier: workspace:*
         version: link:../../fairness
 
+  packages/games/morris:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
   packages/games/number-rush:
     dependencies:
       '@vinodam/fairness':
         specifier: workspace:*
         version: link:../../fairness
+
+  packages/games/pool:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
 
   packages/games/quiz-battle:
     dependencies:
@@ -523,6 +604,18 @@ importers:
       '@vinodam/fairness':
         specifier: workspace:*
         version: link:../../fairness
+
+  packages/games/reversi:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
 
   packages/games/sliding-puzzle:
     dependencies:
@@ -549,6 +642,18 @@ importers:
         version: link:../../fairness
 
   packages/games/tic-tac-toe:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/games/vamana:
     dependencies:
       '@vinodam/fairness':
         specifier: workspace:*

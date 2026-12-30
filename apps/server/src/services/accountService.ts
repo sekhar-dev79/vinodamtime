@@ -275,11 +275,12 @@ export class AccountService {
 
   /* Ranks */
 
-  async leaderboard(q: { metric: RankMetric; period: RankPeriod; game?: GameId }, viewer: SessionRecord | null): Promise<LeaderboardDto> {
+  async leaderboard(q: { metric: RankMetric; period: RankPeriod; game?: GameId; variant?: string }, viewer: SessionRecord | null): Promise<LeaderboardDto> {
     const { metric, game } = q;
+    if (metric === 'fast') return this.fastest(game ?? 'brainvita', q.variant, viewer);
     const inGame = game && ['plays', 'wins', 'time', 'streak'].includes(metric) ? game : null;
     const period: RankPeriod = !inGame && ['xp', 'plays', 'wins', 'time'].includes(metric) ? q.period : 'all';
-    const field = { xp: 'xp', plays: 'plays', wins: 'wins', time: 'timeMs', streak: 'bestStreak', online: 'onlineWins' }[metric];
+    const field = { xp: 'xp', plays: 'plays', wins: 'wins', time: 'timeMs', streak: 'bestStreak', online: 'onlineWins', fast: '' }[metric];
     const query: RankQuery =
       period === 'week'
         ? { path: `week.${field}`, week: weekKey(new Date().toISOString().slice(0, 10)) }
@@ -289,6 +290,19 @@ export class AccountService {
         ? 0
         : Number(query.path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], u.stats) ?? 0);
 
+    return { metric, period, gameId: inGame, ...(await this.rows(query, read, viewer)) };
+  }
+
+  /** Best times in one game. Only the same setup can be compared, and help does not count. */
+  private async fastest(game: GameId, wanted: string | undefined, viewer: SessionRecord | null): Promise<LeaderboardDto> {
+    const variants = (await this.store.listBestVariants(game)).filter((v) => !/with (help|hints?)/.test(v) && (game !== 'brainvita' || v.endsWith('marbles')));
+    const variant = wanted && variants.includes(wanted) ? wanted : variants[0] ?? null;
+    if (!variant) return { metric: 'fast', period: 'all', gameId: game, variant: null, variants: [], rows: [], me: null };
+    const query: RankQuery = { path: `games.${game}.best.${variant}.value`, low: true };
+    return { metric: 'fast', period: 'all', gameId: game, variant, variants, ...(await this.rows(query, (u) => u.stats.games[game]?.best[variant]?.value ?? 0, viewer)) };
+  }
+
+  private async rows(query: RankQuery, read: (u: UserRecord) => number, viewer: SessionRecord | null): Promise<Pick<LeaderboardDto, 'rows' | 'me'>> {
     const top = await this.store.topUsers(query, RANK_ROWS);
     let rank = 0;
     const rows = top.map((u, i): RankRowDto => {
@@ -301,7 +315,7 @@ export class AccountService {
     const me = user && user.showOnRanks && mine > 0
       ? { rank: (await this.store.countUsersAbove(query, mine)) + 1, player: this.toPublic(user), xp: user.stats.xp, value: mine }
       : null;
-    return { metric, period, gameId: inGame, rows, me };
+    return { rows, me };
   }
 
   /* Shapes */

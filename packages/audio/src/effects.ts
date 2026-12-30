@@ -287,6 +287,31 @@ export const EFFECTS = {
   rub: (k) => { [0, 0.075, 0.15].forEach((at, i) => k.noise({ f: i % 2 ? 1500 : 1100, to: i % 2 ? 1000 : 1600, q: 1.2, at, dur: 0.05, level: 0.24, attack: 0.018 })); },
   'pen-wrong': (k) => { k.noise({ f: 1900, to: 1200, q: 1.4, dur: 0.07, level: 0.3 }); k.bar(233, 0.03, 0.4, 0.16); k.bar(220, 0.12, 0.36, 0.24); },
   'unit-done': (k) => { [G5, A5, C6, E6].forEach((f, i) => k.bar(f, i * 0.05, 0.24, 0.32)); },
+  /* Nine Men's Morris, Reversi, Vamana Guntalu */
+  peg: (k) => { k.wood(420, 0, 0.44, 0.07); },
+  'peg-slide': (k) => { k.noise({ f: 600, to: 900, q: 1.3, dur: 0.12, level: 0.2, attack: 0.02 }); k.wood(400, 0.12, 0.4, 0.07); },
+  'peg-take': (k) => { k.wood(620, 0, 0.4, 0.05); k.wood(380, 0.2, 0.26, 0.06); },
+  mill: (k) => { [392, 494, 587.3].forEach((f, i) => k.bar(f, 0.06 + i * 0.08, 0.3, 0.4)); },
+  'stone-place': (k) => { k.plastic(520, 0, 0.42, 0.05); k.wood(330, 0, 0.26, 0.06); },
+  'stone-flip': (k) => { k.plastic(760, 0, 0.24, 0.035); },
+  seed: (k) => { k.wood(900, 0, 0.24, 0.03); },
+  'seed-lift': (k) => { for (let i = 0; i < 4; i++) k.wood(rnd(800, 1300), i * 0.035, 0.14, 0.025); },
+  'seed-take': (k) => { for (let i = 0; i < 6; i++) k.wood(rnd(700, 1300), i * 0.04, 0.2, 0.03); k.bar(G5, 0.14, 0.2, 0.3); },
+
+  /* Last Card */
+  'play-card': (k) => { k.noise({ f: 2300, to: 4000, q: 0.9, dur: 0.05, level: 0.3, attack: 0.012 }); k.thud(210, 0.08, 0.2, 0.04); k.noise({ f: 1500, q: 0.7, at: 0.08, dur: 0.03, level: 0.4 }); },
+  'draw-card': (k) => { k.noise({ f: 1900, to: 4400, q: 0.9, dur: 0.09, level: 0.3, attack: 0.02 }); },
+  shuffle: (k) => { for (let i = 0; i < 18; i++) k.noise({ f: 2200 + (i % 5) * 180, q: 0.9, at: i * 0.045, dur: 0.02, level: 0.24 }); },
+  'last-call': (k) => { k.horn(659.3, 0, 0.13, 0.05, 0.1); k.horn(880, 0.13, 0.15, 0.16, 0.25); },
+  'wild-card': (k) => { [C5, E5, G5, C6, E6].forEach((f, i) => k.bell(f, i * 0.045, 0.16, 0.5)); },
+  'cards-hit': (k) => { k.thud(150, 0, 0.5, 0.16); [494, 440, 370].forEach((f, i) => k.bar(f, 0.05 + i * 0.09, 0.26, 0.25)); },
+
+  /* The cube */
+  'cube-turn': (k) => { k.noise({ f: 1300, to: 2100, q: 1.1, dur: 0.09, level: 0.2, attack: 0.02 }); k.plastic(1100, 0.09, 0.26, 0.03); },
+  'cube-stage': (k) => { k.bar(E5, 0, 0.24, 0.25); k.bar(A5, 0.09, 0.28, 0.4); },
+
+  'pool-cue': (k) => { k.wood(900, 0, 0.5, 0.05); },
+  popper: (k) => { k.pop(180, 0, 0.7, 0.08); k.noise({ f: 2400, to: 900, q: 0.6, dur: 0.18, level: 0.5 }); for (let i = 0; i < 10; i++) k.noise({ f: rnd(3000, 7000), at: 0.2 + i * 0.05, dur: 0.02, level: 0.08 }); },
   hint: (k) => { k.bell(A5, 0, 0.16, 0.4); k.bell(E6, 0.09, 0.18, 0.7); },
 } as const satisfies Record<string, (k: SoundKit) => void>;
 

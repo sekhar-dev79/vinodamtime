@@ -61,7 +61,21 @@ export interface RankQuery {
   path: string;
   /** Only players who have played in this week */
   week?: string;
+  /** Smaller is better, for times */
+  low?: boolean;
 }
+
+export interface SiteDayRecord {
+  day: string;
+  views: number;
+  visitors: number;
+  plays: number;
+  pages: Record<string, number>;
+  games: Record<string, number>;
+  devices: Record<string, number>;
+  since?: string;
+}
+export interface SiteCount { views?: number; visitors?: number; plays?: number; page?: string; game?: string; device?: string }
 
 export interface RoomRecord {
   roomCode: string;
@@ -188,6 +202,19 @@ export interface DataStore {
   topUsers(q: RankQuery, limit: number): Promise<UserRecord[]>;
   /** How many ranked players have a higher number than this */
   countUsersAbove(q: RankQuery, value: number): Promise<number>;
+
+  countUsers(): Promise<number>;
+  /** The setups of a game that somebody has a best time for */
+  listBestVariants(gameId: GameId): Promise<string[]>;
+
+  // Site numbers
+  addSiteCount(day: string, n: SiteCount): Promise<void>;
+  /** True the first time a key is seen */
+  markVisitor(key: string): Promise<boolean>;
+  /** A random value that lives for one day, so yesterday's keys can never be matched with today's */
+  daySalt(day: string, fresh: string): Promise<string>;
+  /** `day` may be 'total' */
+  listSiteDays(days: readonly string[]): Promise<SiteDayRecord[]>;
 
   // Rooms
   createRoom(room: RoomRecord): Promise<void>;
@@ -359,19 +386,54 @@ export class MemoryDataStore implements DataStore {
       .slice(0, opts.limit)
       .map((p) => this.clone(p));
   }
-  private ranked({ path, week }: RankQuery): Array<{ user: UserRecord; value: number }> {
+  private ranked({ path, week, low }: RankQuery): Array<{ user: UserRecord; value: number }> {
     const read = (u: UserRecord) => Number(path.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], u.stats) ?? 0);
     return [...this.users.values()]
       .filter((u) => u.showOnRanks && (!week || u.stats.week.key === week))
       .map((user) => ({ user, value: read(user) }))
       .filter((r) => r.value > 0)
-      .sort((a, b) => b.value - a.value || b.user.stats.xp - a.user.stats.xp || a.user.createdAt.localeCompare(b.user.createdAt));
+      .sort((a, b) => (low ? a.value - b.value : b.value - a.value) || b.user.stats.xp - a.user.stats.xp || a.user.createdAt.localeCompare(b.user.createdAt));
   }
   async topUsers(q: RankQuery, limit: number): Promise<UserRecord[]> {
     return this.ranked(q).slice(0, limit).map((r) => this.clone(r.user));
   }
   async countUsersAbove(q: RankQuery, value: number): Promise<number> {
-    return this.ranked(q).filter((r) => r.value > value).length;
+    return this.ranked(q).filter((r) => (q.low ? r.value < value : r.value > value)).length;
+  }
+  async countUsers(): Promise<number> {
+    return this.users.size;
+  }
+  async listBestVariants(gameId: GameId): Promise<string[]> {
+    return [...new Set([...this.users.values()].filter((u) => u.showOnRanks).flatMap((u) => Object.keys(u.stats.games[gameId]?.best ?? {})))];
+  }
+
+  private siteDays = new Map<string, SiteDayRecord>();
+  private visitors = new Set<string>();
+  private salts = new Map<string, string>();
+  async addSiteCount(day: string, n: SiteCount): Promise<void> {
+    for (const d of [day, 'total']) {
+      const rec = this.siteDays.get(d) ?? { day: d, views: 0, visitors: 0, plays: 0, pages: {}, games: {}, devices: {}, since: day };
+      rec.views += n.views ?? 0;
+      rec.visitors += n.visitors ?? 0;
+      rec.plays += n.plays ?? 0;
+      if (n.page) rec.pages[n.page] = (rec.pages[n.page] ?? 0) + 1;
+      if (n.game) rec.games[n.game] = (rec.games[n.game] ?? 0) + 1;
+      if (n.device) rec.devices[n.device] = (rec.devices[n.device] ?? 0) + 1;
+      this.siteDays.set(d, rec);
+    }
+  }
+  async markVisitor(key: string): Promise<boolean> {
+    if (this.visitors.has(key)) return false;
+    this.visitors.add(key);
+    return true;
+  }
+  async daySalt(day: string, fresh: string): Promise<string> {
+    if (!this.salts.has(day)) this.salts.clear();
+    if (!this.salts.has(day)) this.salts.set(day, fresh);
+    return this.salts.get(day)!;
+  }
+  async listSiteDays(days: readonly string[]): Promise<SiteDayRecord[]> {
+    return days.flatMap((d) => (this.siteDays.has(d) ? [this.clone(this.siteDays.get(d)!)] : []));
   }
 
   async createRoom(room: RoomRecord): Promise<void> {
@@ -691,18 +753,56 @@ export class MongoDataStore implements DataStore {
       .lean<Array<Record<string, unknown>>>();
     return docs.map(({ _id, __v, ...d }) => ({ ...(d as unknown as PlayRecord), playedAt: (d.playedAt as Date).toISOString() }));
   }
-  private rankFilter({ path, week }: RankQuery, above: number): Record<string, unknown> {
-    return { showOnRanks: true, [`stats.${path}`]: { $gt: above }, ...(week ? { 'stats.week.key': week } : {}) };
+  private rankFilter({ path, week, low }: RankQuery, bar: number): Record<string, unknown> {
+    return { showOnRanks: true, [`stats.${path}`]: low && bar > 0 ? { $lt: bar, $gt: 0 } : { $gt: bar }, ...(week ? { 'stats.week.key': week } : {}) };
   }
   async topUsers(q: RankQuery, limit: number): Promise<UserRecord[]> {
     const docs = await Models.User.find(this.rankFilter(q, 0))
-      .sort({ [`stats.${q.path}`]: -1, 'stats.xp': -1, createdAt: 1 })
+      .sort({ [`stats.${q.path}`]: q.low ? 1 : -1, 'stats.xp': -1, createdAt: 1 })
       .limit(limit)
       .lean<Array<Record<string, unknown>>>();
     return docs.map((d) => this.mapUser(d));
   }
   async countUsersAbove(q: RankQuery, value: number): Promise<number> {
     return Models.User.countDocuments(this.rankFilter(q, value));
+  }
+  async countUsers(): Promise<number> {
+    return Models.User.estimatedDocumentCount();
+  }
+  async listBestVariants(gameId: GameId): Promise<string[]> {
+    const rows = await Models.User.aggregate<{ _id: string }>([
+      { $match: { showOnRanks: true, [`stats.games.${gameId}.best`]: { $exists: true } } },
+      { $project: { best: { $objectToArray: `$stats.games.${gameId}.best` } } },
+      { $unwind: '$best' },
+      { $group: { _id: '$best.k', n: { $sum: 1 } } },
+      { $sort: { n: -1 } },
+      { $limit: 60 },
+    ]);
+    return rows.map((r) => r._id);
+  }
+
+  async addSiteCount(day: string, n: SiteCount): Promise<void> {
+    const inc: Record<string, number> = {};
+    for (const k of ['views', 'visitors', 'plays'] as const) if (n[k]) inc[k] = n[k]!;
+    if (n.page) inc[`pages.${n.page}`] = 1;
+    if (n.game) inc[`games.${n.game}`] = 1;
+    if (n.device) inc[`devices.${n.device}`] = 1;
+    await Models.SiteDay.bulkWrite([day, 'total'].map((d) => ({ updateOne: { filter: { day: d }, update: { $inc: inc, $setOnInsert: { since: day } }, upsert: true } })), { ordered: false });
+  }
+  async markVisitor(key: string): Promise<boolean> {
+    const res = await Models.SiteVisitor.updateOne({ key }, { $setOnInsert: { key, at: new Date() } }, { upsert: true });
+    return res.upsertedCount > 0;
+  }
+  async daySalt(day: string, fresh: string): Promise<string> {
+    const doc = await Models.SiteSalt.findOneAndUpdate({ day }, { $setOnInsert: { day, salt: fresh, at: new Date() } }, { upsert: true, new: true }).lean<{ salt: string }>();
+    return doc!.salt;
+  }
+  async listSiteDays(days: readonly string[]): Promise<SiteDayRecord[]> {
+    const docs = await Models.SiteDay.find({ day: { $in: [...days] } }).lean<Array<Record<string, unknown>>>();
+    return docs.map((d) => ({
+      day: String(d.day), views: Number(d.views ?? 0), visitors: Number(d.visitors ?? 0), plays: Number(d.plays ?? 0), since: d.since as string | undefined,
+      pages: (d.pages as Record<string, number>) ?? {}, games: (d.games as Record<string, number>) ?? {}, devices: (d.devices as Record<string, number>) ?? {},
+    }));
   }
 
   async createRoom(room: RoomRecord): Promise<void> {

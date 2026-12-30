@@ -235,7 +235,25 @@ AdminAuditLogSchema.index({ createdAt: -1 });
 const m = (name: string, schema: Schema): Model<any> =>
   (mongoose.models[name] as Model<any> | undefined) ?? mongoose.model<any>(name, schema);
 
+/** One document for each day, and one called 'total'. Only counts, never who. */
+const SiteDaySchema = new Schema({
+  day: { type: String, required: true, unique: true },
+  views: { type: Number, default: 0 },
+  visitors: { type: Number, default: 0 },
+  plays: { type: Number, default: 0 },
+  pages: { type: Schema.Types.Mixed, default: {} },
+  games: { type: Schema.Types.Mixed, default: {} },
+  devices: { type: Schema.Types.Mixed, default: {} },
+  since: { type: String },
+}, { minimize: false });
+/** Remembers for a day that a browser was counted. The key cannot be turned back into an address. */
+const SiteVisitorSchema = new Schema({ key: { type: String, required: true, unique: true }, at: { type: Date, default: Date.now, expires: 2 * 24 * 3600 } });
+const SiteSaltSchema = new Schema({ day: { type: String, required: true, unique: true }, salt: { type: String, required: true }, at: { type: Date, default: Date.now, expires: 2 * 24 * 3600 } });
+
 export const Models = {
+  SiteDay: m('SiteDay', SiteDaySchema),
+  SiteVisitor: m('SiteVisitor', SiteVisitorSchema),
+  SiteSalt: m('SiteSalt', SiteSaltSchema),
   User: m('User', UserSchema),
   Play: m('Play', PlaySchema),
   GuestSession: m('GuestSession', GuestSessionSchema),

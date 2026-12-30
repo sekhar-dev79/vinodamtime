@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 import {
   ArrowLeft,
   Flame,
+  GraduationCap,
   LogOut,
   Maximize2,
+  Music,
   Minimize2,
   Pause,
   Play,
@@ -26,6 +28,7 @@ import { loadGameRecord, useProgress, type PlayOutcome } from '../state/useProgr
 import { useStage } from './GameStage';
 import { GAME_MOODS } from './moods';
 import { useStagePrefs } from './useStagePrefs';
+import { CHEER_MS, WinnerCheer } from './WinnerCheer';
 
 export interface MatchResult {
   kind: PlayKind;
@@ -49,7 +52,9 @@ export interface GameScreenProps {
   showClock?: boolean;
   /** Set once the match has ended */
   result: MatchResult | null;
-  /** How long the finished board stays in view before the result card */
+  /** A whole game played step by step. `start` begins a game of your own. */
+  learn?: (start: () => void) => React.ReactNode;
+  /** How long the last move needs before the winner is cheered */
   revealDelayMs?: number;
   onRestart: () => void;
   children: React.ReactNode;
@@ -69,6 +74,14 @@ export const HudButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> 
     )}
     {...props}
   />
+);
+
+/** A note, with a line through it when the music is off */
+export const MusicIcon: React.FC<{ on: boolean }> = ({ on }) => (
+  <span className="relative inline-flex">
+    <Music className={cn('h-5 w-5', !on && 'opacity-60')} />
+    {!on && <span className="absolute left-1/2 top-1/2 h-[2px] w-7 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-full bg-current" />}
+  </span>
 );
 
 const StageClock: React.FC = () => {
@@ -110,7 +123,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   sameDevice = false,
   showClock = true,
   result,
-  revealDelayMs = 1300,
+  learn,
+  revealDelayMs = 900,
   onRestart,
   children,
 }) => {
@@ -121,9 +135,12 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const triggerCelebration = useAppStore((s) => s.triggerCelebration);
   const sfxEnabled = useAppStore((s) => s.preferences.sfxEnabled);
   const setPreferences = useAppStore((s) => s.setPreferences);
+  const sessionAvatar = useAppStore((s) => s.session?.avatarId);
+  const myAvatar = useProgress((s) => s.profile?.account.avatarId) ?? sessionAvatar;
   const { music, haptics, autoFullscreen, setStagePrefs } = useStagePrefs();
 
   const [showResult, setShowResult] = useState(false);
+  const [cheering, setCheering] = useState(false);
   const [outcome, setOutcome] = useState<PlayOutcome | null>(null);
   const [record, setRecord] = useState(() => loadGameRecord(gameId));
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -142,6 +159,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     if (!over || !final) {
       recordedRef.current = false;
       setShowResult(false);
+      setCheering(false);
       return undefined;
     }
     stage.finish();
@@ -166,12 +184,20 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         playedAt: new Date().toISOString(),
       });
     }
-    const t = setTimeout(() => {
+    // The last move is seen, then the winner is cheered on the board, and only then the result comes in
+    const card = setTimeout(() => {
+      setCheering(false);
       setShowResult(true);
+    }, revealDelayMs + CHEER_MS);
+    const t = setTimeout(() => {
+      setCheering(true);
       audioManager.playSfx(final.kind === 'win' ? 'fanfare' : final.kind === 'loss' ? 'defeat' : 'complete');
       if (final.kind === 'win' || final.kind === 'done') triggerCelebration();
     }, revealDelayMs);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(card);
+    };
     // Runs on the over/not-over edge only; everything else is read at that moment
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over]);
@@ -206,6 +232,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   }, [phase]);
 
   const setSound = (on: boolean) => setPreferences({ sfxEnabled: on });
+  const setMusic = (on: boolean) => setStagePrefs({ music: on });
   const toggleFullscreen = stage.toggleFullscreen;
 
   useEffect(() => {
@@ -217,6 +244,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         else if (phase === 'paused') stage.play();
       } else if (key === 'm') {
         setSound(!sfxEnabled);
+      } else if (key === 'n') {
+        setMusic(!music);
       } else if (key === 'f' && canFullscreen) {
         toggleFullscreen();
       }
@@ -228,6 +257,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const startFresh = () => {
     onRestart();
     setShowResult(false);
+    setCheering(false);
     stage.play({ fresh: true });
   };
   const openSetup = () => {
@@ -236,12 +266,13 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     stage.toTitle();
   };
 
+  const lesson = phase === 'learn' && learn;
   const frozen = phase === 'title' || phase === 'paused' || showResult;
   const best = record?.best[variantKey(variant)];
 
   // React 18 has no typed `inert`; it keeps focus and taps out of the board while a menu is open
   useEffect(() => {
-    boardRef.current?.toggleAttribute('inert', phase !== 'playing');
+    boardRef.current?.toggleAttribute('inert', phase !== 'playing' && phase !== 'learn');
   }, [phase]);
 
   return (
@@ -251,14 +282,18 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         aria-hidden={frozen}
       >
         <header className={cn('vt-stage-hud', hudIdle && 'vt-stage-hud-idle')}>
-          <HudButton onClick={stage.pause} disabled={phase !== 'playing'} aria-label="Pause game" title="Pause (Esc)">
-            <Pause className="h-5 w-5" />
-          </HudButton>
+          {lesson ? (
+            <HudButton onClick={stage.toTitle} aria-label="Leave the lesson" title="Leave the lesson"><ArrowLeft className="h-5 w-5" /></HudButton>
+          ) : (
+            <HudButton onClick={stage.pause} disabled={phase !== 'playing'} aria-label="Pause game" title="Pause (Esc)">
+              <Pause className="h-5 w-5" />
+            </HudButton>
+          )}
           <div className="min-w-0 flex-1 text-center leading-tight text-white">
-            <p className="truncate text-sm font-extrabold" aria-live="polite">{status ?? game.name}</p>
+            <p className="truncate text-sm font-extrabold" aria-live="polite">{lesson ? `Learn ${game.name}` : status ?? game.name}</p>
             <p className="truncate text-xs font-semibold text-[var(--vt-fg-muted)]">
-              {variant}
-              {showClock && (
+              {lesson ? 'A whole game, step by step' : variant}
+              {showClock && !lesson && (
                 <>
                   <span className="mx-1.5 opacity-60">/</span>
                   <StageClock />
@@ -266,10 +301,14 @@ export const GameScreen: React.FC<GameScreenProps> = ({
               )}
             </p>
           </div>
+          <HudButton onClick={() => setMusic(!music)} aria-pressed={music} aria-label={music ? 'Stop the music' : 'Play music'} title="Music (N)">
+            <MusicIcon on={music} />
+          </HudButton>
           <HudButton
             onClick={() => setSound(!sfxEnabled)}
-            aria-label={sfxEnabled ? 'Mute sound' : 'Turn sound on'}
-            title="Sound (M)"
+            aria-pressed={sfxEnabled}
+            aria-label={sfxEnabled ? 'Mute the game sounds' : 'Turn the game sounds on'}
+            title="Game sounds (M)"
           >
             {sfxEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
           </HudButton>
@@ -284,8 +323,9 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           )}
         </header>
         <div ref={boardRef} className="vt-stage-board">
-          <div className="my-auto w-full">{children}</div>
+          <div className="my-auto w-full">{lesson ? learn(startFresh) : children}</div>
         </div>
+        {cheering && result && <WinnerCheer kind={result.kind} headline={result.headline} avatarId={result.kind === 'win' ? myAvatar : undefined} />}
       </div>
 
       {phase === 'countdown' && <Countdown />}
@@ -329,6 +369,12 @@ export const GameScreen: React.FC<GameScreenProps> = ({
               <button type="button" autoFocus onClick={startFresh} className="vt-btn vt-stage-cta">
                 <Play className="h-6 w-6 fill-current" /> Play
               </button>
+              {learn && (
+                <button type="button" onClick={stage.learn} className="vt-stage-learn">
+                  <GraduationCap className="h-6 w-6 shrink-0 text-[var(--vt-primary)]" />
+                  <span><span className="block font-extrabold text-white">Learn</span> Watch a whole game, step by step</span>
+                </button>
+              )}
               <details className="group rounded-2xl bg-black/25 px-4 py-3 text-sm">
                 <summary className="cursor-pointer font-bold text-white">How to play</summary>
                 <ul className="mt-2 list-disc space-y-1.5 pl-4 leading-snug text-[var(--vt-fg-muted)]">
@@ -368,8 +414,8 @@ export const GameScreen: React.FC<GameScreenProps> = ({
             </div>
             <div ref={setStyleSlot} className="vt-stage-style-slot" />
             <div className="space-y-3 rounded-2xl bg-black/25 p-4">
-              <Switch label="Sound" checked={sfxEnabled} onChange={setSound} />
-              <Switch label="Music" checked={music && sfxEnabled} disabled={!sfxEnabled} onChange={(v) => setStagePrefs({ music: v })} />
+              <Switch label="Game sounds" checked={sfxEnabled} onChange={setSound} />
+              <Switch label="Music" checked={music} onChange={setMusic} />
               <Switch label="Vibration" checked={haptics} onChange={(v) => setStagePrefs({ haptics: v })} />
               {canFullscreen && (
                 <Switch

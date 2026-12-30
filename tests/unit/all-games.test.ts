@@ -27,11 +27,11 @@ import {
 } from '../../packages/games/snake-and-ladder/src/index.js';
 import { resolveStraightLineCells, wordHuntModule } from '../../packages/games/word-hunt/src/index.js';
 
-describe('All 14 Games Available & Engine Invariants', () => {
+describe('All games Available & Engine Invariants', () => {
   const rng = createNodeCsprng();
 
-  it('marks all 20 catalog games as available and offlineCapable', () => {
-    expect(GAME_CATALOG.length).toBe(20);
+  it('marks every catalog game as available and offlineCapable', () => {
+    expect(GAME_CATALOG.length).toBe(26);
     expect(GAME_CATALOG.filter((g) => g.status === 'coming_soon')).toHaveLength(0);
     expect(GAME_CATALOG.every((g) => g.status === 'available')).toBe(true);
     expect(GAME_CATALOG.every((g) => g.offlineCapable)).toBe(true);

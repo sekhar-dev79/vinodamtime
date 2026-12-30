@@ -21,6 +21,8 @@ import { SoloConnectFour, SoloTicTacToe } from './solo/SoloLineGames';
 import { SoloCheckers } from './solo/SoloCheckers';
 import { SoloSnakeLadder } from './solo/SoloSnakeLadder';
 import { SoloChess } from './solo/SoloChess';
+import { SoloLastCard, SoloMorris, SoloPool, SoloReversi, SoloVamana } from './solo/SoloDuels';
+import { SoloMagicCube } from './solo/SoloMagicCube';
 import { browserRng } from './solo/shared';
 
 /** Every solo game. Loaded on its own, so pages without a game stay light. */
@@ -44,6 +46,12 @@ const SOLO_GAMES: Record<GameId, React.FC> = {
   sudoku: () => <SudokuGameView rng={browserRng} />,
   brainvita: BrainvitaGameView,
   minesweeper: () => <MinesweeperGameView rng={browserRng} />,
+  'nine-mens-morris': SoloMorris,
+  reversi: SoloReversi,
+  'vamana-guntalu': SoloVamana,
+  'last-card': SoloLastCard,
+  '8-ball-pool': SoloPool,
+  'magic-cube': SoloMagicCube,
   'sliding-puzzle': () => <SlidingPuzzleGameView rng={browserRng} />,
 };
 

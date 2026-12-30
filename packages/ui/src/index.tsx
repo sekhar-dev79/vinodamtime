@@ -208,6 +208,9 @@ export interface AvatarProps {
   className?: string;
 }
 
+/** Which of the theme's three colours stands behind a character */
+const toneOf = (id: string): number => (AVATAR_PRESETS.findIndex((a) => a.id === id) % 3) + 1;
+
 export const Avatar: React.FC<AvatarProps> = ({ avatarId, size = 'md', className }) => {
   const preset = resolveAvatarPreset(avatarId);
   const [imgFailed, setImgFailed] = useState(false);
@@ -221,13 +224,15 @@ export const Avatar: React.FC<AvatarProps> = ({ avatarId, size = 'md', className
     <span
       role="img"
       aria-label={preset.label}
-      style={{ backgroundColor: preset.bg }}
+      data-tone={toneOf(preset.id)}
+      data-big={size === 'xl' || size === 'lg' || undefined}
       className={cn(
-        'relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full text-white shadow-sm ring-2 ring-white/50',
+        'vt-avatar relative inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full text-white shadow-sm ring-2 ring-white/50',
         sizes[size],
         className,
       )}
     >
+      <span className="vt-avatar-bg" aria-hidden="true" />
       {!imgFailed ? (
         <img
           src={preset.image}
@@ -235,10 +240,10 @@ export const Avatar: React.FC<AvatarProps> = ({ avatarId, size = 'md', className
           loading="lazy"
           decoding="async"
           onError={() => setImgFailed(true)}
-          className="h-full w-full object-cover object-top"
+          className="relative h-full w-full object-cover object-top"
         />
       ) : (
-        <span aria-hidden="true">{preset.emoji}</span>
+        <span className="relative" aria-hidden="true">{preset.emoji}</span>
       )}
     </span>
   );
@@ -275,15 +280,17 @@ export const AvatarPicker: React.FC<AvatarPickerProps> = ({ value, onChange }) =
             )}
           >
             <span
-              className="flex h-12 w-12 sm:h-14 sm:w-14 overflow-hidden items-center justify-center rounded-full shadow-sm ring-2 ring-white/70"
-              style={{ backgroundColor: a.bg }}
+              data-tone={toneOf(a.id)}
+              data-big={selected || undefined}
+              className="vt-avatar relative flex h-12 w-12 sm:h-14 sm:w-14 overflow-hidden items-center justify-center rounded-full shadow-sm ring-2 ring-white/70"
             >
+              <span className="vt-avatar-bg" aria-hidden="true" />
               <img
                 src={a.image}
                 alt={a.label}
                 loading="lazy"
                 decoding="async"
-                className="h-full w-full object-cover object-top"
+                className="relative h-full w-full object-cover object-top"
               />
             </span>
             <span className="text-[11px] font-bold text-[var(--vt-fg)] truncate max-w-full">

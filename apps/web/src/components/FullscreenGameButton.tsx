@@ -24,7 +24,7 @@ export interface FullscreenGameButtonProps {
 }
 
 /**
- * Universal Full Screen Game Mode toggle for all 20 VinodamTime games.
+ * Universal Full Screen Game Mode toggle for every VinodamTime game.
  * Combines CSS full-viewport chrome hiding with native Fullscreen API when supported.
  */
 export const FullscreenGameButton: React.FC<FullscreenGameButtonProps> = ({

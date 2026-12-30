@@ -577,6 +577,8 @@ async function playShot(
   trail: React.MutableRefObject<TrailPoint[]>,
 ): Promise<void> {
   let heard = -1;
+  // The hiss of powder under everything that glides, louder and brighter the faster it goes
+  const slide = audioManager.startSlide('board');
   const mix = (a: [number, number, boolean], b: [number, number, boolean], t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   await animate((frames.length / CARROM_FRAMES_PER_SECOND) * 1000, (t) => {
     const pos = t * (frames.length - 1);
@@ -596,6 +598,9 @@ async function playShot(
     for (; heard < i; heard++) {
       const f = frames[heard + 1]!;
       const prev = frames[Math.max(0, heard)]!;
+      let far = Math.hypot(f.striker[0] - prev.striker[0], f.striker[1] - prev.striker[1]);
+      f.coins.forEach((c, k) => { if (!c[2]) far = Math.max(far, 0.7 * Math.hypot(c[0] - prev.coins[k]![0], c[1] - prev.coins[k]![1])); });
+      slide.move(Math.min(1, (far * CARROM_FRAMES_PER_SECOND) / 260));
       f.coins.forEach((c, k) => {
         if (c[2] && !prev.coins[k]![2]) {
           const hole = f.events.find((e) => e.kind === 'pocket' && Math.hypot(e.x - prev.coins[k]![0], e.y - prev.coins[k]![1]) < 14);
@@ -607,12 +612,13 @@ async function playShot(
       // A cluster breaking makes dozens of contacts at once: the two loudest carry the sound
       const loud = [...f.events].sort((x, y) => y.intensity - x.intensity);
       loud.filter((e) => e.kind === 'hit').slice(0, 2).forEach((e) => {
-        audioManager.playCarromHit(e.intensity);
+        audioManager.playCarromHit(e.intensity, (e.x - 50) / 80);
         if (e.intensity > 0.22) puffs.current.push({ x: e.x, y: e.y, born: now, strength: Math.min(1, e.intensity * 1.6) });
       });
       const wall = loud.find((e) => e.kind === 'wall');
-      if (wall) audioManager.playCarromWall(wall.intensity);
+      if (wall) audioManager.playCarromWall(wall.intensity, (wall.x - 50) / 80);
       if (f.events.some((e) => e.kind === 'pocket' || e.kind === 'foul')) audioManager.playCarromPocket();
     }
   });
+  slide.stop();
 }

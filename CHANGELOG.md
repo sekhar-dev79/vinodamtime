@@ -42,3 +42,14 @@
 - XP, levels with a rank name, 35 badges, play streaks and personal bests, for guests too.
 - Profiles with a character, banner, title and favourite game. Ranks by level, wins, games, time, longest run and online wins, for all time or this week, and per game.
 - Rules for each game on its own page.
+
+### More games, lessons, real sounds
+
+- Six new games: Nine Men's Morris (three, six, nine and twelve men), 8 Ball Pool (eight ball, nine ball, or alone against the clock), Last Card, Magic Cube (2×2 to 5×5), Vamana Guntalu (and Kalah) and Reversi. All but the cube can be played online.
+- Learn: Brainvita and the new games play a whole game step by step, with play, pause, step and speed controls and the reason for every move. The cube lesson solves a mixed cube layer by layer.
+- Brainvita has eight boards and fifteen figures, chosen from small drawings, and a clock. A new rank shows who is fastest, for every game against the clock.
+- Music and game sounds are switched on and off separately, each with its own volume. Wood, glass, cards, dice, chalk and applause are now recordings; the loudness and edge of a Carrom or pool shot follow how hard the pieces meet.
+- The winner is cheered on the board for two seconds, with their character, before the results come in.
+- The characters are cut out and redrawn sharper, over a background that follows the theme and moves.
+- A public page with the site's numbers, without cookies or outside services.
+- The developer is named at the foot of every page and on the About page.

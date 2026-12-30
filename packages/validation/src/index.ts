@@ -121,6 +121,12 @@ export const gameIdSchema = z.enum([
   'brainvita',
   'minesweeper',
   'sliding-puzzle',
+  'nine-mens-morris',
+  'reversi',
+  'vamana-guntalu',
+  'last-card',
+  '8-ball-pool',
+  'magic-cube',
 ]);
 
 export const roomCoinConfigSchema = z.object({
@@ -446,7 +452,19 @@ export const playsSchema = z.object({
 });
 
 export const leaderboardQuerySchema = z.object({
-  metric: z.enum(['xp', 'plays', 'wins', 'time', 'streak', 'online']).default('xp'),
+  metric: z.enum(['xp', 'plays', 'wins', 'time', 'streak', 'online', 'fast']).default('xp'),
   period: z.enum(['all', 'week']).default('all'),
   game: gameIdSchema.optional(),
+  variant: z.string().max(80).optional(),
 });
+
+/** What a browser says about a visit: which page, or which game was started. Nothing about who. */
+export const visitSchema = z.object({
+  kind: z.enum(['view', 'play']),
+  page: z.string().max(60).regex(/^[a-z0-9-]+$/).optional(),
+  game: gameIdSchema.optional(),
+  device: z.enum(['phone', 'tablet', 'computer']).default('phone'),
+  /** The first view of this page load */
+  first: z.boolean().default(false),
+});
+export const siteStatsQuerySchema = z.object({ days: z.coerce.number().int().min(7).max(90).default(30) });

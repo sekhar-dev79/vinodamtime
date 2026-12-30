@@ -80,7 +80,7 @@ export const ACHIEVEMENTS: ReadonlyArray<AchievementDef> = [
   { id: 'first-win', name: 'Winner Winner', how: 'Win a game.', tier: 'bronze', group: 'start', icon: 'Trophy', progress: (s) => [s.wins, 1] },
   { id: 'explore-5', name: 'Taste Tester', how: 'Play 5 different games.', tier: 'bronze', group: 'start', icon: 'Compass', progress: (s) => [Object.keys(s.games).length, 5] },
   { id: 'explore-12', name: 'Box Opener', how: 'Play 12 different games.', tier: 'silver', group: 'start', icon: 'Package', progress: (s) => [Object.keys(s.games).length, 12] },
-  { id: 'explore-20', name: 'Whole Cupboard', how: 'Play all 20 games.', tier: 'gold', group: 'start', icon: 'LayoutGrid', progress: (s) => [Object.keys(s.games).length, 20] },
+  { id: 'explore-20', name: 'Whole Cupboard', how: 'Play 20 different games.', tier: 'gold', group: 'start', icon: 'LayoutGrid', progress: (s) => [Object.keys(s.games).length, 20] },
 
   { id: 'plays-25', name: 'Regular', how: 'Finish 25 games.', tier: 'bronze', group: 'habit', icon: 'Gamepad2', progress: (s) => [s.plays, 25] },
   { id: 'plays-150', name: 'Never Bored', how: 'Finish 150 games.', tier: 'silver', group: 'habit', icon: 'Gamepad2', progress: (s) => [s.plays, 150] },

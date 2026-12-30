@@ -169,4 +169,35 @@ describe.each(stores)('accounts ($STORAGE_MODE)', (storage) => {
     expect((await call('GET', `/players/${name('kiran')}`)).status).toBe(404);
     expect((await register('kiran')).status).toBe(201);
   });
+
+  it('counts visits without keeping who came, and shows the totals to anyone', async () => {
+    const visit = (agent: string, body: object) => fetch(`${baseUrl}/api/v1/visits`, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': agent }, body: JSON.stringify(body) }).then((r) => r.status);
+    type Site = { days: Array<{ views: number; visitors: number; plays: number }>; pages: Array<{ page: string; views: number }>; games: Array<{ gameId: string; plays: number }>; players: number; now: number; total: { views: number } };
+    const seen = async (days: number) => (await call<Site>('GET', `/stats/site?days=${days}`)).data;
+    const before = await seen(7);
+    for (const page of ['home', 'games', 'home']) expect(await visit(`Phone ${run}`, { kind: 'view', page, device: 'phone', first: true })).toBe(204);
+    await visit(`Laptop ${run}`, { kind: 'view', page: 'home', device: 'computer' });
+    await visit(`Laptop ${run}`, { kind: 'play', game: 'brainvita', device: 'computer' });
+    // Nonsense is dropped without a word
+    expect(await visit('x', { kind: 'view', page: '../../etc' })).toBe(204);
+    const after = await seen(30);
+    expect(after.days).toHaveLength(30);
+    const [a, b] = [before.days.at(-1)!, after.days.at(-1)!];
+    expect([b.views - a.views, b.visitors - a.visitors, b.plays - a.plays]).toEqual([4, 2, 1]);
+    expect(after.pages.find((p) => p.page === 'home')!.views - (before.pages.find((p) => p.page === 'home')?.views ?? 0)).toBe(3);
+    expect(after.now).toBeGreaterThanOrEqual(2);
+    expect(JSON.stringify(after)).not.toMatch(/127\.0\.0\.1|Phone|Laptop/);
+  });
+
+  it('ranks the fastest at the same setup, and leaves help out', async () => {
+    const setup = `English ${run} marbles`;
+    const time = (ms: number, variant = setup) => ({ gameId: 'brainvita' as const, variant, durationMs: 60_000, score: { value: ms, label: String(ms), better: 'low' as const } });
+    const [slow, quick] = [await register('slow'), await register('quick')];
+    await call('POST', '/me/plays', slow.data.token, { tzOffset: 0, plays: [play(20, time(90_000)), play(10, time(70_000))] });
+    await call('POST', '/me/plays', quick.data.token, { tzOffset: 0, plays: [play(20, time(41_000)), play(10, time(5000, `${setup}, with hints`))] });
+    const board = (await call<LeaderboardDto>('GET', `/leaderboards?metric=fast&game=brainvita&variant=${encodeURIComponent(setup)}`, slow.data.token)).data;
+    expect(board.rows.map((r) => [r.rank, r.value])).toEqual([[1, 41_000], [2, 70_000]]);
+    expect(board.me).toMatchObject({ rank: 2, value: 70_000 });
+    expect(board.variants!.some((v) => v.includes('with hints'))).toBe(false);
+  });
 });

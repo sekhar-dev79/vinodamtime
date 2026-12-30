@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GAME_CATALOG } from '@vinodam/config';
 import { Button, Card, Input, Select } from '@vinodam/ui';
+import { DeveloperCard } from '../components/DeveloperCredit';
 import { apiClient } from '../lib/env';
 import { useAppStore } from '../state/useAppStore';
 
@@ -99,6 +100,9 @@ export const PrivacyPolicyPage: React.FC = () => (
       <p>We keep your username, a scrambled form of your password and recovery code, the profile you set up, your settings, and the games you finish: which game, how it ended, how long it took and when. The list of single games is deleted after 400 days. Totals and badges stay.</p>
       <p>We don&apos;t ask for your email, phone number, location, contacts or payment details.</p>
     </Part>
+    <Part title="Counting visits">
+      <p>To know how many people come by, we count page views, visitors and games started, and show the totals to <To to="/stats">everyone</To>. Your address and browser are mixed with a random value that is thrown away within two days, and only the mixed result is kept until then, so that a second visit on the same day is not counted twice. There are no cookies for this and no outside services. Browsers that ask not to be tracked are left out.</p>
+    </Part>
     <Part title="What others see">
       <p>Players in the ranks have a public page with their name, username, character, level, badges and totals per game. You can switch that off in your profile.</p>
     </Part>
@@ -121,7 +125,11 @@ export const TermsPage: React.FC = () => (
 
 export const AboutPage: React.FC = () => (
   <DocShell title="About VinodamTime" subtitle="వినోదం టైమ్. Vinodam is Telugu for fun.">
-    <p className="max-w-prose">Twenty games for the whole family, from kids to grandparents, in one place. Play in the same room or a thousand kilometres apart, on whatever phone or computer is at hand.</p>
+    <p className="max-w-prose">{GAME_CATALOG.length} games for the whole family, from kids to grandparents, in one place. Play in the same room or a thousand kilometres apart, on whatever phone or computer is at hand.</p>
+    <DeveloperCard />
+    <Part title="Sounds">
+      <p>The wood, glass, cards, dice and applause are recordings by <a href="https://kenney.nl" className="font-bold text-[var(--vt-primary)] underline underline-offset-4">Kenney</a> and from the <a href="https://github.com/wyzowl/sfx-kit" className="font-bold text-[var(--vt-primary)] underline underline-offset-4">SFX Kit by Wyzowl</a>, both given to the public domain. The music is made in your browser as you play.</p>
+    </Part>
   </DocShell>
 );
 

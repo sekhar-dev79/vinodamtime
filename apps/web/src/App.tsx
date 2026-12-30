@@ -18,6 +18,7 @@ import { SoloGamesPage } from './games/SoloGamesPage';
 import { OfflinePage, OfflineStatusPage } from './pages/FeaturePages';
 import { AccountPage, BadgesPage, HistoryPage, PlayerPage, ProfilePage, RanksPage } from './pages/PlayerPages';
 import { SettingsPage } from './pages/SettingsPage';
+import { StatsPage } from './pages/StatsPage';
 import {
   AboutPage,
   AdminDashboardPage,
@@ -98,6 +99,7 @@ export const App: React.FC = () => {
             <Route path="/signup" element={<AccountPage key="signup" start="signup" />} />
             <Route path="/login" element={<AccountPage key="login" start="login" />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/stats" element={<StatsPage />} />
             <Route path="/help" element={<HelpCenterPage />} />
             <Route path="/faq" element={<FaqPage />} />
             <Route path="/fair-play" element={<FairPlayPolicyPage />} />

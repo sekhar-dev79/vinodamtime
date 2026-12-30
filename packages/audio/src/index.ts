@@ -1,4 +1,5 @@
 import { EFFECTS, SoundKit, type SfxType } from './effects.js';
+import { IMPACTS, RECIPES, SampleBank, type ImpactKind, type SampleId } from './samples.js';
 import { getNumberAnnouncementText, getSpeechLangTag } from '@vinodam/localization';
 import type { Locale } from '@vinodam/shared-types';
 import { AmbienceEngine, type AmbienceMood } from './ambience.js';
@@ -6,6 +7,7 @@ import { AmbienceEngine, type AmbienceMood } from './ambience.js';
 export type { AmbienceMood } from './ambience.js';
 
 export type { SfxType } from './effects.js';
+export type { ImpactKind } from './samples.js';
 
 /** Gameplay moments broadcast to visual effects & haptics (fires even when sound is muted) */
 export type GameFeelEvent = SfxType | 'carrom-hit' | 'carrom-pocket' | 'carrom-queen' | 'carrom-foul';
@@ -39,7 +41,18 @@ const HAPTICS: Partial<Record<GameFeelEvent, number | number[]>> = {
   'carrom-pocket': [16, 24, 30],
   'carrom-queen': [20, 24, 20, 24, 44],
   'carrom-foul': 60,
+  mill: [16, 30, 24],
+  'peg-take': 22,
+  'seed-take': 18,
+  'cards-hit': [30, 30, 40],
+  'last-call': [14, 30, 14],
+  'pool-cue': 14,
+  popper: [30, 40, 60],
 };
+
+const MUSIC_LEVEL = 0.34;
+/** Recorded touch, with the notes on top */
+const BOTH: ReadonlySet<SfxType> = new Set(['ludo-out', 'crown', 'chalk-line', 'tile-merge', 'draw', 'card-pair', 'bubble', 'mill', 'boom', 'coin', 'stop-watch', 'last-call']);
 
 /**
  * Serialized browser audio & TTS manager.
@@ -55,7 +68,9 @@ class VinodamAudioManager {
   private locale: Locale = 'en';
   private queue: Array<{ text: string; locale: Locale }> = [];
   private speaking = false;
-  private noiseBuf: AudioBuffer | null = null;
+  private bank: SampleBank | null = null;
+  private room: AudioBuffer | null = null;
+  private musicVolume = 0.6;
   private bus: { input: GainNode; noise: AudioBuffer } | null = null;
   private hapticsEnabled = true;
   private listeners = new Set<(event: GameFeelEvent) => void>();
@@ -87,14 +102,30 @@ class VinodamAudioManager {
   /** Start (or replace) the generative background music for a game mood */
   startAmbience(mood: AmbienceMood): void {
     this.stopAmbience();
-    if (this.volume <= 0) return;
+    if (this.musicVolume <= 0) return;
     this.unlock();
-    if (!this.ctx) return;
+    if (!this.getBus() || !this.ctx) return;
     try {
-      this.ambience = new AmbienceEngine(this.ctx, mood, this.volume * 0.11);
+      this.ambience = new AmbienceEngine(this.ctx, mood, this.musicVolume * MUSIC_LEVEL, this.room!);
     } catch {
       this.ambience = null;
     }
+  }
+
+  /** Music has its own volume, apart from the effects */
+  setMusicVolume(volume: number): void {
+    this.musicVolume = Math.max(0, Math.min(1, volume));
+    this.ambience?.setLevel(this.musicVolume * MUSIC_LEVEL);
+  }
+
+  /** Fetches the recordings some effects need, so the first one already sounds right */
+  prepare(sounds: ReadonlyArray<SfxType | ImpactKind>): void {
+    if (typeof window === 'undefined' || !this.sfxEnabled) return;
+    if (!this.ctx) this.unlock();
+    if (!this.getBus()) return;
+    const ids = new Set<SampleId>();
+    for (const x of sounds) for (const l of x in IMPACTS ? IMPACTS[x as ImpactKind](1) : RECIPES[x as SfxType] ?? []) ids.add(l.s);
+    void this.bank!.load(ids);
   }
 
   stopAmbience(): void {
@@ -104,19 +135,6 @@ class VinodamAudioManager {
       // ignore
     }
     this.ambience = null;
-  }
-
-  private getNoiseBuffer(): AudioBuffer | null {
-    if (!this.ctx) return null;
-    if (this.noiseBuf) return this.noiseBuf;
-    const len = Math.floor(this.ctx.sampleRate * 0.08);
-    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
-    }
-    this.noiseBuf = buf;
-    return buf;
   }
 
   configure(opts: {
@@ -175,6 +193,8 @@ class VinodamAudioManager {
       const d = room.getChannelData(c);
       for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3.2);
     }
+    this.room = room;
+    this.bank = new SampleBank(ctx, '/sfx');
     const reverb = ctx.createConvolver();
     reverb.buffer = room;
     const wet = ctx.createGain();
@@ -197,165 +217,81 @@ class VinodamAudioManager {
       const bus = this.getBus();
       if (!this.ctx || !bus) return;
       bus.input.gain.value = this.volume;
-      EFFECTS[type](new SoundKit(this.ctx, bus.input, bus.noise, pitch));
+      const recipe = RECIPES[type];
+      const real = recipe ? this.bank!.play(recipe, bus.input, pitch) : false;
+      // Some effects are a recording and a tune together
+      if (!real || BOTH.has(type)) EFFECTS[type](new SoundKit(this.ctx, bus.input, bus.noise, pitch));
     } catch {
       // Never break gameplay due to audio hardware errors
     }
   }
 
-  /** Realistic turned-wood Carrom coin/striker clack (filtered transient + woody knock resonance!) */
-  playCarromHit(intensity = 0.6): void {
-    this.feel('carrom-hit');
+  /** Two things meeting. `power` from 0 to 1 sets how loud it is and how sharp its edge is, `pan` where it happens. */
+  playImpact(kind: ImpactKind, power = 0.6, pan = 0): void {
+    if (kind === 'carrom-hit' || kind === 'carrom-pocket') this.feel(kind);
     if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
     try {
       if (!this.unlocked) this.unlock();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      const power = Math.max(0.14, Math.min(1, intensity));
-
-      // Crisp acrylic-on-wood impact click using short filtered noise burst
-      const noise = this.getNoiseBuffer();
-      if (noise) {
-        const src = this.ctx.createBufferSource();
-        src.buffer = noise;
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(1900 + power * 1400, now);
-        filter.Q.setValueAtTime(2.6, now);
-        const ng = this.ctx.createGain();
-        ng.gain.setValueAtTime(Math.max(0.001, this.volume * 0.34 * power), now);
-        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.032);
-        src.connect(filter);
-        filter.connect(ng);
-        ng.connect(this.ctx.destination);
-        src.start(now);
-        src.stop(now + 0.04);
-      }
-
-      // Warm hardwood body resonance (upper clack + lower knock)
-      const oscHi = this.ctx.createOscillator();
-      const gainHi = this.ctx.createGain();
-      oscHi.type = 'triangle';
-      oscHi.frequency.setValueAtTime(980 + power * 580, now);
-      oscHi.frequency.exponentialRampToValueAtTime(360, now + 0.042);
-      gainHi.gain.setValueAtTime(Math.max(0.001, this.volume * 0.24 * power), now);
-      gainHi.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
-      oscHi.connect(gainHi);
-      gainHi.connect(this.ctx.destination);
-      oscHi.start(now);
-      oscHi.stop(now + 0.055);
-
-      const oscLo = this.ctx.createOscillator();
-      const gainLo = this.ctx.createGain();
-      oscLo.type = 'sine';
-      oscLo.frequency.setValueAtTime(390 + power * 120, now);
-      oscLo.frequency.exponentialRampToValueAtTime(185, now + 0.05);
-      gainLo.gain.setValueAtTime(Math.max(0.001, this.volume * 0.16 * power), now);
-      gainLo.gain.exponentialRampToValueAtTime(0.0001, now + 0.058);
-      oscLo.connect(gainLo);
-      gainLo.connect(this.ctx.destination);
-      oscLo.start(now);
-      oscLo.stop(now + 0.062);
+      const bus = this.getBus();
+      const p = Math.max(0.05, Math.min(1, power));
+      if (!this.ctx || !bus) return;
+      bus.input.gain.value = this.volume;
+      if (this.bank!.play(IMPACTS[kind](p), bus.input, 1, pan)) return;
+      const k = new SoundKit(this.ctx, bus.input, bus.noise, 1);
+      if (kind.endsWith('hit') || kind === 'pool-cue') k.plastic(kind === 'pool-hit' ? 1900 : 1250, 0, 0.5 * p, 0.03);
+      else if (kind.endsWith('pocket')) { k.thud(200, 0, 0.5, 0.12); k.wood(420, 0.1, 0.24, 0.05); } else k.thud(230, 0, 0.5 * p, 0.09);
     } catch {
-      // ignore
+      // Never break gameplay due to audio hardware errors
     }
   }
 
-  /** Deep wooden cushion rail bounce thunk */
-  playCarromWall(intensity = 0.5): void {
-    if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
-    try {
-      if (!this.unlocked) this.unlock();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      const power = Math.max(0.14, Math.min(1, intensity));
-
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(215 + power * 115, now);
-      osc.frequency.exponentialRampToValueAtTime(84, now + 0.072);
-      gain.gain.setValueAtTime(Math.max(0.001, this.volume * 0.25 * power), now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.085);
-
-      const noise = this.getNoiseBuffer();
-      if (noise) {
-        const src = this.ctx.createBufferSource();
-        src.buffer = noise;
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(850, now);
-        const ng = this.ctx.createGain();
-        ng.gain.setValueAtTime(Math.max(0.001, this.volume * 0.14 * power), now);
-        ng.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
-        src.connect(filter);
-        filter.connect(ng);
-        ng.connect(this.ctx.destination);
-        src.start(now);
-        src.stop(now + 0.04);
-      }
-    } catch {
-      // ignore
-    }
+  /**
+   * The sound of something gliding over the board for as long as it moves. Call `move` with a speed from 0 to 1 as
+   * often as it changes, and `stop` when it is done.
+   */
+  startSlide(kind: 'board' | 'cloth'): { move: (speed: number, pan?: number) => void; stop: () => void } {
+    const nothing = { move: () => {}, stop: () => {} };
+    if (!this.sfxEnabled || this.volume <= 0) return nothing;
+    if (!this.unlocked) this.unlock();
+    const bus = this.getBus();
+    if (!this.ctx || !bus) return nothing;
+    const { ctx } = this;
+    const src = ctx.createBufferSource();
+    src.buffer = bus.noise;
+    src.loop = true;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = kind === 'board' ? 0.8 : 0.6;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    src.connect(band).connect(g).connect(bus.input);
+    src.start();
+    const [low, high, loud] = kind === 'board' ? [900, 2600, 0.2] : [180, 520, 0.16];
+    let done = false;
+    return {
+      move: (speed) => {
+        if (done) return;
+        const v = Math.max(0, Math.min(1, speed));
+        band.frequency.setTargetAtTime(low + (high - low) * v, ctx.currentTime, 0.03);
+        g.gain.setTargetAtTime(loud * Math.pow(v, 0.8), ctx.currentTime, 0.03);
+      },
+      stop: () => {
+        if (done) return;
+        done = true;
+        g.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+        src.stop(ctx.currentTime + 0.4);
+      },
+    };
   }
 
-  /** Realistic 3-stage Carrom pocket drop: rim clack -> hollow well drop -> soft wooden tray rattle! */
-  playCarromPocket(): void {
-    this.feel('carrom-pocket');
-    if (!this.sfxEnabled || this.volume <= 0 || typeof window === 'undefined') return;
-    try {
-      if (!this.unlocked) this.unlock();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-
-      // 1) Crisp rim tick
-      const rim = this.ctx.createOscillator();
-      const rg = this.ctx.createGain();
-      rim.type = 'triangle';
-      rim.frequency.setValueAtTime(1180, now);
-      rim.frequency.exponentialRampToValueAtTime(420, now + 0.035);
-      rg.gain.setValueAtTime(Math.max(0.001, this.volume * 0.22), now);
-      rg.gain.exponentialRampToValueAtTime(0.0001, now + 0.042);
-      rim.connect(rg);
-      rg.connect(this.ctx.destination);
-      rim.start(now);
-      rim.stop(now + 0.05);
-
-      // 2) Hollow net/pocket drop
-      const drop = this.ctx.createOscillator();
-      const dg = this.ctx.createGain();
-      drop.type = 'sine';
-      drop.frequency.setValueAtTime(360, now + 0.035);
-      drop.frequency.exponentialRampToValueAtTime(112, now + 0.175);
-      dg.gain.setValueAtTime(Math.max(0.001, this.volume * 0.28), now + 0.035);
-      dg.gain.exponentialRampToValueAtTime(0.0001, now + 0.2);
-      drop.connect(dg);
-      dg.connect(this.ctx.destination);
-      drop.start(now + 0.035);
-      drop.stop(now + 0.21);
-
-      // 3) Wooden pocket tray clatter (two quick soft taps!)
-      [0.18, 0.24].forEach((offset, idx) => {
-        if (!this.ctx) return;
-        const rattle = this.ctx.createOscillator();
-        const tg = this.ctx.createGain();
-        rattle.type = 'triangle';
-        rattle.frequency.setValueAtTime(idx === 0 ? 520 : 410, now + offset);
-        rattle.frequency.exponentialRampToValueAtTime(170, now + offset + 0.04);
-        tg.gain.setValueAtTime(Math.max(0.001, this.volume * (idx === 0 ? 0.14 : 0.09)), now + offset);
-        tg.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.05);
-        rattle.connect(tg);
-        tg.connect(this.ctx.destination);
-        rattle.start(now + offset);
-        rattle.stop(now + offset + 0.055);
-      });
-    } catch {
-      // ignore
-    }
+  playCarromHit(intensity = 0.6, pan = 0): void {
+    this.playImpact('carrom-hit', intensity, pan);
+  }
+  playCarromWall(intensity = 0.5, pan = 0): void {
+    this.playImpact('carrom-wall', intensity, pan);
+  }
+  playCarromPocket(pan = 0): void {
+    this.playImpact('carrom-pocket', 1, pan);
   }
 
   /** Warm harmonic chime when pocketing or covering the Queen */

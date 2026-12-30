@@ -10,6 +10,7 @@ import { AccountCard, AccountSecurity, errorText, FormError } from '../component
 import { Banner, BadgeRow, GameChip, gameName, GameTable, PlayerHeader, SectionTitle, StatTiles } from '../components/PlayerBits';
 import { BadgeMedal, formatPlayTime, LevelShield, TIER_LABEL } from '../components/progress';
 import { apiClient } from '../lib/env';
+import { formatTenths } from '../stage/StageTimer';
 import { useAppStore } from '../state/useAppStore';
 import { currentDayStreak, useProgress, useStats } from '../state/useProgress';
 import { FilterChip } from './GamesPage';
@@ -212,8 +213,12 @@ const METRICS: ReadonlyArray<{ id: RankMetric; label: string; perGame: boolean; 
   { id: 'plays', label: 'Most games', perGame: true, perWeek: true, show: (v) => `${v.toLocaleString()} ${v === 1 ? 'game' : 'games'}` },
   { id: 'time', label: 'Most time', perGame: true, perWeek: true, show: formatPlayTime },
   { id: 'streak', label: 'Longest run', perGame: true, perWeek: false, show: (v) => `${v} in a row` },
+  { id: 'fast', label: 'Fastest', perGame: true, perWeek: false, show: formatTenths },
   { id: 'online', label: 'Beat friends', perGame: false, perWeek: false, show: (v) => `${v.toLocaleString()} online ${v === 1 ? 'win' : 'wins'}` },
 ];
+
+/** Games where the clock decides. Only the same setup, played without help, is compared. */
+const FAST_GAMES: GameId[] = ['brainvita', 'magic-cube', 'sudoku', 'minesweeper', 'sliding-puzzle', 'number-rush', 'maze-race', 'word-hunt', '8-ball-pool'];
 
 const RankRow: React.FC<{ row: RankRowDto; show: (v: number) => string; mine: boolean }> = ({ row, show, mine }) => (
   <Link
@@ -259,13 +264,16 @@ export const RanksPage: React.FC = () => {
   const account = useProgress((s) => s.profile?.account);
   const metric = METRICS.find((m) => m.id === params.get('by')) ?? METRICS[0]!;
   const asked = params.get('game') as GameId | null;
-  const game = metric.perGame && GAME_CATALOG.some((g) => g.id === asked) ? asked! : undefined;
+  const fast = metric.id === 'fast';
+  const choices = fast ? GAME_CATALOG.filter((g) => FAST_GAMES.includes(g.id)) : GAME_CATALOG;
+  const game = metric.perGame && choices.some((g) => g.id === asked) ? asked! : fast ? FAST_GAMES[0]! : undefined;
+  const setup = fast ? params.get('setup') ?? undefined : undefined;
   const period: RankPeriod = !game && metric.perWeek && params.get('when') === 'week' ? 'week' : 'all';
   const change = (patch: Record<string, string>) => setParams({ ...Object.fromEntries(params), ...patch }, { replace: true });
 
   const { data, isPending, refetch } = useQuery({
-    queryKey: ['ranks', metric.id, period, game],
-    queryFn: () => apiClient.getLeaderboard({ metric: metric.id, period, game }),
+    queryKey: ['ranks', metric.id, period, game, setup],
+    queryFn: () => apiClient.getLeaderboard({ metric: metric.id, period, game, variant: setup }),
     staleTime: 30_000,
     retry: 1,
   });
@@ -283,11 +291,17 @@ export const RanksPage: React.FC = () => {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {metric.perGame && (
-            <select value={game ?? ''} onChange={(e) => change({ game: e.target.value })} aria-label="Game" className="vt-chip pr-8">
-              <option value="">All games together</option>
-              {GAME_CATALOG.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            <select value={game ?? ''} onChange={(e) => change({ game: e.target.value, setup: '' })} aria-label="Game" className="vt-chip pr-8">
+              {!fast && <option value="">All games together</option>}
+              {choices.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           )}
+          {fast && data?.variants && data.variants.length > 1 && (
+            <select value={data.variant ?? ''} onChange={(e) => change({ setup: e.target.value })} aria-label="Setup" className="vt-chip max-w-full pr-8">
+              {data.variants.map((v) => <option key={v} value={v}>{v}</option>)}
+            </select>
+          )}
+          {fast && data?.variants?.length === 1 && <span className="font-bold">{data.variants[0]}</span>}
           {metric.perWeek && !game && (
             <>
               <FilterChip on={period === 'all'} onClick={() => change({ when: 'all' })}>All time</FilterChip>

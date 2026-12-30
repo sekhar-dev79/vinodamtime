@@ -11,10 +11,13 @@ import {
   playsSchema,
   recoverSchema,
   registerSchema,
+  siteStatsQuerySchema,
+  visitSchema,
 } from '@vinodam/validation';
 import type { AppEnv } from '../config/env.js';
 import type { DataStore, SessionRecord } from '../db/store.js';
 import type { AccountService } from '../services/accountService.js';
+import type { SiteStatsService } from '../services/siteStatsService.js';
 import type { RoomService } from '../services/roomService.js';
 import { AppError } from '../utils/errors.js';
 import { extractBearerOrCookie, type AuthedRequest } from './app.js';
@@ -31,11 +34,12 @@ export function createAccountRoutes(deps: {
   store: DataStore;
   roomService: RoomService;
   accountService: AccountService;
+  siteStats: SiteStatsService;
   requireAuth: RequestHandler;
   clientIp: (req: Request) => string;
   sessionCookie: (days?: number) => CookieOptions;
 }): Router {
-  const { env, store, roomService, accountService, requireAuth, clientIp, sessionCookie } = deps;
+  const { env, store, roomService, accountService, siteStats, requireAuth, clientIp, sessionCookie } = deps;
   const api = Router();
 
   const handle = (fn: (req: AuthedRequest, res: Response) => Promise<unknown>, status = 200): RequestHandler =>
@@ -63,6 +67,15 @@ export function createAccountRoutes(deps: {
     res.cookie(env.SESSION_COOKIE_NAME, opened.token, sessionCookie(30));
     return opened;
   };
+
+  // Site numbers. Sent as a beacon, so nothing waits for the answer.
+  const visitLimiter = rateLimit({ windowMs: 60_000, max: 90, keyGenerator: clientIp, standardHeaders: false, legacyHeaders: false, handler: (_req, res) => void res.status(204).end() });
+  api.post('/visits', visitLimiter, (req, res, next) => {
+    const visit = visitSchema.safeParse(req.body);
+    if (!visit.success) return void res.status(204).end();
+    siteStats.record(visit.data, clientIp(req), String(req.headers['user-agent'] ?? '')).then(() => res.status(204).end()).catch(next);
+  });
+  api.get('/stats/site', handle(async (req) => siteStats.read(parse(siteStatsQuerySchema, req.query).days)));
 
   api.post('/auth/register', passwordLimiter, handle(async (req, res) => {
     const input = parse(registerSchema, req.body);

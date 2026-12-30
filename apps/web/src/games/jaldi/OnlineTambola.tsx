@@ -10,6 +10,7 @@ import { useBoardTheme } from '../../components/BoardThemePills';
 import { FullscreenGameButton } from '../../components/FullscreenGameButton';
 import { ReactionBar } from '../../components/ReactionBar';
 import { GameArena } from '../../stage/GameArena';
+import { CHEER_MS, WinnerCheer } from '../../stage/WinnerCheer';
 import { useAppStore } from '../../state/useAppStore';
 import { OnlineTurnGameView } from '../OnlineTurnGameView';
 import { TambolaCaller, TambolaTable, type TableCheck } from './TambolaTable';
@@ -88,11 +89,21 @@ export const OnlineTambola: React.FC = () => {
 
   const over = Boolean(game && (game.status === 'COMPLETED' || game.status === 'CANCELLED' || lastResult?.gameId === game.gameId));
   const gameId = game?.gameId;
+  const [cheering, setCheering] = useState(false);
   // Let the last ticket be checked in front of everyone before the results open
   useEffect(() => {
     if (!over || check) return undefined;
-    const t = setTimeout(() => navigate(`/results/${gameId}`, { replace: true }), 600);
-    return () => clearTimeout(t);
+    // Cheered in the hall first. The confetti carries on over the results.
+    const cheer = setTimeout(() => {
+      setCheering(true);
+      audioManager.playSfx('fanfare');
+      useAppStore.getState().triggerCelebration();
+    }, 400);
+    const t = setTimeout(() => navigate(`/results/${gameId}`, { replace: true }), 400 + CHEER_MS);
+    return () => {
+      clearTimeout(cheer);
+      clearTimeout(t);
+    };
   }, [over, check, gameId, navigate]);
 
   const count = game?.drawnNumbers.length ?? 0;
@@ -291,6 +302,7 @@ export const OnlineTambola: React.FC = () => {
         />
         <ReactionBar roomCode={room.roomCode} />
       </div>
+      {cheering && <div className="fixed inset-0 z-[60]"><WinnerCheer kind={fullHouse?.playerId === session?.playerId ? 'win' : 'done'} headline={fullHouse ? (fullHouse.playerId === session?.playerId ? 'Full House! You win!' : `Full House! ${fullHouse.playerNickname} wins!`) : 'Game over!'} /></div>}
     </GameArena>
   );
 };

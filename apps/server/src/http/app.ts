@@ -25,6 +25,7 @@ import type { AppEnv } from '../config/env.js';
 import type { DataStore, SessionRecord } from '../db/store.js';
 import type { AccountService } from '../services/accountService.js';
 import type { JaldiService } from '../services/jaldiService.js';
+import { SiteStatsService } from '../services/siteStatsService.js';
 import type { RoomService } from '../services/roomService.js';
 import { AppError, toErrorResponse } from '../utils/errors.js';
 import type { AppLogger } from '../utils/logger.js';
@@ -239,7 +240,7 @@ export function createExpressApp(deps: {
     }
   });
 
-  api.use(createAccountRoutes({ env, store, roomService, accountService, requireAuth, clientIp, sessionCookie }));
+  api.use(createAccountRoutes({ env, store, roomService, accountService, siteStats: new SiteStatsService(store, env.NODE_ENV !== 'production'), requireAuth, clientIp, sessionCookie }));
 
   // Rooms
   api.post('/rooms', requireAuth, async (req: AuthedRequest, res, next) => {

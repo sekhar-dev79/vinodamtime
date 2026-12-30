@@ -1,0 +1,10 @@
+Recorded sounds used by VinodamTime. All of them are CC0 1.0 (public domain): https://creativecommons.org/publicdomain/zero/1.0/
+
+Kenney, https://kenney.nl: Casino Audio, Impact Sounds, RPG Audio, Interface Sounds, Music Jingles
+  card-*, chip-*, dice-*, die-*, wood-light, wood-mid, wood-heavy, plank, glass-*, plate, soft*, thump, light, tin, bell, metal,
+  stone-step, earth, grass, rock, coins, cloth, leather, latch, book, click, switch, tick, drop, steel*, pizzi*, sax-down
+
+SFX Kit by Wyzowl, https://github.com/wyzowl/sfx-kit
+  chalk-*, pencil, pen, marker, eraser, wood-slide, plastic-*, glass-slide, swish, ratchet, applause, clap, popper, fireworks
+
+Trimmed, levelled and turned into mono MP3. Everything else you hear is made in the browser.

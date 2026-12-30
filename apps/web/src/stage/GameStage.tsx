@@ -4,11 +4,14 @@ import { audioManager } from '@vinodam/audio';
 import type { GameId } from '@vinodam/shared-types';
 import { toggleAppFullscreen } from '../components/FullscreenGameButton';
 import { useAppStore } from '../state/useAppStore';
+import { countPlay } from '../lib/visits';
 import { GameArena } from './GameArena';
+import { GAME_SOUNDS } from './gameSounds';
 import { GAME_MOODS } from './moods';
 import { useStagePrefs } from './useStagePrefs';
 
-export type StagePhase = 'title' | 'countdown' | 'playing' | 'paused' | 'over';
+/** 'learn' shows a whole game being played, with the reasons */
+export type StagePhase = 'title' | 'learn' | 'countdown' | 'playing' | 'paused' | 'over';
 
 export interface StageContextValue {
   gameId: GameId;
@@ -21,6 +24,7 @@ export interface StageContextValue {
   finishCountdown: () => void;
   pause: () => void;
   toTitle: () => void;
+  learn: () => void;
   finish: () => void;
   toggleFullscreen: () => void;
   styleSlot: HTMLElement | null;
@@ -61,7 +65,6 @@ export const StageOptions: React.FC<{ children: React.ReactNode; inline?: React.
 export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> = ({ gameId, children }) => {
   const mood = GAME_MOODS[gameId];
   const setGameFullscreen = useAppStore((s) => s.setGameFullscreen);
-  const soundOn = useAppStore((s) => s.preferences.sfxEnabled && s.preferences.volume > 0);
   const music = useStagePrefs((s) => s.music);
   const haptics = useStagePrefs((s) => s.haptics);
   const [phase, setPhase] = useState<StagePhase>('title');
@@ -99,7 +102,11 @@ export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> 
     return banked + (startedAt === null ? 0 : performance.now() - startedAt);
   }, []);
 
-  const musicOn = music && soundOn && (phase === 'playing' || phase === 'countdown');
+  const musicVolume = useStagePrefs((s) => s.musicVolume);
+  useEffect(() => audioManager.setMusicVolume(musicVolume), [musicVolume]);
+  useEffect(() => audioManager.prepare(GAME_SOUNDS[gameId]), [gameId]);
+
+  const musicOn = music && musicVolume > 0 && (phase === 'playing' || phase === 'countdown');
   useEffect(() => {
     if (!musicOn) return undefined;
     audioManager.startAmbience(mood.music);
@@ -150,10 +157,11 @@ export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> 
       if (fresh) {
         clockRef.current = { banked: 0, startedAt: clockRef.current.startedAt === null ? null : performance.now() };
         audioManager.playSfx('whoosh');
+        countPlay(gameId);
       }
       setPhase(fresh && mood.countdown ? 'countdown' : 'playing');
     },
-    [mood.countdown],
+    [mood.countdown, gameId],
   );
   const finishCountdown = useCallback(() => setPhase('playing'), []);
   const pause = useCallback(() => {
@@ -161,6 +169,10 @@ export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> 
     setPhase('paused');
   }, []);
   const toTitle = useCallback(() => setPhase('title'), []);
+  const learn = useCallback(() => {
+    audioManager.unlock();
+    setPhase('learn');
+  }, []);
   const finish = useCallback(() => setPhase('over'), []);
   const toggleFullscreen = useCallback(() => {
     // Chosen from the HUD, so shrinking the window should not interrupt the match
@@ -169,8 +181,8 @@ export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> 
   }, []);
 
   const value = useMemo<StageContextValue>(
-    () => ({ gameId, phase, active, clockMs, play, finishCountdown, pause, toTitle, finish, toggleFullscreen, styleSlot, setStyleSlot }),
-    [gameId, phase, active, clockMs, play, finishCountdown, pause, toTitle, finish, toggleFullscreen, styleSlot],
+    () => ({ gameId, phase, active, clockMs, play, finishCountdown, pause, toTitle, learn, finish, toggleFullscreen, styleSlot, setStyleSlot }),
+    [gameId, phase, active, clockMs, play, finishCountdown, pause, toTitle, learn, finish, toggleFullscreen, styleSlot],
   );
 
   return (

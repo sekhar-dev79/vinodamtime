@@ -1,22 +1,12 @@
+import { BOARDS, type BrainvitaBoard } from './boards.js';
+
 /** Cell values: -1 = not part of the board, 0 = empty hole, 1 = marble */
 export type BrainvitaCell = -1 | 0 | 1;
 
-/** Blank is off the board, O a hole, X a marble. Every one of these can be brought down to a single marble. */
-const BOARDS = {
-  english: { name: 'Classic', rows: ['  XXX  ', '  XXX  ', 'XXXXXXX', 'XXXOXXX', 'XXXXXXX', '  XXX  ', '  XXX  '] },
-  // With the hole in the middle the 37-hole board cannot be solved, so it opens at the side
-  european: { name: 'European', rows: ['  XXX  ', ' XXXXX ', 'OXXXXXX', 'XXXXXXX', 'XXXXXXX', ' XXXXX ', '  XXX  '] },
-  cross: { name: 'Cross', rows: ['  OOO  ', '  OXO  ', 'OOXXXOO', 'OOOXOOO', 'OOOXOOO', '  OOO  ', '  OOO  '] },
-  plus: { name: 'Plus', rows: ['  OOO  ', '  OXO  ', 'OOOXOOO', 'OXXXXXO', 'OOOXOOO', '  OXO  ', '  OOO  '] },
-  fireplace: { name: 'Fireplace', rows: ['  XXX  ', '  XXX  ', 'OOXXXOO', 'OOXOXOO', 'OOOOOOO', '  OOO  ', '  OOO  '] },
-  pyramid: { name: 'Pyramid', rows: ['  OOO  ', '  OXO  ', 'OOXXXOO', 'OXXXXXO', 'XXXXXXX', '  OOO  ', '  OOO  '] },
-  arrow: { name: 'Arrow', rows: ['  OXO  ', '  XXX  ', 'OXXXXXO', 'OOOXOOO', 'OOOXOOO', '  XXX  ', '  XXX  '] },
-  diamond: { name: 'Diamond', rows: ['  OXO  ', '  XXX  ', 'OXXXXXO', 'XXXOXXX', 'OXXXXXO', '  XXX  ', '  OXO  '] },
-} as const;
-
 export type BrainvitaVariant = keyof typeof BOARDS;
+const board = (id: BrainvitaVariant): BrainvitaBoard => BOARDS[id];
 export const BRAINVITA_VARIANTS = (Object.keys(BOARDS) as BrainvitaVariant[]).map((id) => ({
-  id, name: BOARDS[id].name, marbles: BOARDS[id].rows.join('').split('X').length - 1,
+  id, name: board(id).name, kind: board(id).kind, tri: board(id).tri === true, rows: board(id).rows, marbles: board(id).rows.join('').split('X').length - 1,
 }));
 
 export interface BrainvitaMove {
@@ -28,6 +18,7 @@ export interface BrainvitaMove {
 export interface BrainvitaState {
   variant: BrainvitaVariant;
   size: number;
+  tri: boolean;
   board: BrainvitaCell[];
   marblesLeft: number;
   /** Jumps made so far, and the ones taken back that can be played again */
@@ -42,24 +33,25 @@ export interface BrainvitaState {
 const rate = (s: Omit<BrainvitaState, 'marblesLeft' | 'completed' | 'won' | 'perfect'>): BrainvitaState => {
   const marblesLeft = s.board.filter((c) => c === 1).length;
   const won = marblesLeft === 1;
-  return { ...s, marblesLeft, won, completed: won || getLegalBrainvitaMoves(s.board, s.size).length === 0, perfect: won && s.board[(s.board.length - 1) / 2] === 1 };
+  return { ...s, marblesLeft, won, completed: won || getLegalBrainvitaMoves(s.board, s.size, s.tri).length === 0, perfect: won && !s.tri && s.board[(s.board.length - 1) / 2] === 1 };
 };
 
 export function createBrainvitaState(variant: BrainvitaVariant = 'english'): BrainvitaState {
-  const { rows } = BOARDS[variant];
-  const board = [...rows.join('')].map((ch): BrainvitaCell => (ch === 'X' ? 1 : ch === 'O' ? 0 : -1));
-  return rate({ variant, size: rows.length, board, played: [], undone: [] });
+  const { rows, tri } = board(variant);
+  const cells = [...rows.join('')].map((ch): BrainvitaCell => (ch === 'X' ? 1 : ch === 'O' ? 0 : -1));
+  return rate({ variant, size: rows.length, tri: tri === true, board: cells, played: [], undone: [] });
 }
 
-const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const;
+const SQUARE = [[0, 1], [1, 0], [0, -1], [-1, 0]] as const;
+const TRIANGLE = [...SQUARE, [1, 1], [-1, -1]] as const;
 
-export function getLegalBrainvitaMoves(board: ReadonlyArray<BrainvitaCell>, size: number): BrainvitaMove[] {
+export function getLegalBrainvitaMoves(board: ReadonlyArray<BrainvitaCell>, size: number, tri = false): BrainvitaMove[] {
   const moves: BrainvitaMove[] = [];
   board.forEach((cell, from) => {
     if (cell !== 1) return;
     const r = Math.floor(from / size);
     const c = from % size;
-    for (const [dr, dc] of DIRS) {
+    for (const [dr, dc] of tri ? TRIANGLE : SQUARE) {
       const tr = r + dr * 2;
       const tc = c + dc * 2;
       if (tr < 0 || tr >= size || tc < 0 || tc >= size) continue;
@@ -80,7 +72,7 @@ const jump = (board: ReadonlyArray<BrainvitaCell>, m: BrainvitaMove, back = fals
 };
 
 export function applyBrainvitaMove(state: BrainvitaState, move: Pick<BrainvitaMove, 'from' | 'to'>): BrainvitaState {
-  const legal = getLegalBrainvitaMoves(state.board, state.size).find((m) => m.from === move.from && m.to === move.to);
+  const legal = getLegalBrainvitaMoves(state.board, state.size, state.tri).find((m) => m.from === move.from && m.to === move.to);
   return legal ? rate({ ...state, board: jump(state.board, legal), played: [...state.played, legal], undone: [] }) : state;
 }
 
@@ -94,17 +86,24 @@ export function redoBrainvitaMove(state: BrainvitaState): BrainvitaState {
   return next ? rate({ ...state, board: jump(state.board, next), played: [...state.played, next], undone: state.undone.slice(0, -1) }) : state;
 }
 
+/** A full way down to one marble, found beforehand for every board */
+export function brainvitaSolution(variant: BrainvitaVariant): BrainvitaMove[] {
+  const text = board(variant).solution;
+  const at = (i: number) => text.charCodeAt(i) - 33;
+  return Array.from({ length: text.length / 2 }, (_, i) => ({ from: at(i * 2), over: (at(i * 2) + at(i * 2 + 1)) / 2, to: at(i * 2 + 1) }));
+}
+
 /**
  * Looks for a way down to one marble. `moves` is a full solution, 'none' means there is proof that no way
  * exists, and 'unsure' that the search ran out of time.
  */
-export function solveBrainvita(board: ReadonlyArray<BrainvitaCell>, size: number, budget = 600_000): BrainvitaMove[] | 'none' | 'unsure' {
+export function solveBrainvita(board: ReadonlyArray<BrainvitaCell>, size: number, budget = 600_000, tri = false): BrainvitaMove[] | 'none' | 'unsure' {
   const jumps: BrainvitaMove[] = [];
   board.forEach((cell, from) => {
     if (cell === -1) return;
     const r = Math.floor(from / size);
     const c = from % size;
-    for (const [dr, dc] of DIRS) {
+    for (const [dr, dc] of tri ? TRIANGLE : SQUARE) {
       const tr = r + dr * 2;
       const tc = c + dc * 2;
       if (tr < 0 || tr >= size || tc < 0 || tc >= size) continue;

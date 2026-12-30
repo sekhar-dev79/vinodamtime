@@ -27,8 +27,14 @@ An account is optional. It needs a username and a password, and no email. Signin
 
 ## Ranks
 
-- `GET /api/v1/leaderboards?metric=&period=&game=`: `metric` is `xp`, `wins`, `plays`, `time`, `streak` or `online`; `period` is `all` or `week`. `game` works with `wins`, `plays`, `time` and `streak`. Includes your own row when you are signed in.
+- `GET /api/v1/leaderboards?metric=&period=&game=`: `metric` is `xp`, `wins`, `plays`, `time`, `streak`, `online` or `fast`; `period` is `all` or `week`. `game` works with `wins`, `plays`, `time` and `streak`. Includes your own row when you are signed in.
+- With `metric=fast`, `game` picks the game and `variant` the setup. The answer lists the setups somebody has a time for. Times made with hints are left out.
 - `GET /api/v1/players/:username`: public profile and stats, or `404` when the player is hidden.
+
+## Site numbers
+
+- `POST /api/v1/visits`: `kind` (`view` or `play`), `page` (a page kind, never a full address), `game`, `device`. Always answers `204`.
+- `GET /api/v1/stats/site?days=30`: totals by day, the most opened pages, the most played games, kinds of device, sign-ups, and how many browsers were seen in the last five minutes. Public.
 
 ## Rooms
 - `POST /api/v1/rooms` — Creates a private/party/single-game room (auth required).

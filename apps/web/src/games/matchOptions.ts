@@ -45,6 +45,31 @@ export const MATCH_OPTIONS: Partial<Record<GameId, ReadonlyArray<MatchOption>>> 
     TURN_TIME,
   ],
   chess: [TURN_TIME],
+  'nine-mens-morris': [
+    { key: 'board', label: 'Board', choices: [{ value: 'nine', label: 'Nine men' }, { value: 'three', label: 'Three men' }, { value: 'six', label: 'Six men' }, { value: 'twelve', label: 'Twelve men' }] },
+    { key: 'flying', label: 'With three men left', choices: YES_NO('Fly to any point', 'Still slide along the lines') },
+    TURN_TIME,
+  ],
+  reversi: [{ key: 'size', label: 'Board', choices: [{ value: 8, label: '8×8' }, { value: 6, label: '6×6, quick' }, { value: 10, label: '10×10, long' }] }, TURN_TIME],
+  'vamana-guntalu': [
+    { key: 'rules', label: 'Rules', choices: [{ value: 'vamana', label: 'Vamana Guntalu' }, { value: 'kalah', label: 'Kalah, with stores' }] },
+    { key: 'seeds', label: 'Seeds in each pit', choices: [{ value: 5, label: '5' }, { value: 4, label: '4' }, { value: 6, label: '6' }] },
+    { key: 'rounds', label: 'Vamana rounds', choices: [{ value: 1, label: 'One' }, { value: 3, label: 'Up to three' }] },
+    { key: 'fours', label: 'A pit that reaches four', choices: YES_NO('Goes to its owner', 'Stays') },
+    TURN_TIME,
+  ],
+  'last-card': [
+    { key: 'target', label: 'Match', choices: [{ value: 0, label: 'One round' }, { value: 200, label: 'First to 200 points' }, { value: 500, label: 'First to 500 points' }] },
+    { key: 'stacking', label: 'Plus cards', choices: [{ value: false, label: 'Are drawn at once' }, { value: true, label: 'Can be answered and passed on' }] },
+    { key: 'sevenZero', label: 'Sevens and zeros', choices: [{ value: false, label: 'Are plain numbers' }, { value: true, label: 'Swap hands' }] },
+    { key: 'callRule', label: 'Calling \u201cLast card!\u201d', choices: YES_NO('Or draw two', 'Not needed') },
+    TURN_TIME,
+  ],
+  '8-ball-pool': [
+    { key: 'rules', label: 'Rules', choices: [{ value: 'eight', label: 'Eight ball' }, { value: 'nine', label: 'Nine ball' }] },
+    { key: 'callEight', label: 'The eight', choices: [{ value: false, label: 'Any pocket' }, { value: true, label: 'Name the pocket first' }] },
+    TURN_TIME,
+  ],
   'tic-tac-toe': [
     { key: 'variant', label: 'Rules', choices: [{ value: 'classic', label: 'Classic' }, { value: 'vanishing', label: 'Vanishing, you keep three marks' }, { value: 'ultimate', label: 'Ultimate, nine boards' }] },
     { key: 'boardSize', label: 'Classic board', choices: [{ value: 3, label: '3×3' }, { value: 4, label: '4×4, four in a row' }, { value: 5, label: '5×5, four in a row' }] },

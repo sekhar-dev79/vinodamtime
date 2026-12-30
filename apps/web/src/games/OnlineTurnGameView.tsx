@@ -10,6 +10,11 @@ import { getLudoGeometry, type LudoState } from '@vinodam/game-ludo';
 import type { MazeRaceState } from '@vinodam/game-maze-race';
 import type { QuizBattleState } from '@vinodam/game-quiz-battle';
 import type { SnakeLadderState } from '@vinodam/game-snake-and-ladder';
+import type { LastCardState } from '@vinodam/game-last-card';
+import type { MorrisState } from '@vinodam/game-morris';
+import type { PoolState } from '@vinodam/game-pool';
+import type { ReversiState } from '@vinodam/game-reversi';
+import type { VamanaState } from '@vinodam/game-vamana';
 import type { TicTacToeState } from '@vinodam/game-tic-tac-toe';
 import type { WordHuntState } from '@vinodam/game-word-hunt';
 import { audioManager } from '@vinodam/audio';
@@ -22,7 +27,11 @@ import { GameResultsCard, type ResultStanding } from '../components/GameResultsC
 import { ReactionBar } from '../components/ReactionBar';
 import { useAppStore } from '../state/useAppStore';
 import { GameArena } from '../stage/GameArena';
-import { HudButton } from '../stage/GameScreen';
+import { HudButton, MusicIcon } from '../stage/GameScreen';
+import { GAME_SOUNDS } from '../stage/gameSounds';
+import { GAME_MOODS } from '../stage/moods';
+import { useStagePrefs } from '../stage/useStagePrefs';
+import { CHEER_MS, WinnerCheer } from '../stage/WinnerCheer';
 import { StyleSlotContext } from '../stage/GameStage';
 import { Battle2048GameView } from './Battle2048GameView';
 import { CarromGameView } from './CarromGameView';
@@ -34,8 +43,17 @@ import { LudoGameView } from './LudoGameView';
 import { MazeRaceGameView } from './MazeRaceGameView';
 import { QuizBattleGameView } from './QuizBattleGameView';
 import { SnakeLadderGameView } from './SnakeLadderGameView';
+import { countPlay } from '../lib/visits';
 import { usePrediction } from './usePrediction';
 import { WordHuntGameView } from './WordHuntGameView';
+import { LastCardGameView } from './LastCardGameView';
+import { MorrisGameView } from './MorrisGameView';
+import { PoolGameView } from './PoolGameView';
+import { ReversiGameView } from './ReversiGameView';
+import { VamanaGameView } from './VamanaGameView';
+
+/** Games whose last move takes a while to play out on screen */
+const LAST_MOVE_MS: Partial<Record<string, number>> = { carrom: 4200, '8-ball-pool': 5200, ludo: 2600, 'snake-and-ladder': 3200, 'vamana-guntalu': 3600 };
 
 const SIMULTANEOUS_GAMES = new Set(['word-hunt', 'quiz-battle', 'maze-race', 'battle-2048']);
 
@@ -81,21 +99,57 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const menu = useMemo(() => ({ slot }), [slot]);
 
+  const { music, musicVolume, setStagePrefs } = useStagePrefs();
+  const inPlay = state.status === 'IN_PROGRESS';
+  useEffect(() => {
+    audioManager.setMusicVolume(musicVolume);
+    if (!music || !inPlay) return undefined;
+    audioManager.startAmbience(GAME_MOODS[state.gameType].music);
+    return () => audioManager.stopAmbience();
+  }, [music, musicVolume, inPlay, state.gameType]);
+  // The host counts the match, so it is counted once
+  const hosting = room.hostPlayerId === session?.playerId;
+  useEffect(() => {
+    if (inPlay && hosting) countPlay(state.gameType);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.gameId]);
+  useEffect(() => audioManager.prepare(GAME_SOUNDS[state.gameType]), [state.gameType]);
+
   const cardCls = 'flex w-full flex-col items-center gap-3';
 
+  const endRef = useRef<{ kind: 'win' | 'loss' | 'draw' | 'done' }>({ kind: 'done' });
   // Someone watching the match end should see the winning move before the result covers it
   const completed = state.status === 'COMPLETED';
   const wasLiveRef = useRef(!completed);
   const [showResult, setShowResult] = useState(completed);
+  const [cheering, setCheering] = useState(false);
+  const triggerCelebration = useAppStore((s) => s.triggerCelebration);
   useEffect(() => {
     if (!completed) {
       wasLiveRef.current = true;
       setShowResult(false);
+      setCheering(false);
       return undefined;
     }
-    const t = setTimeout(() => setShowResult(true), wasLiveRef.current ? 1600 : 0);
-    return () => clearTimeout(t);
-  }, [completed]);
+    if (!wasLiveRef.current) {
+      setShowResult(true);
+      return undefined;
+    }
+    const cheer = setTimeout(() => {
+      const { kind } = endRef.current;
+      setCheering(true);
+      audioManager.playSfx(kind === 'loss' ? 'defeat' : kind === 'draw' ? 'complete' : 'fanfare');
+      if (kind === 'win' || kind === 'done') triggerCelebration();
+    }, LAST_MOVE_MS[state.gameType] ?? 1100);
+    const card = setTimeout(() => {
+      setCheering(false);
+      setShowResult(true);
+    }, (LAST_MOVE_MS[state.gameType] ?? 1100) + CHEER_MS);
+    return () => {
+      clearTimeout(cheer);
+      clearTimeout(card);
+    };
+  }, [completed, state.gameType, triggerCelebration]);
 
   const sock = connectSocket();
   const myPlayerId = session?.playerId ?? '';
@@ -146,6 +200,9 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
 
   const iWon = state.winnerPlayerIds.includes(myPlayerId);
   const winnerNames = state.winnerPlayerIds.map((id) => playerName(id)).join(', ');
+  const endKind = state.isDraw ? 'draw' : iWon ? 'win' : state.playerOrder.includes(myPlayerId) ? 'loss' : 'done';
+  const endLine = state.isDraw ? "It's a draw" : iWon ? 'You win!' : `${winnerNames} ${state.winnerPlayerIds.length > 1 ? 'win' : 'wins'}!`;
+  endRef.current = { kind: endKind };
 
   if (completed && showResult) {
     const gameName = GAME_CATALOG.find((g) => g.id === state.gameType)?.name ?? state.gameType;
@@ -205,8 +262,14 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
           metric: `${s.tokens[id]!.filter((p) => p === fin).length}/${s.tokensPerPlayer} home`,
           isWinner: state.winnerPlayerIds.includes(id),
         }));
+    } else if (state.gameType === 'last-card') {
+      const s = state.state as unknown as LastCardState;
+      standings = [...s.playerOrder]
+        .sort((a, b) => (s.config.target ? s.scores[b]! - s.scores[a]! : s.counts[a]! - s.counts[b]!))
+        .map((id) => ({ id, name: playerName(id), metric: s.config.target ? `${s.scores[id]} pts` : `${s.counts[id]} cards left`, isWinner: state.winnerPlayerIds.includes(id) }));
     } else {
-      standings = state.playerOrder.map((id) => ({
+      const won = (id: string) => Number(state.winnerPlayerIds.includes(id));
+      standings = [...state.playerOrder].sort((a, b) => won(b) - won(a)).map((id) => ({
         id,
         name: playerName(id),
         metric: state.isDraw ? 'Draw' : state.winnerPlayerIds.includes(id) ? 'Winner' : 'Played',
@@ -218,9 +281,10 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       <GameArena gameId={state.gameType as GameId} className="flex min-h-[100dvh] items-center justify-center px-3 py-6">
         <GameResultsCard
           gameName={gameName}
-          headline={state.isDraw ? "It's a draw" : iWon ? 'You win!' : `${winnerNames} ${state.winnerPlayerIds.length > 1 ? 'win' : 'wins'}!`}
+          headline={endLine}
+          celebrate={false}
           subtitle={`Room ${room.roomCode}`}
-          kind={state.isDraw ? 'draw' : iWon ? 'win' : state.playerOrder.includes(myPlayerId) ? 'loss' : 'done'}
+          kind={endKind}
           standings={standings}
           onPlayAgain={isHost ? handleRematch : undefined}
           playAgainLabel="Rematch"
@@ -266,7 +330,10 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       <div className={cn('vt-online-menu', !menuOpen && 'hidden')}>
         <div ref={setSlot} className="space-y-3" />
         <button type="button" aria-pressed={sfxEnabled} onClick={() => setPreferences({ sfxEnabled: !sfxEnabled })} className="mt-3 flex h-11 w-full items-center gap-2 rounded-xl bg-white/10 px-3 text-sm font-bold hover:bg-white/20">
-          {sfxEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />} {sfxEnabled ? 'Sound is on' : 'Sound is off'}
+          {sfxEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />} {sfxEnabled ? 'Game sounds are on' : 'Game sounds are off'}
+        </button>
+        <button type="button" aria-pressed={music} onClick={() => setStagePrefs({ music: !music })} className="mt-2 flex h-11 w-full items-center gap-2 rounded-xl bg-white/10 px-3 text-sm font-bold hover:bg-white/20">
+          <MusicIcon on={music} /> {music ? 'Music is on' : 'Music is off'}
         </button>
       </div>
       <div className="vt-stage-board" onPointerDown={() => menuOpen && setMenuOpen(false)}>
@@ -410,8 +477,39 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
           />
         </div>
       )}
+
+      {state.gameType === 'nine-mens-morris' && (
+        <div className={cardCls}>
+          <MorrisGameView key={state.gameId} state={state.state as unknown as MorrisState} playerName={playerName} myPlayerId={myPlayerId} canAct={isMyTurn} onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)} />
+        </div>
+      )}
+
+      {state.gameType === 'reversi' && (
+        <div className={cardCls}>
+          <ReversiGameView key={state.gameId} state={state.state as unknown as ReversiState} playerName={playerName} myPlayerId={myPlayerId} canAct={isMyTurn} onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)} />
+        </div>
+      )}
+
+      {state.gameType === 'vamana-guntalu' && (
+        <div className={cardCls}>
+          <VamanaGameView key={state.gameId} state={state.state as unknown as VamanaState} playerName={playerName} myPlayerId={myPlayerId} canAct={isMyTurn} onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)} />
+        </div>
+      )}
+
+      {state.gameType === 'last-card' && (
+        <div className={cardCls}>
+          <LastCardGameView key={state.gameId} state={state.state as unknown as LastCardState} playerName={playerName} myPlayerId={myPlayerId} canAct={isMyTurn} onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)} />
+        </div>
+      )}
+
+      {state.gameType === '8-ball-pool' && (
+        <div className={cardCls}>
+          <PoolGameView key={state.gameId} state={state.state as unknown as PoolState} playerName={playerName} myPlayerId={myPlayerId} canAct={isMyTurn} onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)} />
+        </div>
+      )}
       </div>
       </div>
+      {cheering && <WinnerCheer kind={endKind} headline={endLine} avatarId={room.players.find((p) => p.playerId === state.winnerPlayerIds[0])?.avatarId} />}
       <div className="vt-online-react"><ReactionBar roomCode={room.roomCode} /></div>
       </div>
       </StyleSlotContext.Provider>
