@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppShell } from './components/AppShell';
@@ -21,7 +21,6 @@ import { SettingsPage } from './pages/SettingsPage';
 import { StatsPage } from './pages/StatsPage';
 import {
   AboutPage,
-  AdminDashboardPage,
   ContactPage,
   FairPlayPolicyPage,
   FaqPage,
@@ -33,6 +32,9 @@ import {
 } from './pages/InfoPages';
 import { useAppStore } from './state/useAppStore';
 import { useProgress } from './state/useProgress';
+
+/** Only the people who run the site ever load this */
+const AdminPage = lazy(() => import('./pages/AdminPage'));
 
 const queryClient = new QueryClient();
 
@@ -107,7 +109,7 @@ export const App: React.FC = () => {
             <Route path="/terms" element={<TermsPage />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/contact" element={<ContactPage />} />
-            <Route path="/admin" element={<AdminDashboardPage />} />
+            <Route path="/admin" element={<Suspense fallback={null}><AdminPage /></Suspense>} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>

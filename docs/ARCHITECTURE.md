@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
   Web["apps/web (React PWA + IndexedDB + SW)"]
-  Admin["apps/admin (RBAC Dashboard)"]
+  Admin["/admin in apps/web (listed accounts)"]
   Server["apps/server (Express + Socket.IO)"]
   Mongo[("MongoDB 7 Replica Set")]
   Redis[("Redis (Optional Scaling Adapter)")]

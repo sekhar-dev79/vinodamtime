@@ -208,6 +208,15 @@ export class VinodamApiClient {
     return this.request(`/stats/site?days=${days}`);
   }
 
+  /** The admin page. The key comes from typing the password again and opens it for a few hours. */
+  enterAdmin(password: string): Promise<{ key: string; expiresAt: string }> {
+    return this.request('/admin/enter', { method: 'POST', body: JSON.stringify({ password }) });
+  }
+
+  admin<T>(key: string, path: string, change?: { method: 'POST' | 'PATCH'; body?: unknown }): Promise<T> {
+    return this.request(`/admin${path}`, { headers: { 'X-Admin-Key': key }, ...(change ? { method: change.method, body: JSON.stringify(change.body ?? {}) } : {}) });
+  }
+
   getPlayer(username: string): Promise<PublicProfileDto> {
     return this.request(`/players/${encodeURIComponent(username)}`);
   }

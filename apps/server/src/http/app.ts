@@ -4,13 +4,8 @@ import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
-import { verifyLedgerConsistency } from '@vinodam/coin-engine';
-import { ADMIN_COOKIE_NAME, GAME_CATALOG } from '@vinodam/config';
-import { generateOpaqueToken, hashOpaqueToken, verifyPasswordScrypt } from '@vinodam/fairness/node';
+import { GAME_CATALOG } from '@vinodam/config';
 import {
-  adminFeedbackStatusSchema,
-  adminGameAvailabilitySchema,
-  adminLoginSchema,
   createRoomSchema,
   feedbackSchema,
   gameIdSchema,
@@ -20,7 +15,7 @@ import {
   roomCodeSchema,
   spectatorCodeSchema,
 } from '@vinodam/validation';
-import type { GameId } from '@vinodam/shared-types';
+import { hashOpaqueToken } from '@vinodam/fairness/node';
 import type { AppEnv } from '../config/env.js';
 import type { DataStore, SessionRecord } from '../db/store.js';
 import type { AccountService } from '../services/accountService.js';
@@ -30,6 +25,7 @@ import type { RoomService } from '../services/roomService.js';
 import { AppError, toErrorResponse } from '../utils/errors.js';
 import type { AppLogger } from '../utils/logger.js';
 import { createAccountRoutes } from './accountRoutes.js';
+import { createAdminRoutes } from './adminRoutes.js';
 
 export interface AuthedRequest extends Request {
   session?: SessionRecord;
@@ -54,6 +50,8 @@ export function createExpressApp(deps: {
   jaldiService: JaldiService;
   accountService: AccountService;
   onRoomUpdated?: (roomCode: string) => void;
+  /** How many browsers have a live connection */
+  connections?: () => number;
 }) {
   const { env, logger, store, roomService, jaldiService, accountService } = deps;
   const app = express();
@@ -71,7 +69,6 @@ export function createExpressApp(deps: {
     const cf = env.NODE_ENV === 'production' ? req.headers['cf-connecting-ip'] : undefined;
     return typeof cf === 'string' && cf ? cf : (req.ip ?? 'unknown');
   };
-  const adminTokenHashes = new Map<string, { email: string; expiresAt: number }>();
 
   app.disable('x-powered-by');
   app.use(
@@ -140,18 +137,7 @@ export function createExpressApp(deps: {
     }
   };
 
-  const requireAdmin = (req: Request, _res: Response, next: NextFunction) => {
-    const token = extractBearerOrCookie(req, ADMIN_COOKIE_NAME);
-    if (!token) return next(new AppError('ADMIN_UNAUTHORIZED', 'Administrator login required.', 401));
-    const hash = hashOpaqueToken(token);
-    const entry = adminTokenHashes.get(hash);
-    if (!entry || entry.expiresAt <= Date.now()) {
-      return next(new AppError('ADMIN_UNAUTHORIZED', 'Administrator session expired.', 401));
-    }
-    (req as Request & { adminEmail?: string }).adminEmail = entry.email;
-    next();
-  };
-
+  const siteStats = new SiteStatsService(store, env.NODE_ENV !== 'production');
   const api = express.Router();
 
   // Health & catalog
@@ -240,7 +226,7 @@ export function createExpressApp(deps: {
     }
   });
 
-  api.use(createAccountRoutes({ env, store, roomService, accountService, siteStats: new SiteStatsService(store, env.NODE_ENV !== 'production'), requireAuth, clientIp, sessionCookie }));
+  api.use(createAccountRoutes({ env, store, roomService, accountService, siteStats, requireAuth, clientIp, sessionCookie }));
 
   // Rooms
   api.post('/rooms', requireAuth, async (req: AuthedRequest, res, next) => {
@@ -368,177 +354,7 @@ export function createExpressApp(deps: {
     }
   });
 
-  // Admin RBAC (ZERO outcome manipulation endpoints!)
-  api.post('/admin/login', joinLimiter, (req, res, next) => {
-    try {
-      const parsed = adminLoginSchema.safeParse(req.body);
-      if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Valid email and password required.', 400);
-      const emailOk = parsed.data.email.toLowerCase() === env.ADMIN_EMAIL.toLowerCase();
-      let passOk = false;
-      if (env.ADMIN_PASSWORD_HASH) {
-        passOk = verifyPasswordScrypt(parsed.data.password, env.ADMIN_PASSWORD_HASH);
-      } else if (env.NODE_ENV !== 'production' && env.ADMIN_DEV_PASSWORD) {
-        passOk = parsed.data.password === env.ADMIN_DEV_PASSWORD;
-      } else {
-        throw new AppError(
-          'ADMIN_NOT_CONFIGURED',
-          'Set ADMIN_PASSWORD_HASH (or ADMIN_DEV_PASSWORD in development) to enable admin sign-in.',
-          503,
-        );
-      }
-      if (!emailOk || !passOk) {
-        throw new AppError('INVALID_CREDENTIALS', 'Invalid administrator credentials.', 401);
-      }
-      const token = generateOpaqueToken(32);
-      adminTokenHashes.set(hashOpaqueToken(token), {
-        email: env.ADMIN_EMAIL,
-        expiresAt: Date.now() + 8 * 3600_000,
-      });
-      res.cookie(ADMIN_COOKIE_NAME, token, {
-        httpOnly: true,
-        sameSite: env.SESSION_COOKIE_SECURE ? 'none' : 'lax',
-        secure: env.SESSION_COOKIE_SECURE,
-        maxAge: 8 * 3600_000,
-        path: '/',
-      });
-      res.json({ ok: true, data: { email: env.ADMIN_EMAIL, token } });
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  api.get('/admin/overview', requireAdmin, async (_req, res, next) => {
-    try {
-      const activeRooms = await store.listActiveRooms();
-      const activeSessions = await store.countActiveSessions();
-      const completedGames = await store.listCompletedGamesCount();
-      const usageByGame = await store.listActiveGameCountByType();
-      const feedback = await store.listFeedback();
-      const coinRooms = await store.listAllCoinRooms();
-      let ledgerIssues = 0;
-      for (const rc of coinRooms) {
-        const check = verifyLedgerConsistency(
-          await store.listCoinAccounts(rc),
-          await store.listCoinTransactions(rc),
-        );
-        if (!check.consistent) ledgerIssues += check.errors.length;
-      }
-      res.json({
-        ok: true,
-        data: {
-          storageMode: store.mode,
-          activeRooms: activeRooms.length,
-          activeSessions,
-          completedGames,
-          usageByGame,
-          openFeedback: feedback.filter((f) => f.status === 'new').length,
-          ledgerIssues,
-          uptimeSec: Math.round((Date.now() - startedAt) / 1000),
-        },
-      });
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  api.get('/admin/rooms', requireAdmin, async (_req, res, next) => {
-    try {
-      const rooms = await store.listActiveRooms();
-      const out = await Promise.all(
-        rooms.map(async (r) => ({
-          roomCode: r.roomCode,
-          name: r.name,
-          status: r.status,
-          selectedGameId: r.selectedGameId,
-          playerCount: (await store.listMemberships(r.roomCode)).length,
-          maxPlayers: r.maxPlayers,
-          locked: r.locked,
-          createdAt: r.createdAt,
-        })),
-      );
-      res.json({ ok: true, data: out });
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  api.patch('/admin/games/:gameId/availability', requireAdmin, async (req, res, next) => {
-    try {
-      const gameId = gameIdSchema.parse(req.params.gameId) as GameId;
-      const parsed = adminGameAvailabilitySchema.safeParse(req.body);
-      if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'enabled boolean required.', 400);
-      const adminEmail = (req as Request & { adminEmail?: string }).adminEmail ?? 'admin';
-      await store.setGameAvailability(gameId, parsed.data.enabled, adminEmail);
-      await store.appendAuditLog({
-        logId: `log_${crypto.randomBytes(6).toString('hex')}`,
-        adminId: adminEmail,
-        action: parsed.data.enabled ? 'ENABLE_GAME' : 'DISABLE_GAME',
-        targetType: 'game',
-        targetId: gameId,
-        details: { enabled: parsed.data.enabled },
-        createdAt: new Date().toISOString(),
-      });
-      res.json({ ok: true, data: { gameId, enabled: parsed.data.enabled } });
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  api.get('/admin/feedback', requireAdmin, async (_req, res, next) => {
-    try {
-      res.json({ ok: true, data: await store.listFeedback() });
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  api.patch('/admin/feedback/:id', requireAdmin, async (req, res, next) => {
-    try {
-      const id = req.params.id ?? '';
-      const parsed = adminFeedbackStatusSchema.safeParse(req.body);
-      if (!parsed.success) throw new AppError('VALIDATION_ERROR', 'Invalid status.', 400);
-      const updated = await store.updateFeedbackStatus(id, parsed.data.status);
-      if (!updated) throw new AppError('NOT_FOUND', 'Feedback item not found.', 404);
-      const adminEmail = (req as Request & { adminEmail?: string }).adminEmail ?? 'admin';
-      await store.appendAuditLog({
-        logId: `log_${crypto.randomBytes(6).toString('hex')}`,
-        adminId: adminEmail,
-        action: 'UPDATE_FEEDBACK_STATUS',
-        targetType: 'feedback',
-        targetId: id,
-        details: { status: parsed.data.status },
-        createdAt: new Date().toISOString(),
-      });
-      res.json({ ok: true, data: updated });
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  api.get('/admin/audit-logs', requireAdmin, async (_req, res, next) => {
-    try {
-      res.json({ ok: true, data: await store.listAuditLogs(100) });
-    } catch (err) {
-      next(err);
-    }
-  });
-
-  api.get('/admin/ledger-check', requireAdmin, async (_req, res, next) => {
-    try {
-      const coinRooms = await store.listAllCoinRooms();
-      const results = [];
-      for (const rc of coinRooms) {
-        const check = verifyLedgerConsistency(
-          await store.listCoinAccounts(rc),
-          await store.listCoinTransactions(rc),
-        );
-        results.push({ roomCode: rc, ...check });
-      }
-      res.json({ ok: true, data: results });
-    } catch (err) {
-      next(err);
-    }
-  });
+  api.use('/admin', createAdminRoutes({ env, store, accountService, siteStats, requireAuth: requireAuth as express.RequestHandler, clientIp, connections: deps.connections ?? (() => 0), onRoomUpdated: deps.onRoomUpdated }));
 
   app.use('/api/v1', api);
 

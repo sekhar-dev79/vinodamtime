@@ -678,6 +678,8 @@ export interface AccountDto extends PublicPlayerDto {
 }
 
 export interface ProfileDto {
+  /** Set only for people who may open the admin page */
+  isAdmin?: true;
   account: AccountDto;
   stats: PlayerStatsDto;
 }
@@ -734,3 +736,82 @@ export interface LeaderboardDto {
   /** The signed-in player's own place, also when they are further down */
   me: RankRowDto | null;
 }
+
+/* The admin page. None of this ever holds a password, a recovery code or a session key. */
+
+export interface AdminDayDto { day: string; views: number; visitors: number; starts: number; signups: number; active: number; plays: number }
+export interface AdminOverviewDto {
+  /** Oldest first, by India's calendar */
+  days: AdminDayDto[];
+  now: { visitors: number; connections: number; rooms: number; gamesRunning: number; guests: number; signedIn: number };
+  players: { total: number; hidden: number; newToday: number; newWeek: number; activeToday: number; activeWeek: number; activeMonth: number };
+  site: { since: string; views: number; visitors: number; starts: number };
+  /** Finished games of signed-in players, over the days asked for */
+  finished: { total: number; timeMs: number; byGame: Array<{ gameId: GameId; plays: number; timeMs: number }>; byMode: Record<string, number> };
+  /** Games started by anybody, over the same days */
+  started: Array<{ gameId: GameId; plays: number }>;
+  pages: Array<{ page: string; views: number }>;
+  devices: { phone: number; tablet: number; computer: number };
+  openMessages: number;
+}
+export interface AdminHealthDto {
+  uptimeSec: number;
+  storage: string;
+  databaseMs: number;
+  databaseBytes: number | null;
+  collections: Array<{ name: string; count: number }>;
+  memoryMb: number;
+  node: string;
+  version: string | null;
+  ledgerIssues: number;
+}
+export type AdminPlayerSort = 'joined' | 'seen' | 'xp' | 'plays' | 'time' | 'streak' | 'rating' | 'name';
+export interface AdminPlayerDto {
+  username: string;
+  displayName: string;
+  avatarId: string;
+  joinedAt: string;
+  lastPlayedAt: string | null;
+  showOnRanks: boolean;
+  isAdmin: boolean;
+  xp: number;
+  plays: number;
+  wins: number;
+  timeMs: number;
+  dailyStreak: number;
+  puzzles: number;
+  rating: number;
+}
+export interface AdminPlayerListDto { total: number; rows: AdminPlayerDto[] }
+export interface AdminPlayerDetailDto {
+  player: AdminPlayerDto;
+  stats: PlayerStatsDto;
+  favoriteGames: GameId[];
+  tzOffset: number;
+  /** Where they are signed in, by when each session ends */
+  sessions: Array<{ expiresAt: string }>;
+  plays: PlayDto[];
+}
+export interface AdminRoomDto {
+  roomCode: string;
+  name: string;
+  status: string;
+  gameId: GameId;
+  locked: boolean;
+  createdAt: string;
+  expiresAt: string;
+  players: Array<{ nickname: string; isHost: boolean; isConnected: boolean }>;
+}
+export interface AdminMatchDto {
+  gameId: string;
+  gameType: GameId;
+  roomCode: string;
+  status: string;
+  startedAt: string;
+  completedAt: string | null;
+  players: string[];
+  winners: string[];
+}
+export interface AdminMessageDto { reportId: string; category: string; message: string; contactEmail: string; status: 'new' | 'reviewed' | 'resolved' | 'dismissed'; createdAt: string }
+export interface AdminLogDto { logId: string; adminId: string; action: string; targetType: string; targetId: string; details: Record<string, unknown>; createdAt: string }
+export interface AdminGameDto { gameId: GameId; online: boolean; enabled: boolean; started: number; finished: number; timeMs: number }

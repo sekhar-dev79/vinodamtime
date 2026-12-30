@@ -1,4 +1,5 @@
 import type {
+  AdminPlayerSort,
   CoinAccountDto,
   CoinTransactionDto,
   CoinTransactionType,
@@ -176,6 +177,24 @@ export interface AuditLogRecord {
   createdAt: string;
 }
 
+/** What signed-in players finished on one day, by India's calendar */
+export interface PlayDayRecord { day: string; gameId: GameId; mode: string; plays: number; timeMs: number }
+export interface PlayerNumbers {
+  total: number;
+  hidden: number;
+  signups: Record<string, number>;
+  plays: PlayDayRecord[];
+  /** Different players on each day, and since each of the times asked for */
+  activeByDay: Record<string, number>;
+  activeSince: number[];
+}
+export interface PlayerListQuery { q: string; sort: AdminPlayerSort; skip: number; limit: number }
+const SORT_PATH: Record<AdminPlayerSort, string> = { joined: 'createdAt', seen: 'lastPlayedAt', xp: 'stats.xp', plays: 'stats.plays', time: 'stats.timeMs', streak: 'stats.daily.current', rating: 'stats.daily.rating', name: 'username' };
+export type ListedUser = UserRecord & { lastPlayedAt: string | null };
+/** The latest day with a game stands in for the latest game when lists are sorted */
+const lastPlayedOf = (u: UserRecord): string | null => Object.values(u.stats.games).reduce<string | null>((m, g) => (g && (!m || g.lastPlayedAt > m) ? g.lastPlayedAt : m), null);
+const indiaDay = (iso: string): string => new Date(Date.parse(iso) + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
 export interface DataStore {
   readonly mode: 'memory' | 'mongo';
   close(): Promise<void>;
@@ -207,6 +226,15 @@ export interface DataStore {
   countUsersAbove(q: RankQuery, value: number): Promise<number>;
 
   countUsers(): Promise<number>;
+
+  // The admin page
+  listUsers(q: PlayerListQuery): Promise<{ total: number; rows: ListedUser[] }>;
+  /** `since` is the first moment counted day by day, `marks` are the starts of the longer spans */
+  playerNumbers(since: string, marks: readonly string[]): Promise<PlayerNumbers>;
+  countSessions(): Promise<{ guests: number; signedIn: number }>;
+  listUserSessions(userId: string): Promise<Array<{ expiresAt: string }>>;
+  listRecentGames(limit: number): Promise<GameRecord[]>;
+  health(): Promise<{ bytes: number | null; collections: Array<{ name: string; count: number }> }>;
   /** The setups of a game that somebody has a best time for */
   listBestVariants(gameId: GameId): Promise<string[]>;
 
@@ -405,6 +433,51 @@ export class MemoryDataStore implements DataStore {
   }
   async countUsers(): Promise<number> {
     return this.users.size;
+  }
+  async listUsers({ q, sort, skip, limit }: PlayerListQuery) {
+    const want = q.toLowerCase();
+    const read = (u: ListedUser): string | number => (SORT_PATH[sort].split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], u) as string | number | null | undefined) ?? (['joined', 'seen', 'name'].includes(sort) ? '' : 0);
+    const found = [...this.users.values()].filter((u) => !want || u.username.includes(want) || u.displayName.toLowerCase().includes(want)).map((u) => ({ ...this.clone(u), lastPlayedAt: lastPlayedOf(u) }));
+    const way = sort === 'name' ? 1 : -1;
+    found.sort((a, b) => { const [x, y] = [read(a), read(b)]; return (x === y ? 0 : x > y ? 1 : -1) * way || a.username.localeCompare(b.username); });
+    return { total: found.length, rows: found.slice(skip, skip + limit) };
+  }
+  async playerNumbers(since: string, marks: readonly string[]): Promise<PlayerNumbers> {
+    const users = [...this.users.values()];
+    const plays = [...this.plays.values()];
+    const signups: Record<string, number> = {};
+    for (const u of users) if (u.createdAt >= since) signups[indiaDay(u.createdAt)] = (signups[indiaDay(u.createdAt)] ?? 0) + 1;
+    const days = new Map<string, PlayDayRecord>();
+    const who = new Map<string, Set<string>>();
+    for (const p of plays) {
+      if (p.playedAt < since) continue;
+      const day = indiaDay(p.playedAt);
+      const k = `${day}|${p.gameId}|${p.mode}`;
+      const rec = days.get(k) ?? { day, gameId: p.gameId, mode: p.mode, plays: 0, timeMs: 0 };
+      days.set(k, { ...rec, plays: rec.plays + 1, timeMs: rec.timeMs + p.durationMs });
+      who.set(day, (who.get(day) ?? new Set()).add(p.userId));
+    }
+    return {
+      total: users.length, hidden: users.filter((u) => !u.showOnRanks).length, signups, plays: [...days.values()],
+      activeByDay: Object.fromEntries([...who].map(([d, s]) => [d, s.size])),
+      activeSince: marks.map((m) => new Set(plays.filter((p) => p.playedAt >= m).map((p) => p.userId)).size),
+    };
+  }
+  private openSessions(): SessionRecord[] {
+    return [...this.sessionsByPlayer.values()].filter((s) => !s.revokedAt && Date.parse(s.expiresAt) > Date.now());
+  }
+  async countSessions() {
+    const open = this.openSessions();
+    return { guests: open.filter((s) => !s.linkedUserId).length, signedIn: open.filter((s) => s.linkedUserId).length };
+  }
+  async listUserSessions(userId: string) {
+    return this.openSessions().filter((s) => s.linkedUserId === userId).map(({ expiresAt }) => ({ expiresAt }));
+  }
+  async listRecentGames(limit: number): Promise<GameRecord[]> {
+    return [...this.games.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, limit).map((g) => this.clone(g));
+  }
+  async health() {
+    return { bytes: null, collections: [{ name: 'Players', count: this.users.size }, { name: 'Finished games', count: this.plays.size }, { name: 'Sessions', count: this.sessionsByPlayer.size }, { name: 'Rooms', count: this.rooms.size }, { name: 'Matches', count: this.games.size }, { name: 'Messages', count: this.feedback.size }] };
   }
   async listBestVariants(gameId: GameId): Promise<string[]> {
     return [...new Set([...this.users.values()].filter((u) => u.showOnRanks).flatMap((u) => Object.keys(u.stats.games[gameId]?.best ?? {})))];
@@ -774,6 +847,66 @@ export class MongoDataStore implements DataStore {
   }
   async countUsers(): Promise<number> {
     return Models.User.estimatedDocumentCount();
+  }
+  async listUsers({ q, sort, skip, limit }: PlayerListQuery) {
+    // What is typed is looked for as it is, never read as a pattern
+    const plain = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const filter = plain ? { $or: [{ username: { $regex: plain, $options: 'i' } }, { displayName: { $regex: plain, $options: 'i' } }] } : {};
+    const [total, docs] = await Promise.all([
+      Models.User.countDocuments(filter),
+      Models.User.aggregate<Record<string, unknown>>([
+        { $match: filter },
+        { $addFields: { lastPlayedAt: { $max: { $map: { input: { $objectToArray: { $ifNull: ['$stats.games', {}] } }, as: 'g', in: '$$g.v.lastPlayedAt' } } } } },
+        { $sort: { [SORT_PATH[sort]]: sort === 'name' ? 1 : -1, username: 1 } },
+        { $skip: skip },
+        { $limit: limit },
+      ]),
+    ]);
+    return { total, rows: docs.map(({ lastPlayedAt, ...d }) => ({ ...this.mapUser(d), lastPlayedAt: (lastPlayedAt as string | null) || null })) };
+  }
+  async playerNumbers(since: string, marks: readonly string[]): Promise<PlayerNumbers> {
+    const from = new Date(since);
+    const day = { $dateToString: { format: '%Y-%m-%d', date: '$playedAt', timezone: '+05:30' } };
+    const [total, hidden, joined, plays, daily, ...active] = await Promise.all([
+      Models.User.countDocuments({}),
+      Models.User.countDocuments({ showOnRanks: false }),
+      Models.User.find({ createdAt: { $gte: since } }, { createdAt: 1 }).lean<Array<{ createdAt: string }>>(),
+      Models.Play.aggregate<{ _id: { day: string; gameId: GameId; mode: string }; plays: number; timeMs: number }>([
+        { $match: { playedAt: { $gte: from } } },
+        { $group: { _id: { day, gameId: '$gameId', mode: '$mode' }, plays: { $sum: 1 }, timeMs: { $sum: '$durationMs' } } },
+      ]),
+      Models.Play.aggregate<{ _id: string; n: number }>([
+        { $match: { playedAt: { $gte: from } } },
+        { $group: { _id: { day, u: '$userId' } } },
+        { $group: { _id: '$_id.day', n: { $sum: 1 } } },
+      ]),
+      ...marks.map((m) => Models.Play.distinct('userId', { playedAt: { $gte: new Date(m) } }).then((ids) => ids.length)),
+    ]);
+    const signups: Record<string, number> = {};
+    for (const { createdAt } of joined) signups[indiaDay(createdAt)] = (signups[indiaDay(createdAt)] ?? 0) + 1;
+    return { total, hidden, signups, plays: plays.map((p) => ({ ...p._id, plays: p.plays, timeMs: p.timeMs })), activeByDay: Object.fromEntries(daily.map((d) => [d._id, d.n])), activeSince: active };
+  }
+  async countSessions() {
+    const open = { revokedAt: null, expiresAt: { $gt: new Date() } };
+    const [all, signedIn] = await Promise.all([Models.GuestSession.countDocuments(open), Models.GuestSession.countDocuments({ ...open, linkedUserId: { $exists: true, $ne: null } })]);
+    return { guests: all - signedIn, signedIn };
+  }
+  async listUserSessions(userId: string) {
+    const docs = await Models.GuestSession.find({ linkedUserId: userId, revokedAt: null, expiresAt: { $gt: new Date() } }, { expiresAt: 1 }).lean<Array<{ expiresAt: Date }>>();
+    return docs.map((d) => ({ expiresAt: d.expiresAt.toISOString() }));
+  }
+  async listRecentGames(limit: number): Promise<GameRecord[]> {
+    // Boards and coming numbers stay where they are
+    return Models.GameSession.find({}, { genericState: 0, sequence: 0, nonce: 0, drawnNumbers: 0 }).sort({ startedAt: -1 }).limit(limit).lean<GameRecord[]>();
+  }
+  async health() {
+    const named: Array<[string, { estimatedDocumentCount(): PromiseLike<number> }]> = [['Players', Models.User], ['Finished games', Models.Play], ['Sessions', Models.GuestSession], ['Rooms', Models.Room], ['Matches', Models.GameSession], ['Messages', Models.FeedbackReport], ['Days counted', Models.SiteDay]];
+    const [collections, size] = await Promise.all([
+      Promise.all(named.map(async ([name, m]) => ({ name, count: await m.estimatedDocumentCount() }))),
+      // Some hosts do not let an app ask for this
+      Promise.resolve(mongoose.connection.db?.stats()).then((s) => (s ? Number(s.dataSize) + Number(s.indexSize) : null), () => null),
+    ]);
+    return { bytes: size, collections };
   }
   async listBestVariants(gameId: GameId): Promise<string[]> {
     const rows = await Models.User.aggregate<{ _id: string }>([

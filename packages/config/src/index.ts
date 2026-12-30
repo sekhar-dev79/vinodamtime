@@ -18,7 +18,6 @@ export const ROOM_CODE_LENGTH = 6;
 export const SPECTATOR_CODE_LENGTH = 8;
 
 export const SESSION_COOKIE_NAME = 'vt_session';
-export const ADMIN_COOKIE_NAME = 'vt_admin';
 
 export const AUTO_CALL_PRESET_SECONDS = [3, 5, 8, 10, 15, 20, 30] as const;
 export const MIN_AUTO_CALL_SECONDS = 2;

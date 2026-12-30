@@ -6,7 +6,7 @@ const NOW_MS = 5 * 60_000;
 const DAY_MS = 24 * 3600_000;
 const BOTS = /bot|crawl|spider|slurp|preview|monitor|lighthouse|headless|curl|wget|python|axios|node-fetch/i;
 /** The site's days run by India's clock, where most of its players are */
-const dayOf = (t: number): string => new Date(t + 5.5 * 3600_000).toISOString().slice(0, 10);
+export const indiaDayOf = (t: number): string => new Date(t + 5.5 * 3600_000).toISOString().slice(0, 10);
 
 export interface Visit { kind: 'view' | 'play'; page?: string; game?: GameId; device: 'phone' | 'tablet' | 'computer'; first: boolean }
 
@@ -28,7 +28,7 @@ export class SiteStatsService {
 
   async record(visit: Visit, ip: string, agent: string, now = Date.now()): Promise<void> {
     if (!agent || (BOTS.test(agent) && !this.countRobots)) return;
-    const day = dayOf(now);
+    const day = indiaDayOf(now);
     const key = await this.key(day, ip, agent);
     this.lately.set(key, now);
     if (this.lately.size > 5000) this.sweep(now);
@@ -47,7 +47,7 @@ export class SiteStatsService {
   async read(days: number, now = Date.now()): Promise<SiteStatsDto> {
     this.sweep(now);
     if (this.cache && this.cache.days === days && now - this.cache.at < 20_000) return { ...this.cache.stats, now: this.lately.size };
-    const names = Array.from({ length: days }, (_, i) => dayOf(now - (days - 1 - i) * DAY_MS));
+    const names = Array.from({ length: days }, (_, i) => indiaDayOf(now - (days - 1 - i) * DAY_MS));
     const [found, players] = await Promise.all([this.store.listSiteDays([...names, 'total']), this.store.countUsers()]);
     const byDay = new Map(found.map((d) => [d.day, d]));
     const total = byDay.get('total');

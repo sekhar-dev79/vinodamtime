@@ -1,7 +1,7 @@
-// VinodamTime Service Worker, version 7
+// VinodamTime Service Worker, version 8
 // Caches public app shell for offline-supported games.
 // NEVER caches /api/ or /socket.io/ responses or private room data.
-const CACHE_NAME = 'vinodamtime-shell-v7';
+const CACHE_NAME = 'vinodamtime-shell-v8';
 const SHELL_ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg', '/icon-192.png'];
 
 self.addEventListener('install', (event) => {

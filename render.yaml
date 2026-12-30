@@ -20,7 +20,6 @@ services:
         value: https://vinodamtime.vercel.app
       - key: SESSION_COOKIE_SECURE
         value: "true"
-      - key: ADMIN_EMAIL
-        value: admin@vinodamtime.local
-      - key: ADMIN_PASSWORD_HASH
-        value: ""
+      # Usernames that may open the admin page, with commas between them
+      - key: ADMIN_USERNAMES
+        sync: false

@@ -12,7 +12,6 @@
     "dev": "turbo run dev",
     "dev:web": "pnpm --filter @vinodam/web dev",
     "dev:server": "pnpm --filter @vinodam/server dev",
-    "dev:admin": "pnpm --filter @vinodam/admin dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",

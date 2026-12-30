@@ -306,7 +306,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       }
     });
     sock.on('disconnect', () => set({ connectionStatus: 'disconnected' }));
-    sock.on('room:update', (room) => set({ room }));
+    sock.on('room:update', (room) => {
+      if (room.status === 'CLOSED') {
+        if (get().room?.roomCode === room.roomCode) get().pushToast('This room has been closed.', 'warning');
+        set({ room: null, genericGameState: null, jaldiState: null });
+        return;
+      }
+      set({ room });
+    });
     sock.on('game:state', (st) => {
       if ('drawnNumbers' in st) set({ jaldiState: st as JaldiGameStateDto });
       else set({ genericGameState: st as GenericGameStateDto });

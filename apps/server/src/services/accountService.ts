@@ -53,7 +53,21 @@ export class AccountService {
   constructor(
     private readonly store: DataStore,
     private readonly roomService: RoomService,
+    private readonly admins: ReadonlySet<string> = new Set(),
+    /** In production a name on the admin list cannot be signed up for, so its account has to be there first */
+    private readonly reserveAdmins = true,
   ) {}
+
+  isAdmin(user: Pick<UserRecord, 'username'>): boolean {
+    return this.admins.has(user.username);
+  }
+
+  /** For the admin page: the person at this session, once they have typed their password again */
+  async confirmAdmin(session: SessionRecord, password: string): Promise<UserRecord> {
+    const user = await this.userOf(session);
+    if (!this.isAdmin(user)) throw new AppError('NOT_ADMIN', 'This page is only for the people who run the site.', 403);
+    return this.confirmed(session, password);
+  }
 
   /* Signing up and in */
 
@@ -61,6 +75,8 @@ export class AccountService {
     guest: SessionRecord | null,
     input: { username: string; password: string; displayName: string; avatarId: string; showOnRanks: boolean; preferences?: Partial<UserPreferences> },
   ): Promise<{ session: PlayerSessionDto; token: string; profile: ProfileDto; recoveryCode: string }> {
+    // Otherwise the first to take a name from the admin list would be an admin
+    if (this.reserveAdmins && this.admins.has(input.username)) throw new AppError('USERNAME_TAKEN', 'That username is taken. Try another one.', 409);
     const { code, hash } = await this.newRecoveryCode();
     const user: UserRecord = {
       userId: `usr_${crypto.randomBytes(10).toString('hex')}`,
@@ -116,11 +132,14 @@ export class AccountService {
   }
 
   async deleteAccount(session: SessionRecord, password: string): Promise<void> {
-    const user = await this.confirmed(session, password);
+    await this.removeUser((await this.confirmed(session, password)).userId);
+  }
+
+  async removeUser(userId: string): Promise<void> {
     // In line behind any game still being saved, so nothing is written back after it
-    await this.locked(user.userId, async () => {
-      await this.store.revokeUserSessions(user.userId);
-      await this.store.deleteUser(user.userId);
+    await this.locked(userId, async () => {
+      await this.store.revokeUserSessions(userId);
+      await this.store.deleteUser(userId);
     });
   }
 
@@ -342,7 +361,7 @@ export class AccountService {
 
   private toProfile(u: UserRecord): ProfileDto {
     const account: AccountDto = { ...this.toPublic(u), showOnRanks: u.showOnRanks, favoriteGames: u.favoriteGames ?? [] };
-    return { account, stats: u.stats };
+    return { ...(this.isAdmin(u) ? { isAdmin: true as const } : {}), account, stats: u.stats };
   }
 
   private async locked<T>(userId: string, fn: () => Promise<T>): Promise<T> {

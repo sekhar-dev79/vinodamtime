@@ -36,6 +36,8 @@ const IconButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> = ({ c
 );
 
 export const AppShell: React.FC = () => {
+  const isAdmin = useProgress((s) => Boolean(s.profile?.isAdmin));
+  const footer = isAdmin ? FOOTER.map(([title, links]) => (title === 'You' ? [title, [...links, ['/admin', 'Admin']]] as const : [title, links] as const)) : FOOTER;
   const { t, locale } = useT();
   const location = useLocation();
   const session = useAppStore((s) => s.session);
@@ -181,7 +183,7 @@ export const AppShell: React.FC = () => {
               )}
             </div>
             <div className="grid grid-cols-2 gap-x-8 gap-y-6 text-sm sm:grid-cols-3">
-              {FOOTER.map(([title, links]) => (
+              {footer.map(([title, links]) => (
                 <nav key={title} aria-label={title} className="flex flex-col">
                   <span className="mb-1 font-extrabold">{title}</span>
                   {links.map(([to, label]) => (

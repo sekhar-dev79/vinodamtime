@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Pencil, Settings } from 'lucide-react';
+import { Pencil, Settings, ShieldCheck } from 'lucide-react';
 import { ACHIEVEMENT_XP, ACHIEVEMENTS, GAME_CATALOG, MIND_GAMES, PROFILE_BANNERS, puzzleRank, readDayScore, titlesFor, type AchievementGroup } from '@vinodam/config';
 import type { GameId, PlayDto, PublicPlayerDto, RankMetric, RankPeriod, RankRowDto } from '@vinodam/shared-types';
 import { listLocalGameHistory } from '@vinodam/storage';
@@ -113,6 +113,7 @@ const EditProfile: React.FC<{ player: PublicPlayerDto & { showOnRanks: boolean }
 export const ProfilePage: React.FC = () => {
   const stats = useStats();
   const account = useProgress((s) => s.profile?.account);
+  const isAdmin = useProgress((s) => s.profile?.isAdmin);
   const session = useAppStore((s) => s.session);
   const [editing, setEditing] = useState(false);
   const loved = useFavorites((s) => s.list);
@@ -127,6 +128,7 @@ export const ProfilePage: React.FC = () => {
         actions={
           <>
             {account && <Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" /> Edit</Button>}
+            {isAdmin && <Link to="/admin"><Button size="sm"><ShieldCheck className="h-4 w-4" /> Admin</Button></Link>}
             <Link to="/settings"><Button size="sm" variant="outline"><Settings className="h-4 w-4" /> Settings</Button></Link>
           </>
         }

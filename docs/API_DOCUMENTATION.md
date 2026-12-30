@@ -51,12 +51,12 @@ An account is optional. It needs a username and a password, and no email. Signin
 ## Feedback
 - `POST /api/v1/feedback` — Submits contact/feedback message (validated, rate-limited, persisted).
 
-## Admin (RBAC `ADMIN` required; ZERO outcome-manipulation endpoints)
-- `POST /api/v1/admin/login` — Authenticates administrator via scrypt-hashed password from env/DB.
-- `GET /api/v1/admin/overview` — Aggregate counts, active rooms, game usage, fairness failure count, ledger consistency check.
-- `GET /api/v1/admin/rooms` — Active room summaries (no future numbers or session tokens).
-- `PATCH /api/v1/admin/games/:gameId/availability` — Enables/disables a game for *future* sessions (audit-logged).
-- `GET /api/v1/admin/feedback` — Lists user feedback items.
-- `PATCH /api/v1/admin/feedback/:id` — Updates moderation status (audit-logged).
-- `GET /api/v1/admin/audit-logs` — Immutable administrative audit trail.
-- `GET /api/v1/admin/ledger-check` — Verifies conservation invariant across all rooms.
+## Admin (no endpoint can touch the outcome of a game)
+Open to accounts whose username is in `ADMIN_USERNAMES`. Every call needs the usual session and an `X-Admin-Key` header.
+- `POST /api/v1/admin/enter`: `{ password }` of the signed-in account gives a key for four hours.
+- `GET /api/v1/admin/overview?days=`: people, visits, games and pages, day by day. `GET /api/v1/admin/health`: server and database.
+- `GET /api/v1/admin/players?q=&sort=&skip=&limit=` and `GET /api/v1/admin/players/:username`. Password hashes, recovery codes and session keys are never sent.
+- `PATCH /api/v1/admin/players/:username`: `showOnRanks`, `displayName`. `POST .../sign-out` and `POST .../delete` with `{ confirm: username }`.
+- `GET /api/v1/admin/rooms`, `POST /api/v1/admin/rooms/:code/close`.
+- `GET /api/v1/admin/games`, `PATCH /api/v1/admin/games/:gameId`: `{ enabled }` for new online rooms.
+- `GET /api/v1/admin/messages`, `PATCH /api/v1/admin/messages/:id`: `{ status }`. `GET /api/v1/admin/log`: everything done above.

@@ -30,7 +30,6 @@ vinodamtime/
   apps/
     web/          # React + Vite + TypeScript + Tailwind CSS PWA
     server/       # Node.js + Express + Socket.IO + Mongoose backend
-    admin/        # Standalone RBAC Admin dashboard app
   packages/
     config/       # Shared TypeScript, ESLint, env & constant helpers
     shared-types/ # Domain models, state types, typed Socket.IO contracts
@@ -72,7 +71,7 @@ pnpm install
 # 3. Start MongoDB replica set + Redis (optional Docker workflow)
 docker compose up -d mongo redis
 
-# 4. Run full dev stack (web + server + admin)
+# 4. Run full dev stack (web + server)
 pnpm dev
 ```
 

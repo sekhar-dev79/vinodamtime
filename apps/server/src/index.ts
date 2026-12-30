@@ -28,13 +28,14 @@ export async function createServerBundle(overrides?: { env?: ReturnType<typeof l
   const roomService = new RoomService(store, env);
   const jaldiService = new JaldiService(store, roomService);
   const turnGameService = new TurnGameService(store, roomService);
-  const accountService = new AccountService(store, roomService);
+  const accountService = new AccountService(store, roomService, env.adminUsernames, env.NODE_ENV === 'production');
   // A game is over for the table whether or not its record could be saved
   const record = (result: OnlineResult) =>
     void accountService.recordOnline(result).catch((err: unknown) => logger.error({ err, gameId: result.gameId }, 'Could not record an online game'));
   turnGameService.onFinished = record;
   jaldiService.onFinished = record;
 
+  let liveSockets = () => 0;
   let broadcastRoomFn: ((roomCode: string) => Promise<void>) | null = null;
   const app = createExpressApp({
     env,
@@ -43,6 +44,7 @@ export async function createServerBundle(overrides?: { env?: ReturnType<typeof l
     roomService,
     jaldiService,
     accountService,
+    connections: () => liveSockets(),
     onRoomUpdated: (rc) => {
       if (broadcastRoomFn) void broadcastRoomFn(rc).catch(() => {});
     },
@@ -59,6 +61,7 @@ export async function createServerBundle(overrides?: { env?: ReturnType<typeof l
     turnGameService,
   });
   broadcastRoomFn = broadcastRoom;
+  liveSockets = () => io.engine.clientsCount;
 
   const shutdown = async () => {
     jaldiService.stopAllTimers();

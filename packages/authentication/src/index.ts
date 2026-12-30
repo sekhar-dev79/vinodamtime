@@ -1,6 +1,6 @@
 import type { PlayerSessionDto, UserRole } from '@vinodam/shared-types';
 
-export { SESSION_COOKIE_NAME, ADMIN_COOKIE_NAME } from '@vinodam/config';
+export { SESSION_COOKIE_NAME } from '@vinodam/config';
 
 export function hasRole(session: Pick<PlayerSessionDto, 'role'> | null | undefined, required: UserRole): boolean {
   if (!session) return false;

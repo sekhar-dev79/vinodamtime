@@ -288,11 +288,6 @@ export const feedbackSchema = z.object({
   contactEmail: z.string().trim().email().optional().or(z.literal('')),
 });
 
-export const adminLoginSchema = z.object({
-  email: z.string().trim().email(),
-  password: z.string().min(6).max(128),
-});
-
 export const adminGameAvailabilitySchema = z.object({
   enabled: z.boolean(),
 });
@@ -482,3 +477,15 @@ export const visitSchema = z.object({
   first: z.boolean().default(false),
 });
 export const siteStatsQuerySchema = z.object({ days: z.coerce.number().int().min(7).max(90).default(30) });
+
+/* The admin page */
+export const adminDaysSchema = z.object({ days: z.coerce.number().int().min(1).max(365).default(30) });
+export const adminPlayersSchema = z.object({
+  q: z.string().trim().max(40).default(''),
+  sort: z.enum(['joined', 'seen', 'xp', 'plays', 'time', 'streak', 'rating', 'name']).default('joined'),
+  skip: z.coerce.number().int().min(0).max(1_000_000).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(25),
+});
+export const adminPlayerPatchSchema = z.object({ showOnRanks: z.boolean().optional(), displayName: nicknameSchema.optional() }).refine((p) => p.showOnRanks !== undefined || p.displayName !== undefined, 'Nothing to change.');
+/** The username again, typed by hand */
+export const adminDeleteSchema = z.object({ confirm: z.string().max(40) });

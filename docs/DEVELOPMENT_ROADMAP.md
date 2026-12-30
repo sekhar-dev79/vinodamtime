@@ -9,5 +9,5 @@
 - **Phase 6 — Additional Playable Games:** Tic-Tac-Toe, Connect Four, Memory Match, Number Rush, Color Rush, Reaction Battle (online + solo/bot + offline + pass-and-play where appropriate).
 - **Phase 7 — Offline PWA Experience:** Service worker caching, IndexedDB history/preferences, install prompt, offline status indicators.
 - **Phase 8 — Optional Accounts:** Env-gated Google Sign-In & passwordless email endpoints + guest migration contract (external creds required).
-- **Phase 9 — Admin Dashboard:** Standalone `apps/admin` (plus `/admin` route info), RBAC auth, overview, room monitor, availability toggle, feedback moderation, audit logs, ledger consistency check.
+- **Phase 9 — Admin Dashboard:** `/admin` in the web app for accounts on the server's list, with overview, analytics, players, room monitor, availability toggle, feedback moderation, audit logs, ledger consistency check.
 - **Phase 10 — Future Expansion:** Ludo, Snake & Ladder, Carrom, Word Hunt, Quiz Battle, Maze Race, 2048 Battle, public matchmaking, friends, multi-party commit-reveal randomness, React Native/Expo apps, local LAN multiplayer.

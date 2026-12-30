@@ -106,6 +106,9 @@ export const PrivacyPolicyPage: React.FC = () => (
     <Part title="What others see">
       <p>Players in the ranks have a public page with their name, username, character, level, badges and totals per game. You can switch that off in your profile.</p>
     </Part>
+    <Part title="What the site's owner sees">
+      <p>The person who runs the site can see accounts and their games, open rooms with the names of the people in them, visit counts, and the messages sent from the contact page. They can hide or remove an account. They can&apos;t see passwords or recovery codes, because only scrambled forms of those are kept.</p>
+    </Part>
     <Part title="Deleting it">
       <p>Delete your account at the bottom of your <To to="/profile">profile</To>. The account and its games are removed straight away.</p>
     </Part>
@@ -189,87 +192,6 @@ export const ContactPage: React.FC = () => {
         </form>
       )}
     </DocShell>
-  );
-};
-
-export const AdminDashboardPage: React.FC = () => {
-  const [token, setToken] = useState<string | null>(null);
-  const [email, setEmail] = useState('admin@vinodamtime.local');
-  const [password, setPassword] = useState('');
-  const [overview, setOverview] = useState<Record<string, unknown> | null>(null);
-  const [rooms, setRooms] = useState<Array<Record<string, unknown>>>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  const login = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    const res = await fetch('/api/v1/admin/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-    });
-    const json = (await res.json()) as { ok: boolean; data?: { token: string }; error?: { message: string } };
-    if (!json.ok || !json.data) {
-      setError(json.error?.message ?? 'Login failed.');
-      return;
-    }
-    setToken(json.data.token);
-    const hdr = { Authorization: `Bearer ${json.data.token}` };
-    const [ov, rm] = await Promise.all([
-      fetch('/api/v1/admin/overview', { headers: hdr }).then((r) => r.json()),
-      fetch('/api/v1/admin/rooms', { headers: hdr }).then((r) => r.json()),
-    ]);
-    if (ov.ok) setOverview(ov.data);
-    if (rm.ok) setRooms(rm.data);
-  };
-
-  if (!token) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-10 space-y-4">
-        <h1 className="vt-heading text-2xl font-extrabold">Admin Portal</h1>
-        <p className="text-xs text-[var(--vt-fg-muted)]">
-          Administrators can monitor health, room counts, feedback, and ledger integrity — <strong>never</strong> manipulate active game outcomes, tickets, or RNG sequences.
-        </p>
-        <Card className="p-5">
-          <form onSubmit={login} className="space-y-4">
-            <Input label="Admin Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-            <Input label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
-            {error && <p className="text-xs font-semibold text-[#DC2626]">{error}</p>}
-            <Button type="submit" className="w-full">Sign In</Button>
-          </form>
-        </Card>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mx-auto max-w-5xl px-4 py-6 space-y-5">
-      <div className="flex items-center justify-between">
-        <h1 className="vt-heading text-3xl font-extrabold">Admin Overview</h1>
-        <Button variant="outline" size="sm" onClick={() => setToken(null)}>Sign Out</Button>
-      </div>
-      {overview && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <Card className="p-4"><span className="text-xs text-[var(--vt-fg-muted)]">Active Rooms</span><p className="vt-heading text-2xl font-bold">{String(overview.activeRooms)}</p></Card>
-          <Card className="p-4"><span className="text-xs text-[var(--vt-fg-muted)]">Guest Sessions</span><p className="vt-heading text-2xl font-bold">{String(overview.activeSessions)}</p></Card>
-          <Card className="p-4"><span className="text-xs text-[var(--vt-fg-muted)]">Completed Games</span><p className="vt-heading text-2xl font-bold">{String(overview.completedGames)}</p></Card>
-          <Card className="p-4"><span className="text-xs text-[var(--vt-fg-muted)]">Ledger Issues</span><p className="vt-heading text-2xl font-bold">{String(overview.ledgerIssues)}</p></Card>
-        </div>
-      )}
-      <Card className="p-5">
-        <h2 className="vt-heading text-lg font-bold mb-2">Active Rooms ({rooms.length})</h2>
-        {rooms.length === 0 ? <p className="text-sm text-[var(--vt-fg-muted)]">No active rooms.</p> : (
-          <ul className="space-y-1.5 text-sm">
-            {rooms.map((r) => (
-              <li key={String(r.roomCode)} className="flex justify-between border-b border-[var(--vt-border)] py-1.5">
-                <span><strong>{String(r.name)}</strong> ({String(r.roomCode)})</span>
-                <span>{String(r.status)} · {String(r.playerCount)} players</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-    </div>
   );
 };
 

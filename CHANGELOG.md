@@ -82,3 +82,10 @@
 - In a room, "To the lobby" now stays in the lobby, which offers the way back into the game.
 - Five new badges.
 - A heart on every game. Favourites stand on the front page, have a filter on the games page and follow the player to other devices.
+
+### Admin page
+
+- `/admin` for the people who run the site: a live dashboard, analytics for up to a year, every player with their games, open rooms and latest matches, games, messages from the contact page, and a log of everything done there. Players and days can be saved as tables.
+- It opens only for accounts named in `ADMIN_USERNAMES`, and only after the password is typed again. The old shared admin login is gone.
+- Admins can hide, rename, sign out or delete a player, close a room, and close a game for new rooms.
+- The privacy page says what the site's owner can see.

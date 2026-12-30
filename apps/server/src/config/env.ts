@@ -21,12 +21,13 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(10).default(240),
   ROOM_JOIN_LIMIT_MAX: z.coerce.number().int().min(5).default(30),
-  ADMIN_EMAIL: z.string().default('admin@vinodamtime.local'),
-  ADMIN_PASSWORD_HASH: z.string().optional().default(''),
-  ADMIN_DEV_PASSWORD: z.string().optional().default(''),
+  /** Usernames that may open the admin page, with commas between them. The account has to exist before its name is put here. */
+  ADMIN_USERNAMES: z.string().default(''),
+  /** Set by the host: which commit is running */
+  RENDER_GIT_COMMIT: z.string().optional(),
 });
 
-export type AppEnv = z.infer<typeof envSchema> & { corsOriginList: string[] };
+export type AppEnv = z.infer<typeof envSchema> & { corsOriginList: string[]; adminUsernames: ReadonlySet<string> };
 
 export function loadEnv(raw: NodeJS.ProcessEnv = process.env): AppEnv {
   const parsed = envSchema.safeParse(raw);
@@ -41,6 +42,7 @@ export function loadEnv(raw: NodeJS.ProcessEnv = process.env): AppEnv {
   }
   return {
     ...env,
+    adminUsernames: new Set(env.ADMIN_USERNAMES.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)),
     corsOriginList: env.CORS_ORIGINS.split(',')
       .map((s) => s.trim())
       .filter(Boolean),
