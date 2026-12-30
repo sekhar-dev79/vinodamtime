@@ -31,6 +31,7 @@
     "@vinodam/game-magic-cube": "workspace:*",
     "@vinodam/game-maze-race": "workspace:*",
     "@vinodam/game-memory-match": "workspace:*",
+    "@vinodam/game-mind": "workspace:*",
     "@vinodam/game-minesweeper": "workspace:*",
     "@vinodam/game-morris": "workspace:*",
     "@vinodam/game-number-rush": "workspace:*",

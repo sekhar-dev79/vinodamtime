@@ -31,7 +31,7 @@ describe('All games Available & Engine Invariants', () => {
   const rng = createNodeCsprng();
 
   it('marks every catalog game as available and offlineCapable', () => {
-    expect(GAME_CATALOG.length).toBe(26);
+    expect(GAME_CATALOG.length).toBe(36);
     expect(GAME_CATALOG.filter((g) => g.status === 'coming_soon')).toHaveLength(0);
     expect(GAME_CATALOG.every((g) => g.status === 'available')).toBe(true);
     expect(GAME_CATALOG.every((g) => g.offlineCapable)).toBe(true);

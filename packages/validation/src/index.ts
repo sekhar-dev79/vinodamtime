@@ -127,6 +127,16 @@ export const gameIdSchema = z.enum([
   'last-card',
   '8-ball-pool',
   'magic-cube',
+  'one-path',
+  'sun-and-moon',
+  'crowns',
+  'sum-up',
+  'word-trails',
+  'quilt',
+  'hidden-picture',
+  'bridges',
+  'diyas',
+  'water-sort',
 ]);
 
 export const roomCoinConfigSchema = z.object({

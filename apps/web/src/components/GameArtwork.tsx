@@ -27,6 +27,16 @@ const PALETTES: Record<GameId, { bg: string; fg: string; accent: string }> = {
   'vamana-guntalu': { bg: '#FFF3E0', fg: '#8A3B12', accent: '#D97706' },
   'last-card': { bg: '#F3ECFF', fg: '#5B21B6', accent: '#E11D48' },
   '8-ball-pool': { bg: '#E6F1FB', fg: '#0B3B66', accent: '#F59E0B' },
+  'one-path': { bg: '#FBEFFF', fg: '#5B2170', accent: '#FF7A59' },
+  'sun-and-moon': { bg: '#EAF0FF', fg: '#22366F', accent: '#F0A020' },
+  crowns: { bg: '#F4EEFF', fg: '#4B2C86', accent: '#E0A100' },
+  'sum-up': { bg: '#EAF5FB', fg: '#1E4E72', accent: '#F2648B' },
+  'word-trails': { bg: '#EDF8EC', fg: '#1E5A39', accent: '#E0A100' },
+  quilt: { bg: '#FFF0F0', fg: '#7A2A44', accent: '#2C8F83' },
+  'hidden-picture': { bg: '#EFF6F5', fg: '#27414B', accent: '#E5484D' },
+  bridges: { bg: '#E4F5FB', fg: '#0C4A6E', accent: '#B97A2C' },
+  diyas: { bg: '#FFF3E2', fg: '#7A2E12', accent: '#F59E0B' },
+  'water-sort': { bg: '#EEF0FF', fg: '#2A2F7A', accent: '#34C7D9' },
   'magic-cube': { bg: '#EEF1FF', fg: '#1E2A5A', accent: '#F59E0B' },
 };
 
@@ -375,6 +385,75 @@ export const GameArtwork: React.FC<{ gameId: GameId; className?: string }> = ({ 
               </React.Fragment>
             )))}
           </g>
+        )}
+        {gameId === 'one-path' && (
+          <>
+            {[0, 1, 2, 3].map((r) => [0, 1, 2, 3].map((c) => <rect key={`${r}${c}`} x={53 + c * 19} y={11 + r * 19} width="17" height="17" rx="3.5" fill="#E9D8F2" />))}
+            <path d="M61 19.500H118V38H80V57H61V76H99V57H118V76" fill="none" stroke="#FF7A59" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round" />
+            {[[61, 19.5, 1], [118, 38, 2], [61, 57, 3], [118, 76, 4]].map(([x, y, n]) => <g key={n}><circle cx={x} cy={y} r="7" fill="#1E1230" /><text x={x} y={(y as number) + 3.6} textAnchor="middle" fontSize="10" fontWeight="900" fill="#fff">{n}</text></g>)}
+          </>
+        )}
+        {gameId === 'sun-and-moon' && (
+          <>
+            {[0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => <rect key={`${r}${c}`} x={42 + c * 25} y={12 + r * 25} width="23" height="23" rx="4" fill="#fff" stroke="#C5D1EE" strokeWidth="1.5" />))}
+            {[[53.5, 23.5], [103.5, 23.5], [78.5, 48.5], [128.5, 73.5], [53.5, 73.5]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="7.5" fill="#FFC933" stroke="#E58A12" strokeWidth="2" />)}
+            {[[78.5, 23.5], [103.5, 48.5], [128.5, 48.5], [78.5, 73.5]].map(([x, y], i) => <path key={i} d={`M${(x as number) + 3} ${(y as number) - 8}a8 8 0 1 0 5 11a7 7 0 0 1-5-11z`} fill="#8FA8E8" stroke="#4B62A8" strokeWidth="1.6" />)}
+          </>
+        )}
+        {gameId === 'crowns' && (
+          <>
+            {['#FFB3A7', '#FFB3A7', '#FFD98A', '#FFD98A', '#FFB3A7', '#B8E6A0', '#B8E6A0', '#FFD98A', '#9ED8F5', '#9ED8F5', '#B8E6A0', '#D3BBFF', '#9ED8F5', '#D3BBFF', '#D3BBFF', '#D3BBFF'].map((fill, i) => <rect key={i} x={52 + (i % 4) * 19} y={10 + Math.floor(i / 4) * 19} width="19" height="19" fill={fill} stroke="#2B1D45" strokeWidth="1" />)}
+            <rect x="52" y="10" width="76" height="76" fill="none" stroke="#2B1D45" strokeWidth="3" rx="3" />
+            {[[80.5, 19.5], [118.5, 38.5], [61.5, 57.5], [99.5, 76.5]].map(([x, y], i) => <path key={i} d={`M${(x as number) - 6} ${(y as number) + 5}l-1.5-9 4.5 3.5 3-6 3 6 4.5-3.5-1.5 9z`} fill="#FFCB2E" stroke="#7A4A00" strokeWidth="1.6" strokeLinejoin="round" />)}
+          </>
+        )}
+        {gameId === 'sum-up' && (
+          <>
+            {[[48, 14, '4', '#FFB05C'], [77, 14, '4', '#FFB05C'], [106, 14, '16', '#F2648B'], [48, 50, '2', '#FFD28A'], [77, 50, '8', '#FF8A5B'], [106, 50, '×2', '#1E4E72']].map(([x, y, t, fill], i) => (
+              <g key={i}><rect x={x as number} y={y as number} width="27" height="32" rx="7" fill={fill as string} stroke={p.fg} strokeWidth="2" /><text x={(x as number) + 13.5} y={(y as number) + 21} textAnchor="middle" fontSize="14" fontWeight="900" fill={i === 5 ? '#fff' : '#1B1B28'}>{t}</text></g>
+            ))}
+            <path d="M68 30h14m-5-5l5 5-5 5" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        )}
+        {gameId === 'word-trails' && (
+          <>
+            <path d="M60 22H100V48H120V74" fill="none" stroke="#FFCF5C" strokeWidth="17" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M80 48H60V74H100" fill="none" stroke="#8FD6F5" strokeWidth="17" strokeLinecap="round" strokeLinejoin="round" />
+            {['M', 'A', 'N', '', 'S', 'E', 'G', 'O', 'E', 'D', 'S', '!'].map((t, i) => t && t !== '!' ? <text key={i} x={60 + (i % 4) * 20} y={27 + Math.floor(i / 4) * 26} textAnchor="middle" fontSize="14" fontWeight="900" fill={p.fg}>{t}</text> : null)}
+            <rect x="112" y="13" width="17" height="17" rx="5" fill="#8A9A90" />
+          </>
+        )}
+        {gameId === 'quilt' && (
+          <g stroke="#fff" strokeWidth="2.5">
+            <rect x="48" y="10" width="42" height="28" rx="3" fill="#E8604C" /><rect x="90" y="10" width="42" height="42" rx="3" fill="#2C8F83" /><rect x="48" y="38" width="28" height="48" rx="3" fill="#F0B429" /><rect x="76" y="52" width="56" height="34" rx="3" fill="#4367C9" /><rect x="76" y="38" width="14" height="14" rx="2" fill="#C2477F" />
+            <g fill="#fff" stroke="none" fontSize="15" fontWeight="900" textAnchor="middle"><text x="69" y="30">6</text><text x="111" y="36">9</text><text x="62" y="67">8</text><text x="104" y="75">12</text></g>
+          </g>
+        )}
+        {gameId === 'hidden-picture' && (
+          <>
+            {['.RR.RR.', 'RRRRRRR', 'RRRRRRR', '.RRRRR.', '..RRR..', '...R...'].flatMap((row, y) => [...row].map((c, x) => <rect key={`${x}${y}`} x={58 + x * 10.5} y={18 + y * 10.5} width="9.5" height="9.5" rx="1.5" fill={c === 'R' ? '#E5484D' : '#DDE8E6'} />))}
+            {['2 2', '7', '7', '5', '3', '1'].map((t, y) => <text key={t + y} x="53" y={26 + y * 10.5} textAnchor="end" fontSize="8" fontWeight="900" fill={p.fg}>{t}</text>)}
+          </>
+        )}
+        {gameId === 'bridges' && (
+          <>
+            <g stroke="#B97A2C" strokeWidth="4"><path d="M58 24H118M58 24V72M58 72H100M118 24V52M100 72V52H118" fill="none" /><path d="M54 24V72M62 24V72" /></g>
+            {[[58, 24, 4], [118, 24, 2], [58, 72, 3], [100, 72, 2], [118, 52, 2]].map(([x, y, n], i) => <g key={i}><circle cx={x} cy={y} r="11" fill="#F4DFA6" stroke="#8A6420" strokeWidth="2.5" /><text x={x} y={(y as number) + 4.5} textAnchor="middle" fontSize="13" fontWeight="900" fill="#3B2805">{n}</text></g>)}
+          </>
+        )}
+        {gameId === 'diyas' && (
+          <>
+            <circle cx="90" cy="42" r="32" fill="#FFD98A" opacity="0.6" />
+            <path d="M90 12C99 25 101 32 98 39A9 9 0 0 1 82 39C79 32 83 25 90 12z" fill="#FF9A1F" /><path d="M90 24C94 31 95 35 93.5 39A4 4 0 0 1 86.5 39C85 35 87 31 90 24z" fill="#FFF0A8" />
+            <path d="M58 46C70 53 110 53 122 46C121 66 108 78 90 78S59 66 58 46z" fill="#C4572B" stroke="#6A2408" strokeWidth="3" /><path d="M68 60q5.5 5 11 0t11 0t11 0t11 0" stroke="#FFCF6B" strokeWidth="3" fill="none" strokeLinecap="round" />
+          </>
+        )}
+        {gameId === 'water-sort' && (
+          <>
+            {[['#E5484D', '#FFCF33', '#2F7CE8', '#E5484D'], ['#2F7CE8', '#2F7CE8', '#2F7CE8'], ['#3FB45F', '#E5484D', '#3FB45F', '#FFCF33'], ['#FFCF33', '#FFCF33']].map((t, i) => (
+              <g key={i}>{t.map((fill, k) => <rect key={k} x={47 + i * 23} y={66 - k * 14} width="16" height="14" fill={fill} />)}<path d={`M${45.5 + i * 23} 14V74a9.5 9.5 0 0 0 19 0V14`} fill="none" stroke={p.fg} strokeWidth="3" strokeLinecap="round" /></g>
+            ))}
+          </>
         )}
         {gameId === 'sliding-puzzle' && (
           <>

@@ -311,6 +311,18 @@ export const EFFECTS = {
   'cube-stage': (k) => { k.bar(E5, 0, 0.24, 0.25); k.bar(A5, 0.09, 0.28, 0.4); },
 
   'pool-cue': (k) => { k.wood(900, 0, 0.5, 0.05); },
+  /* The mind games */
+  'path-step': (k) => { k.bar(392, 0, 0.13, 0.16); },
+  'path-number': (k) => { k.bar(523.3, 0, 0.26, 0.4); k.bell(1046.5, 0.02, 0.08, 0.4); },
+  'sun-set': (k) => { k.bar(659.3, 0, 0.26, 0.35); k.bell(1318.5, 0.01, 0.07, 0.4); },
+  'moon-set': (k) => { k.bar(440, 0, 0.28, 0.45); },
+  'crown-set': (k) => { k.bell(784, 0, 0.13, 0.4); k.bell(1174.7, 0.07, 0.13, 0.6); },
+  'sum-merge': (k) => { k.pop(260, 0, 0.32, 0.07); k.bar(523.3, 0.03, 0.26, 0.32); },
+  'cloth-lay': (k) => { k.noise({ f: 900, to: 500, q: 0.7, dur: 0.16, level: 0.3, attack: 0.03 }); },
+  'ink-fill': (k) => { k.thud(320, 0, 0.26, 0.05); k.noise({ f: 1700, q: 0.8, dur: 0.025, level: 0.14 }); },
+  'bridge-lay': (k) => { k.wood(420, 0, 0.42, 0.07); k.wood(520, 0.07, 0.3, 0.06); },
+  'lamp-light': (k) => { k.noise({ f: 2600, to: 900, q: 0.7, dur: 0.2, level: 0.2, attack: 0.03 }); k.bell(880, 0.08, 0.11, 0.6); },
+  'water-pour': (k) => { for (let i = 0; i < 9; i++) k.pop(rnd(420, 760) + i * 45, 0.08 + i * 0.045, 0.16, 0.05); k.noise({ f: 1100, to: 1900, q: 1.2, dur: 0.4, level: 0.1, attack: 0.08 }); },
   popper: (k) => { k.pop(180, 0, 0.7, 0.08); k.noise({ f: 2400, to: 900, q: 0.6, dur: 0.18, level: 0.5 }); for (let i = 0; i < 10; i++) k.noise({ f: rnd(3000, 7000), at: 0.2 + i * 0.05, dur: 0.02, level: 0.08 }); },
   hint: (k) => { k.bell(A5, 0, 0.16, 0.4); k.bell(E6, 0.09, 0.18, 0.7); },
 } as const satisfies Record<string, (k: SoundKit) => void>;

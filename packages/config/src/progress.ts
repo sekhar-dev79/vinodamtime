@@ -75,6 +75,9 @@ const highest = (s: PlayerStatsDto, id: GameId): number =>
 const once = (done: boolean): [number, number] => [done ? 1 : 0, 1];
 const most = (s: PlayerStatsDto, pick: (t: GameTallyDto) => number): number => Math.max(0, ...Object.values(s.games).map((t) => pick(t!)));
 
+/** The puzzles with one for every day */
+export const MIND_GAMES: ReadonlyArray<GameId> = ['one-path', 'sun-and-moon', 'crowns', 'sum-up', 'word-trails', 'quilt', 'hidden-picture', 'bridges', 'diyas', 'water-sort'];
+
 export const ACHIEVEMENTS: ReadonlyArray<AchievementDef> = [
   { id: 'first-game', name: 'Pieces on the Board', how: 'Finish your first game.', tier: 'bronze', group: 'start', icon: 'Dices', progress: (s) => [s.plays, 1] },
   { id: 'first-win', name: 'Winner Winner', how: 'Win a game.', tier: 'bronze', group: 'start', icon: 'Trophy', progress: (s) => [s.wins, 1] },
@@ -100,6 +103,9 @@ export const ACHIEVEMENTS: ReadonlyArray<AchievementDef> = [
   { id: 'one-game-15', name: 'Specialist', how: 'Win the same game 15 times.', tier: 'silver', group: 'winner', icon: 'Target', progress: (s) => [most(s, (t) => t.wins), 15] },
   { id: 'one-game-60', name: 'House Champion', how: 'Win the same game 60 times.', tier: 'gold', group: 'winner', icon: 'Target', progress: (s) => [most(s, (t) => t.wins), 60] },
 
+  { id: 'mind-5', name: 'Clear Head', how: 'Solve 5 different mind games.', tier: 'bronze', group: 'master', icon: 'Brain', progress: (s) => [MIND_GAMES.filter((id) => tally(s, id).plays > 0).length, 5] },
+  { id: 'mind-all', name: 'Sharp as a Needle', how: 'Solve all ten mind games without a hint.', tier: 'gold', group: 'master', icon: 'Brain', progress: (s) => [MIND_GAMES.filter((id) => tally(s, id).wins > 0).length, MIND_GAMES.length] },
+  { id: 'daily-10', name: 'Morning Ritual', how: "Solve today's puzzle 10 times.", tier: 'silver', group: 'habit', icon: 'CalendarCheck', progress: (s) => [MIND_GAMES.reduce((n, id) => n + playsWith(s, id, /^Daily(, with hints)?$/), 0), 10] },
   { id: 'online-1', name: 'Hello Friends', how: 'Finish a game in an online room.', tier: 'bronze', group: 'friends', icon: 'Users', progress: (s) => [s.onlinePlays, 1] },
   { id: 'online-win', name: 'Bragging Rights', how: 'Win against a friend online.', tier: 'bronze', group: 'friends', icon: 'PartyPopper', progress: (s) => [s.onlineWins, 1] },
   { id: 'online-25', name: 'Game Night Host', how: 'Finish 25 online games.', tier: 'silver', group: 'friends', icon: 'Users', progress: (s) => [s.onlinePlays, 25] },

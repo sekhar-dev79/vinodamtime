@@ -644,6 +644,9 @@ export class MongoDataStore implements DataStore {
 
   static async connect(uri: string): Promise<MongoDataStore> {
     await mongoose.connect(uri);
+    // One username, one player: that promise is kept by an index, so nobody signs up before it stands.
+    // A failed build is left as it is, because a server that runs is worth more than one that refuses to.
+    await Promise.allSettled([Models.User.init(), Models.Play.init(), Models.GuestSession.init()]);
     return new MongoDataStore();
   }
 

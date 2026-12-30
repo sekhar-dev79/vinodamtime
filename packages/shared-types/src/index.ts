@@ -68,7 +68,17 @@ export type GameId =
   | 'vamana-guntalu'
   | 'last-card'
   | '8-ball-pool'
-  | 'magic-cube';
+  | 'magic-cube'
+  | 'one-path'
+  | 'sun-and-moon'
+  | 'crowns'
+  | 'sum-up'
+  | 'word-trails'
+  | 'quilt'
+  | 'hidden-picture'
+  | 'bridges'
+  | 'diyas'
+  | 'water-sort';
 
 export type GameCategory = 'traditional' | 'strategy' | 'puzzle' | 'brain' | 'quick' | 'party';
 

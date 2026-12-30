@@ -295,7 +295,7 @@ export class AccountService {
 
   /** Best times in one game. Only the same setup can be compared, and help does not count. */
   private async fastest(game: GameId, wanted: string | undefined, viewer: SessionRecord | null): Promise<LeaderboardDto> {
-    const variants = (await this.store.listBestVariants(game)).filter((v) => !/with (help|hints?)/.test(v) && (game !== 'brainvita' || v.endsWith('marbles')));
+    const variants = (await this.store.listBestVariants(game)).filter((v) => !/with (help|hints?)|, again$/.test(v) && (game !== 'brainvita' || v.endsWith('marbles')));
     const variant = wanted && variants.includes(wanted) ? wanted : variants[0] ?? null;
     if (!variant) return { metric: 'fast', period: 'all', gameId: game, variant: null, variants: [], rows: [], me: null };
     const query: RankQuery = { path: `games.${game}.best.${variant}.value`, low: true };

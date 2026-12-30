@@ -52,7 +52,7 @@ const HAPTICS: Partial<Record<GameFeelEvent, number | number[]>> = {
 
 const MUSIC_LEVEL = 0.34;
 /** Recorded touch, with the notes on top */
-const BOTH: ReadonlySet<SfxType> = new Set(['ludo-out', 'crown', 'chalk-line', 'tile-merge', 'draw', 'card-pair', 'bubble', 'mill', 'boom', 'coin', 'stop-watch', 'last-call']);
+const BOTH: ReadonlySet<SfxType> = new Set(['ludo-out', 'crown', 'chalk-line', 'tile-merge', 'draw', 'card-pair', 'bubble', 'mill', 'boom', 'coin', 'stop-watch', 'last-call', 'crown-set', 'sum-merge']);
 
 /**
  * Serialized browser audio & TTS manager.

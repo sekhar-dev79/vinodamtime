@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import type { GameId } from '@vinodam/shared-types';
 import { SoloTambola } from './jaldi/SoloTambola';
 import { BrainvitaGameView } from './BrainvitaGameView';
@@ -24,6 +24,12 @@ import { SoloChess } from './solo/SoloChess';
 import { SoloLastCard, SoloMorris, SoloPool, SoloReversi, SoloVamana } from './solo/SoloDuels';
 import { SoloMagicCube } from './solo/SoloMagicCube';
 import { browserRng } from './solo/shared';
+
+/** The mind games share a file of their own, so the others open without waiting for it */
+const loadMind = () => import('./mind');
+const Mind = lazy(loadMind);
+export const warmMind = loadMind;
+const mind = (gameId: GameId): React.FC => () => <Suspense fallback={null}><Mind gameId={gameId} /></Suspense>;
 
 /** Every solo game. Loaded on its own, so pages without a game stay light. */
 const SOLO_GAMES: Record<GameId, React.FC> = {
@@ -52,6 +58,16 @@ const SOLO_GAMES: Record<GameId, React.FC> = {
   'last-card': SoloLastCard,
   '8-ball-pool': SoloPool,
   'magic-cube': SoloMagicCube,
+  'one-path': mind('one-path'),
+  'sun-and-moon': mind('sun-and-moon'),
+  crowns: mind('crowns'),
+  'sum-up': mind('sum-up'),
+  'word-trails': mind('word-trails'),
+  quilt: mind('quilt'),
+  'hidden-picture': mind('hidden-picture'),
+  bridges: mind('bridges'),
+  diyas: mind('diyas'),
+  'water-sort': mind('water-sort'),
   'sliding-puzzle': () => <SlidingPuzzleGameView rng={browserRng} />,
 };
 

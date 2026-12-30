@@ -158,6 +158,86 @@ export const HOW_TO_PLAY: Record<GameId, { goal: string; steps: string[] }> = {
       'Stuck? A hint shows the next turn, and Learn solves the whole cube in front of you.',
     ],
   },
+  'one-path': {
+    goal: "Draw one line that goes through every square.",
+    steps: [
+      "Start at 1 and drag. The line meets the numbers in order and ends on the last one.",
+      "It cannot cross a wall, or itself. Drag back along it to undo.",
+      "Watch the corners: a square with one way in and none out can only be the end.",
+    ],
+  },
+  'sun-and-moon': {
+    goal: "Fill every square with a sun or a moon.",
+    steps: [
+      "Each row and column has as many suns as moons.",
+      "Never three of a kind together, across or down.",
+      "A = between two squares means they are the same, a × that they differ.",
+    ],
+  },
+  'crowns': {
+    goal: "Place one crown in every row, column and coloured area.",
+    steps: [
+      "No two crowns may touch, not even at a corner.",
+      "Tap once for a cross, twice for a crown. Drag to cross out several squares.",
+      "Start with the smallest area. It has the fewest places to choose from.",
+    ],
+  },
+  'sum-up': {
+    goal: "Merge until one tile is left.",
+    steps: [
+      "Drag a number onto the same number right beside it. They become their sum.",
+      "A helper such as +3 or ×2 joins any number.",
+      "A tile with no neighbours can never be merged again, so bring in the corners early.",
+    ],
+  },
+  'word-trails': {
+    goal: "Find the words that use up every letter.",
+    steps: [
+      "Drag from letter to letter, up, down or sideways. A word may turn at any letter.",
+      "Each letter belongs to one word only, and stones block the way.",
+      "The boxes show how long the words are. Tap a word to take it back.",
+    ],
+  },
+  'quilt': {
+    goal: "Cover the whole cloth with patches.",
+    steps: [
+      "Drag from corner to corner to lay a patch. Each one holds exactly one clue.",
+      "The number is how many squares the patch has. The little shape says square, wide or tall.",
+      "Look for a square that only one clue can reach.",
+    ],
+  },
+  'hidden-picture': {
+    goal: "Fill the right squares and a picture appears.",
+    steps: [
+      "The numbers are the blocks of filled squares in that row or column, in order.",
+      "There is at least one empty square between two blocks.",
+      "Cross out what must stay empty. Long blocks in short lines are the best start.",
+    ],
+  },
+  'bridges': {
+    goal: "Join all the islands into one group.",
+    steps: [
+      "Tap between two islands to build a bridge, and again for a second one.",
+      "The number on an island is how many bridges end there.",
+      "Bridges run straight and never cross.",
+    ],
+  },
+  'diyas': {
+    goal: "Light every square of the courtyard.",
+    steps: [
+      "A diya shines along its row and column until a pillar stops it.",
+      "No diya may shine on another one.",
+      "A number on a pillar is how many diyas stand right beside it.",
+    ],
+  },
+  'water-sort': {
+    goal: "Get every tube down to a single colour.",
+    steps: [
+      "Tap a tube, then the one to pour into.",
+      "You can pour onto the same colour, or into an empty tube, while there is room.",
+      "Emptying a tube is worth more than it looks.",
+    ],
+  },
   'battle-2048': {
     goal: 'Join equal tiles until you make the big one.',
     steps: ['Swipe and every tile slides that way. Two equal tiles that meet become one.', 'A new tile appears after every move. When nothing can move, it is over.', 'Keep your biggest tile in a corner.'],

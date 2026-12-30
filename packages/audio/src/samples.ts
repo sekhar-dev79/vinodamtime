@@ -107,6 +107,12 @@ export const RECIPES: Partial<Record<SfxType, readonly Layer[]>> = {
   'cube-turn': [L('plastic-slide', 0.5, 1.5, 0, { dur: 0.13 }), L('plastic-touch', 0.6, 1.4, 0.09), L('switch', 0.12, 1.5, 0.09)],
   'pool-cue': [L('wood-light', 0.8, 1.5), L('light', 0.35, 1.5)],
 
+  'cloth-lay': [L('cloth', 0.6, 1.2)],
+  'ink-fill': [L('soft', 0.45, 1.7), L('wood-light', 0.16, 1.8)],
+  'bridge-lay': [L('plank', 0.5, 1.25), L('wood-light', 0.4, 1.1, 0.07)],
+  'crown-set': [L('chip-lay', 0.5, 0.8)],
+  'sum-merge': [L('light', 0.36, 1.3, 0.02)],
+
   /* How a match ends */
   winner: [L('steel', 0.42)],
   complete: [L('pizzi-long', 0.5)],

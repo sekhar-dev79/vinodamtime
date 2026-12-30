@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Pencil, Settings } from 'lucide-react';
-import { ACHIEVEMENT_XP, ACHIEVEMENTS, GAME_CATALOG, PROFILE_BANNERS, titlesFor, type AchievementGroup } from '@vinodam/config';
+import { ACHIEVEMENT_XP, ACHIEVEMENTS, GAME_CATALOG, MIND_GAMES, PROFILE_BANNERS, titlesFor, type AchievementGroup } from '@vinodam/config';
 import type { GameId, PlayDto, PublicPlayerDto, RankMetric, RankPeriod, RankRowDto } from '@vinodam/shared-types';
 import { listLocalGameHistory } from '@vinodam/storage';
 import { Avatar, AvatarPicker, Button, Card, cn, Dialog, Input, Select, Skeleton, Switch } from '@vinodam/ui';
@@ -218,7 +218,7 @@ const METRICS: ReadonlyArray<{ id: RankMetric; label: string; perGame: boolean; 
 ];
 
 /** Games where the clock decides. Only the same setup, played without help, is compared. */
-const FAST_GAMES: GameId[] = ['brainvita', 'magic-cube', 'sudoku', 'minesweeper', 'sliding-puzzle', 'number-rush', 'maze-race', 'word-hunt', '8-ball-pool'];
+const FAST_GAMES: GameId[] = [...MIND_GAMES, 'brainvita', 'magic-cube', 'sudoku', 'minesweeper', 'sliding-puzzle', 'number-rush', 'maze-race', 'word-hunt', '8-ball-pool'];
 
 const RankRow: React.FC<{ row: RankRowDto; show: (v: number) => string; mine: boolean }> = ({ row, show, mine }) => (
   <Link

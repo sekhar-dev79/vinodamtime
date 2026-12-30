@@ -28,7 +28,7 @@ An account is optional. It needs a username and a password, and no email. Signin
 ## Ranks
 
 - `GET /api/v1/leaderboards?metric=&period=&game=`: `metric` is `xp`, `wins`, `plays`, `time`, `streak`, `online` or `fast`; `period` is `all` or `week`. `game` works with `wins`, `plays`, `time` and `streak`. Includes your own row when you are signed in.
-- With `metric=fast`, `game` picks the game and `variant` the setup. The answer lists the setups somebody has a time for. Times made with hints are left out.
+- With `metric=fast`, `game` picks the game and `variant` the setup. The answer lists the setups somebody has a time for. Times made with hints, or on a second go at the same puzzle, are left out.
 - `GET /api/v1/players/:username`: public profile and stats, or `404` when the player is hidden.
 
 ## Site numbers

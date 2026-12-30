@@ -1,13 +1,14 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Download, Flame, Gamepad2, QrCode, ShieldCheck, Users } from 'lucide-react';
-import { GAME_CATALOG, levelInfo } from '@vinodam/config';
+import { Check, Download, Flame, Gamepad2, QrCode, ShieldCheck, Users } from 'lucide-react';
+import { GAME_CATALOG, levelInfo, MIND_GAMES } from '@vinodam/config';
 import { Avatar, Button, Card } from '@vinodam/ui';
 import { GamePoster, PosterGrid } from '../components/GamePoster';
 import { HeroScene } from '../components/HeroScene';
-import { SectionTitle } from '../components/PlayerBits';
+import { GameChip, gameName, SectionTitle } from '../components/PlayerBits';
 import { LevelShield, XpBar } from '../components/progress';
+import { doneToday } from '../lib/daily';
 import { apiClient } from '../lib/env';
 import { useT } from '../lib/i18n';
 import { recentGameIds } from '../stage/records';
@@ -81,6 +82,29 @@ const WeekLeaders: React.FC = () => {
   );
 };
 
+/** The ten puzzles that are the same for everybody today, with the ones you have done ticked off */
+const TodaysPuzzles: React.FC = () => {
+  const done = doneToday();
+  const n = MIND_GAMES.filter((id) => done[id] !== undefined).length;
+  return (
+    <section aria-labelledby="today">
+      <SectionTitle id="today">Today&apos;s puzzles</SectionTitle>
+      <p className="-mt-2 mb-3 font-semibold">{n === 0 ? 'Ten small brain teasers, new every morning and the same for everybody.' : n === MIND_GAMES.length ? 'All ten done. New ones come at midnight.' : `${n} of ${MIND_GAMES.length} done today.`}</p>
+      <ul className="vt-today">
+        {MIND_GAMES.map((id) => (
+          <li key={id}>
+            <Link to={`/solo/${id}?daily`} className="vt-today-card">
+              <GameChip gameId={id} className="h-16 w-full" />
+              <span className="truncate font-extrabold">{gameName(id)}</span>
+              {done[id] !== undefined && <span className="vt-today-tick"><Check className="h-4 w-4" aria-hidden="true" /> {done[id] || 'Done'}</span>}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+};
+
 export const HomePage: React.FC = () => {
   const { t } = useT();
   const installPrompt = useAppStore((s) => s.installPrompt);
@@ -134,6 +158,8 @@ export const HomePage: React.FC = () => {
           </PosterGrid>
         </section>
       )}
+
+      <TodaysPuzzles />
 
       <WeekLeaders />
 

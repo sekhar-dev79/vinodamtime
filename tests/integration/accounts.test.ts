@@ -194,10 +194,13 @@ describe.each(stores)('accounts ($STORAGE_MODE)', (storage) => {
     const time = (ms: number, variant = setup) => ({ gameId: 'brainvita' as const, variant, durationMs: 60_000, score: { value: ms, label: String(ms), better: 'low' as const } });
     const [slow, quick] = [await register('slow'), await register('quick')];
     await call('POST', '/me/plays', slow.data.token, { tzOffset: 0, plays: [play(20, time(90_000)), play(10, time(70_000))] });
-    await call('POST', '/me/plays', quick.data.token, { tzOffset: 0, plays: [play(20, time(41_000)), play(10, time(5000, `${setup}, with hints`))] });
+    await call('POST', '/me/plays', quick.data.token, { tzOffset: 0, plays: [play(20, time(41_000)), play(10, time(5000, `${setup}, with hints`)), play(5, time(4000, `${setup}, again`))] });
     const board = (await call<LeaderboardDto>('GET', `/leaderboards?metric=fast&game=brainvita&variant=${encodeURIComponent(setup)}`, slow.data.token)).data;
     expect(board.rows.map((r) => [r.rank, r.value])).toEqual([[1, 41_000], [2, 70_000]]);
     expect(board.me).toMatchObject({ rank: 2, value: 70_000 });
-    expect(board.variants!.some((v) => v.includes('with hints'))).toBe(false);
+    expect(board.variants!.some((v) => /with hints|, again/.test(v))).toBe(false);
+    // The puzzle of the day has a rank of its own
+    await call('POST', '/me/plays', quick.data.token, { tzOffset: 0, plays: [play(2, { gameId: 'one-path', variant: 'Daily', durationMs: 60_000, score: { value: 33_000, label: '0:33.0', better: 'low' } })] });
+    expect((await call<LeaderboardDto>('GET', '/leaderboards?metric=fast&game=one-path&variant=Daily')).data.rows.some((r) => r.value === 33_000)).toBe(true);
   });
 });

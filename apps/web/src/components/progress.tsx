@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Bomb, CalendarDays, Circle, CircleDot, Clock, Compass, Crown, Dices, Flame, Gamepad2, Grid3x3, Home, Hourglass, Layers,
+  Bomb, Brain, CalendarCheck, CalendarDays, Circle, CircleDot, Clock, Compass, Crown, Dices, Flame, Gamepad2, Grid3x3, Home, Hourglass, Layers,
   LayoutGrid, Medal, Moon, Move, Package, PartyPopper, Swords, Target, Ticket, Trophy, Users, Zap, type LucideIcon,
 } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
@@ -10,7 +10,7 @@ import { cn } from '@vinodam/ui';
 import { useProgress } from '../state/useProgress';
 
 const ICONS: Record<string, LucideIcon> = {
-  Bomb, CalendarDays, Circle, CircleDot, Clock, Compass, Crown, Dices, Flame, Gamepad2, Grid3x3, Home, Hourglass, Layers,
+  Bomb, Brain, CalendarCheck, CalendarDays, Circle, CircleDot, Clock, Compass, Crown, Dices, Flame, Gamepad2, Grid3x3, Home, Hourglass, Layers,
   LayoutGrid, Medal, Moon, Move, Package, PartyPopper, Swords, Target, Ticket, Trophy, Users, Zap,
 };
 

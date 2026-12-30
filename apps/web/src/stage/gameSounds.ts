@@ -30,6 +30,16 @@ const OWN: Record<GameId, Array<SfxType | ImpactKind>> = {
   'vamana-guntalu': ['seed', 'seed-lift', 'seed-take'],
   'last-card': ['play-card', 'draw-card', 'shuffle', 'last-call'],
   '8-ball-pool': ['pool-hit', 'pool-rail', 'pool-pocket', 'pool-cue'],
+  'one-path': ['path-step', 'path-number', 'winner'],
+  'sun-and-moon': ['sun-set', 'moon-set', 'rub', 'winner'],
+  crowns: ['pencil', 'crown-set', 'rub', 'winner'],
+  'sum-up': ['sum-merge', 'winner'],
+  'word-trails': ['card-pair', 'rub', 'winner'],
+  quilt: ['cloth-lay', 'rub', 'winner'],
+  'hidden-picture': ['ink-fill', 'pencil', 'rub', 'winner'],
+  bridges: ['bridge-lay', 'rub', 'winner'],
+  diyas: ['lamp-light', 'pencil', 'rub', 'winner'],
+  'water-sort': ['stone-flip', 'water-pour', 'winner'],
   'magic-cube': ['cube-turn', 'winner'],
 };
 

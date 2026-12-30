@@ -53,3 +53,11 @@
 - The characters are cut out and redrawn sharper, over a background that follows the theme and moves.
 - A public page with the site's numbers, without cookies or outside services.
 - The developer is named at the foot of every page and on the About page, with links to their portfolio and GitHub.
+
+### Mind games
+
+- Ten new puzzles: One Path, Sun and Moon, Crowns, Sum Up, Word Trails, Quilt, Hidden Picture, Bridges, Diyas and Water Sort. Each has a puzzle of the day that is the same for everybody, and endless new ones at four levels.
+- Every logic puzzle can be solved without guessing. A hint says why a move is right before it makes it, points out a mistake first, and Learn solves a whole puzzle that way.
+- Today's puzzles stand on the front page with a tick for the ones that are done. The first time at a puzzle goes to the "Fastest" ranks.
+- Three new badges.
+- Touching or dragging in a game no longer selects text, lifts pictures or opens a copy menu.
