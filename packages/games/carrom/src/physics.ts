@@ -2,8 +2,10 @@
  * Carrom table physics. Units: the board is 100 wide including its frame, time is in seconds.
  *
  * Discs slide on a powdered board, so they lose speed at a constant rate (sliding friction) instead of
- * fading out exponentially: slow discs stop crisply and hard shots keep their pace. Contacts are resolved
- * at the exact moment two discs touch, which is what makes a drawn aim line match the real shot.
+ * fading out exponentially: slow discs stop crisply and hard shots keep their pace. They also turn: a thin
+ * hit or a glancing cushion sets a disc spinning, spin changes the way it leaves the next contact, and a
+ * spinning disc glides a little further. Contacts are played one after another in the exact order they
+ * happen, so a blow runs through a packed rack coin by coin, and a drawn aim line matches the real shot.
  * Only + - * / sqrt are used after launch, so server and every browser compute identical results.
  */
 export const CARROM_BOARD_SIZE = 100;
@@ -30,18 +32,22 @@ export const CARROM_POCKETS: ReadonlyArray<readonly [number, number]> = [
 
 export type CarromBoardSpeed = 'slow' | 'normal' | 'fast';
 /** Speed lost per second. A freshly powdered board is the fast one. */
-export const CARROM_FRICTION: Record<CarromBoardSpeed, number> = { slow: 250, normal: 185, fast: 135 };
-const COIN_BOUNCE = 0.9;
+export const CARROM_FRICTION: Record<CarromBoardSpeed, number> = { slow: 220, normal: 155, fast: 115 };
+const COIN_BOUNCE = 0.95;
 const CUSHION_BOUNCE = 0.74;
-const CUSHION_GRIP = 0.95;
+/** Rubbing where two polished edges meet, and where an edge meets the wooden frame */
+const EDGE_GRIP = 0.07;
+const CUSHION_GRIP = 0.16;
+/** A disc needs this long over a hole to drop in: slow ones always do, a fast one clipping the rim can skim past */
+const FALL_SECONDS = 0.011;
 
-export const CARROM_FRAMES_PER_SECOND = 60;
-const STEPS_PER_FRAME = 8;
+export const CARROM_FRAMES_PER_SECOND = 180;
+const STEPS_PER_FRAME = 2;
 const DT = 1 / (CARROM_FRAMES_PER_SECOND * STEPS_PER_FRAME);
 const MAX_FRAMES = CARROM_FRAMES_PER_SECOND * 9;
 
 /** Launch speed for a power between 0 and 1 */
-export const carromLaunchSpeed = (power: number): number => 42 + 388 * Math.max(0, Math.min(1, power));
+export const carromLaunchSpeed = (power: number): number => 42 + 438 * Math.max(0, Math.min(1, power));
 
 export type CarromCoinKind = 'white' | 'black' | 'queen';
 export interface CarromDisc {
@@ -82,9 +88,12 @@ export interface CarromShotEvent {
   y: number;
 }
 
+/** Place, whether it is down a pocket, and how far it has turned since the shot began, in radians */
+export type CarromPose = [x: number, y: number, gone: boolean, angle: number];
+
 export interface CarromShotFrame {
-  striker: [number, number, boolean];
-  coins: Array<[number, number, boolean]>;
+  striker: CarromPose;
+  coins: CarromPose[];
   events: CarromShotEvent[];
 }
 
@@ -92,6 +101,8 @@ export interface CarromSimulation {
   coins: CarromDisc[];
   pocketedIds: string[];
   strikerPocketed: boolean;
+  /** From the flick until everything is still */
+  ms: number;
   frames: CarromShotFrame[];
 }
 
@@ -100,9 +111,64 @@ interface Body {
   y: number;
   vx: number;
   vy: number;
+  /** Turning speed in radians per second, and the angle so far */
+  w: number;
+  a: number;
   r: number;
   m: number;
+  /** Time spent over a hole */
+  sink: number;
   gone: boolean;
+}
+
+/** Slides and turns against the board for `dt`. Both share one friction, so both come to rest together. */
+function drag(b: Body, friction: number, dt: number): boolean {
+  const v2 = b.vx * b.vx + b.vy * b.vy;
+  const rim = 0.6 * b.w * b.r;
+  const s = Math.sqrt(v2 + rim * rim);
+  const loss = friction * dt;
+  if (s <= loss) {
+    b.vx = 0;
+    b.vy = 0;
+    b.w = 0;
+    return false;
+  }
+  const keep = 1 - loss / s;
+  b.vx *= keep;
+  b.vy *= keep;
+  b.w *= Math.max(0, 1 - (0.8 * loss) / s);
+  return true;
+}
+
+/** Bounce off a flat cushion whose normal (nx, ny) points into the board. A disc is taken as solid: I = mr²/2. */
+function hitCushion(b: Pick<Body, 'vx' | 'vy' | 'w' | 'r'>, nx: number, ny: number): number {
+  const into = -(b.vx * nx + b.vy * ny);
+  const push = (1 + (into > 8 ? CUSHION_BOUNCE : 0.2)) * into;
+  const slip = b.vy * nx - b.vx * ny - b.w * b.r;
+  const grip = Math.max(-CUSHION_GRIP * push, Math.min(CUSHION_GRIP * push, slip / 3));
+  b.vx += push * nx + grip * ny;
+  b.vy += push * ny - grip * nx;
+  b.w += (2 * grip) / b.r;
+  return into;
+}
+
+/** Two discs meet; (nx, ny) points from a to b. Returns how fast they closed in. */
+function hitDisc(a: Pick<Body, 'vx' | 'vy' | 'w' | 'r' | 'm'>, b: Pick<Body, 'vx' | 'vy' | 'w' | 'r' | 'm'>, nx: number, ny: number): number {
+  const rx = b.vx - a.vx;
+  const ry = b.vy - a.vy;
+  const closing = -(rx * nx + ry * ny);
+  const give = 1 / a.m + 1 / b.m;
+  const push = ((1 + (closing > 8 ? COIN_BOUNCE : 0.6)) * closing) / give;
+  // The edges rub as they meet, which throws a cut coin slightly forward and sets both turning
+  const slip = ry * nx - rx * ny - a.w * a.r - b.w * b.r;
+  const rub = Math.max(-EDGE_GRIP * push, Math.min(EDGE_GRIP * push, -slip / (3 * give)));
+  a.vx -= (push * nx - rub * ny) / a.m;
+  a.vy -= (push * ny + rub * nx) / a.m;
+  b.vx += (push * nx - rub * ny) / b.m;
+  b.vy += (push * ny + rub * nx) / b.m;
+  a.w -= (2 * rub) / (a.m * a.r);
+  b.w -= (2 * rub) / (b.m * b.r);
+  return closing;
 }
 
 const round = (v: number, digits: number) => {
@@ -125,138 +191,195 @@ export function simulateCarromShot(
   const [ox, oy] = seatToBoard(seat, 50, 50);
   const [tx, ty] = seatToBoard(seat, 50 + lx, 50 + ly);
 
-  const striker: Body = { x: sx, y: sy, vx: (tx - ox) * speed, vy: (ty - oy) * speed, r: CARROM_STRIKER_RADIUS, m: STRIKER_MASS, gone: false };
+  const still = { w: 0, a: 0, sink: 0 };
+  const striker: Body = { ...still, x: sx, y: sy, vx: (tx - ox) * speed, vy: (ty - oy) * speed, r: CARROM_STRIKER_RADIUS, m: STRIKER_MASS, gone: false };
   const bodies: Body[] = [
     striker,
-    ...coinsInput.map((c) => ({ x: c.x, y: c.y, vx: 0, vy: 0, r: CARROM_COIN_RADIUS, m: 1, gone: c.pocketed })),
+    ...coinsInput.map((c) => ({ ...still, x: c.x, y: c.y, vx: 0, vy: 0, r: CARROM_COIN_RADIUS, m: 1, gone: c.pocketed })),
   ];
   const pocketedIds: string[] = [];
   const frames: CarromShotFrame[] = [];
+  const near: Array<[Body, Body]> = [];
+  let events: CarromShotEvent[] = [];
+  let count = 0;
 
-  for (let frame = 0; frame < MAX_FRAMES; frame++) {
-    const events: CarromShotEvent[] = [];
-    let moving = false;
-
-    for (let step = 0; step < STEPS_PER_FRAME; step++) {
-      moving = false;
-      for (let i = 0; i < bodies.length; i++) {
-        const b = bodies[i]!;
-        if (b.gone || (b.vx === 0 && b.vy === 0)) continue;
-        const v = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
-        const left = v - friction * DT;
-        if (left <= 0) {
-          b.vx = 0;
-          b.vy = 0;
-          continue;
+  /** Everything glides on for `t`; whatever has hung over a hole long enough goes down */
+  const glide = (t: number) => {
+    for (let i = 0; i < bodies.length; i++) {
+      const b = bodies[i]!;
+      if (b.gone || (b.vx === 0 && b.vy === 0 && b.w === 0)) continue;
+      b.x += b.vx * t;
+      b.y += b.vy * t;
+      b.a += b.w * t;
+      // Only the corners have holes
+      const px = b.x < 50 ? POCKET_INSET : CARROM_BOARD_SIZE - POCKET_INSET;
+      const py = b.y < 50 ? POCKET_INSET : CARROM_BOARD_SIZE - POCKET_INSET;
+      const dx = b.x - px;
+      const dy = b.y - py;
+      // It tips once its centre is over the hole
+      if (dx * dx + dy * dy >= CARROM_POCKET_RADIUS * CARROM_POCKET_RADIUS) {
+        if (b.sink > 0) {
+          // Back out over the rim, which takes some of its pace
+          const keep = 1 - 0.5 * (b.sink / FALL_SECONDS);
+          b.vx *= keep;
+          b.vy *= keep;
+          b.sink = 0;
         }
-        moving = true;
-        b.vx *= left / v;
-        b.vy *= left / v;
-        b.x += b.vx * DT;
-        b.y += b.vy * DT;
+        continue;
+      }
+      b.sink += t;
+      const v2 = b.vx * b.vx + b.vy * b.vy;
+      if (b.sink < FALL_SECONDS && v2 > 900) continue;
+      b.gone = true;
+      b.vx = 0;
+      b.vy = 0;
+      b.w = 0;
+      if (i === 0) events.push({ kind: 'foul', intensity: 1, x: px, y: py });
+      else {
+        pocketedIds.push(coinsInput[i - 1]!.id);
+        events.push({ kind: 'pocket', intensity: 1, x: px, y: py });
+      }
+    }
+  };
 
+  /** One small step of time, stopping at each contact on the way in the order they come */
+  const step = () => {
+    let fastest = 0;
+    for (const b of bodies) if (!b.gone) fastest = Math.max(fastest, b.vx * b.vx + b.vy * b.vy);
+    // A light coin can leave quicker than the striker came, so look a little further than the fastest disc gets
+    const reach = 3 * Math.sqrt(fastest) * DT + 0.01;
+    near.length = 0;
+    for (let i = 0; i < bodies.length; i++) {
+      const a = bodies[i]!;
+      if (a.gone) continue;
+      for (let j = i + 1; j < bodies.length; j++) {
+        const b = bodies[j]!;
+        if (b.gone) continue;
+        const far = a.r + b.r + reach;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        if (dx * dx + dy * dy < far * far) near.push([a, b]);
+      }
+    }
+
+    let left = DT;
+    for (let contacts = 0; contacts < 240; contacts++) {
+      let first = left;
+      let hardest = 0;
+      let one: Body | null = null;
+      let two: Body | null = null;
+      let wx = 0;
+      let wy = 0;
+      const sooner = (t: number, closing: number) => t < first - 1e-9 || (t <= first + 1e-9 && closing > hardest);
+      for (const [a, b] of near) {
+        if (a.gone || b.gone) continue;
+        const rx = b.vx - a.vx;
+        const ry = b.vy - a.vy;
+        if (rx === 0 && ry === 0) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const along = dx * rx + dy * ry;
+        if (along >= 0) continue;
+        const min = a.r + b.r;
+        const gap = dx * dx + dy * dy - min * min;
+        const closing = -along / min;
+        if (closing < 0.05) continue;
+        let t = 0;
+        if (gap > 0) {
+          const vv = rx * rx + ry * ry;
+          const root = along * along - vv * gap;
+          if (root <= 0) continue;
+          t = (-along - Math.sqrt(root)) / vv;
+        }
+        if (t <= left && sooner(t, closing)) {
+          first = t;
+          hardest = closing;
+          one = a;
+          two = b;
+        }
+      }
+      for (const b of bodies) {
+        if (b.gone || (b.vx === 0 && b.vy === 0)) continue;
         const lo = CARROM_FRAME + b.r;
         const hi = CARROM_BOARD_SIZE - lo;
-        const hitWall = (impact: number) => {
-          if (impact > 14) events.push({ kind: 'wall', intensity: Math.min(1, impact / 330), x: b.x, y: b.y });
-        };
-        if ((b.x < lo && b.vx < 0) || (b.x > hi && b.vx > 0)) {
-          hitWall(Math.abs(b.vx));
-          b.x = b.x < lo ? 2 * lo - b.x : 2 * hi - b.x;
-          b.vx *= -CUSHION_BOUNCE;
-          b.vy *= CUSHION_GRIP;
-        }
-        if ((b.y < lo && b.vy < 0) || (b.y > hi && b.vy > 0)) {
-          hitWall(Math.abs(b.vy));
-          b.y = b.y < lo ? 2 * lo - b.y : 2 * hi - b.y;
-          b.vy *= -CUSHION_BOUNCE;
-          b.vx *= CUSHION_GRIP;
-        }
-        // A disc tips in as soon as its centre is over the hole
-        for (const [px, py] of CARROM_POCKETS) {
-          const dx = b.x - px;
-          const dy = b.y - py;
-          if (dx * dx + dy * dy < CARROM_POCKET_RADIUS * CARROM_POCKET_RADIUS) {
-            b.gone = true;
-            b.vx = 0;
-            b.vy = 0;
-            if (i === 0) events.push({ kind: 'foul', intensity: 1, x: px, y: py });
-            else {
-              pocketedIds.push(coinsInput[i - 1]!.id);
-              events.push({ kind: 'pocket', intensity: 1, x: px, y: py });
-            }
-            break;
-          }
+        const tx = b.vx < 0 ? (lo - b.x) / b.vx : b.vx > 0 ? (hi - b.x) / b.vx : Infinity;
+        const ty = b.vy < 0 ? (lo - b.y) / b.vy : b.vy > 0 ? (hi - b.y) / b.vy : Infinity;
+        const t = Math.max(0, Math.min(tx, ty));
+        const speedIn = tx <= ty ? Math.abs(b.vx) : Math.abs(b.vy);
+        if (t <= left && sooner(t, speedIn)) {
+          first = t;
+          hardest = speedIn;
+          one = b;
+          two = null;
+          wx = tx <= ty ? (b.vx < 0 ? 1 : -1) : 0;
+          wy = tx <= ty ? 0 : b.vy < 0 ? 1 : -1;
         }
       }
-
-      for (let i = 0; i < bodies.length; i++) {
-        const a = bodies[i]!;
-        if (a.gone) continue;
-        for (let j = i + 1; j < bodies.length; j++) {
-          const b = bodies[j]!;
-          if (b.gone) continue;
-          const min = a.r + b.r;
-          let dx = b.x - a.x;
-          let dy = b.y - a.y;
-          let d2 = dx * dx + dy * dy;
-          if (d2 >= min * min || d2 === 0) continue;
-          const rvx = b.vx - a.vx;
-          const rvy = b.vy - a.vy;
-          const closing = dx * rvx + dy * rvy;
-          let back = 0;
-          if (closing < 0) {
-            // Rewind to first contact so the collision normal is exact
-            const vv = rvx * rvx + rvy * rvy;
-            const root = closing * closing - vv * (d2 - min * min);
-            back = Math.min(DT, (closing + Math.sqrt(root)) / vv);
-            back = back > 0 ? back : 0;
-            a.x -= a.vx * back;
-            a.y -= a.vy * back;
-            b.x -= b.vx * back;
-            b.y -= b.vy * back;
-            dx = b.x - a.x;
-            dy = b.y - a.y;
-            d2 = dx * dx + dy * dy;
-          }
-          const dist = Math.sqrt(d2) || 1;
-          const nx = dx / dist;
-          const ny = dy / dist;
-          const vn = rvx * nx + rvy * ny;
-          if (vn < 0) {
-            const k = (-(1 + (vn < -8 ? COIN_BOUNCE : 0.3)) * vn) / (1 / a.m + 1 / b.m);
-            a.vx -= (k / a.m) * nx;
-            a.vy -= (k / a.m) * ny;
-            b.vx += (k / b.m) * nx;
-            b.vy += (k / b.m) * ny;
-            if (vn < -9) events.push({ kind: 'hit', intensity: Math.min(1, -vn / 330), x: a.x + nx * a.r, y: a.y + ny * a.r });
-            a.x += a.vx * back;
-            a.y += a.vy * back;
-            b.x += b.vx * back;
-            b.y += b.vy * back;
-            moving = true;
-          }
-          // Whatever overlap is left (packed rack) is pushed apart gently
-          const rest = min - Math.sqrt((b.x - a.x) ** 2 + (b.y - a.y) ** 2);
-          if (rest > 0) {
-            const share = b.m / (a.m + b.m);
-            a.x -= nx * rest * share;
-            a.y -= ny * rest * share;
-            b.x += nx * rest * (1 - share);
-            b.y += ny * rest * (1 - share);
-          }
+      if (!one) break;
+      if (first > 0) {
+        glide(first);
+        left -= first;
+      }
+      if (one.gone || two?.gone) continue;
+      if (two) {
+        const dx = two.x - one.x;
+        const dy = two.y - one.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const closing = hitDisc(one, two, nx, ny);
+        if (closing > 9) events.push({ kind: 'hit', intensity: Math.min(1, closing / 330), x: one.x + nx * one.r, y: one.y + ny * one.r });
+      } else {
+        const into = hitCushion(one, wx, wy);
+        if (into > 14) events.push({ kind: 'wall', intensity: Math.min(1, into / 330), x: one.x, y: one.y });
+        // Too soft to bounce: it rests against the frame and slides along it
+        else if (into < 3) {
+          if (wx) one.vx = 0;
+          else one.vy = 0;
         }
       }
     }
+    if (left > 0) glide(left);
 
-    if (options.recordFrames) {
-      frames.push({
-        striker: [round(striker.x, 2), round(striker.y, 2), striker.gone],
-        coins: bodies.slice(1).map((b) => [round(b.x, 2), round(b.y, 2), b.gone]),
-        events,
-      });
+    // Rounding can leave a hair of overlap in a packed rack: ease it apart
+    for (const [a, b] of near) {
+      if (a.gone || b.gone) continue;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const min = a.r + b.r - 0.002;
+      const d2 = dx * dx + dy * dy;
+      if (d2 >= min * min || d2 === 0) continue;
+      const dist = Math.sqrt(d2);
+      const push = (min - dist) / dist / (a.m + b.m);
+      a.x -= dx * push * b.m;
+      a.y -= dy * push * b.m;
+      b.x += dx * push * a.m;
+      b.y += dy * push * a.m;
     }
-    if (!moving) break;
+    for (const b of bodies) {
+      const lo = CARROM_FRAME + b.r;
+      const hi = CARROM_BOARD_SIZE - lo;
+      b.x = b.x < lo ? lo : b.x > hi ? hi : b.x;
+      b.y = b.y < lo ? lo : b.y > hi ? hi : b.y;
+    }
+  };
+
+  const dragAll = () => {
+    let moving = false;
+    for (const b of bodies) if (!b.gone && (b.vx !== 0 || b.vy !== 0 || b.w !== 0) && drag(b, friction, DT / 2)) moving = true;
+    return moving;
+  };
+  const pose = (b: Body): CarromPose => [round(b.x, 3), round(b.y, 3), b.gone, round(b.a, 3)];
+
+  for (let moving = true; moving && count < MAX_FRAMES; count++) {
+    events = [];
+    for (let i = 0; i < STEPS_PER_FRAME && moving; i++) {
+      // Half the friction before and half after, so a disc stops exactly where it should
+      dragAll();
+      step();
+      moving = dragAll();
+    }
+    if (options.recordFrames) frames.push({ striker: pose(striker), coins: bodies.slice(1).map(pose), events });
   }
 
   return {
@@ -266,6 +389,7 @@ export function simulateCarromShot(
     }),
     pocketedIds,
     strikerPocketed: striker.gone,
+    ms: Math.round((count / CARROM_FRAMES_PER_SECOND) * 1000),
     frames,
   };
 }
@@ -320,6 +444,8 @@ export interface CarromAimPreview {
   coinId?: string;
   /** Direction the struck coin leaves in, in the shooter's view */
   deflectDir?: [number, number];
+  /** Where the striker itself goes on to after the contact; shorter when it gave more of its pace away */
+  carryDir?: [number, number];
   /** How full the contact is: 1 head-on, 0 a graze */
   fullness?: number;
   /** After a cushion: where the striker rebounds to, up to the next thing it touches */
@@ -392,8 +518,11 @@ export function predictCarromAim(
     const hi = CARROM_BOARD_SIZE - lo;
     const offX = hitX <= lo || hitX >= hi;
     const offY = hitY <= lo || hitY >= hi;
-    let bx = dx * (offX ? -CUSHION_BOUNCE : 1) * (offY ? CUSHION_GRIP : 1);
-    let by = dy * (offY ? -CUSHION_BOUNCE : 1) * (offX ? CUSHION_GRIP : 1);
+    const after = { vx: dx * 100, vy: dy * 100, w: 0, r: CARROM_STRIKER_RADIUS };
+    if (offX) hitCushion(after, dx < 0 ? 1 : -1, 0);
+    if (offY) hitCushion(after, 0, dy < 0 ? 1 : -1);
+    let bx = after.vx;
+    let by = after.vy;
     const len = Math.hypot(bx, by) || 1;
     bx /= len;
     by /= len;
@@ -405,8 +534,16 @@ export function predictCarromAim(
   const nx = coin.x - hitX;
   const ny = coin.y - hitY;
   const len = Math.hypot(nx, ny) || 1;
-  const deflectDir: [number, number] = [nx / len, ny / len];
-  return { hitX, hitY, hitKind: 'coin', coinId: coin.id, deflectDir, fullness: Math.max(0, deflectDir[0] * dx + deflectDir[1] * dy) };
+  const own = { vx: dx * 100, vy: dy * 100, w: 0, r: CARROM_STRIKER_RADIUS, m: STRIKER_MASS };
+  const struck = { vx: 0, vy: 0, w: 0, r: CARROM_COIN_RADIUS, m: 1 };
+  hitDisc(own, struck, nx / len, ny / len);
+  const pace = Math.hypot(struck.vx, struck.vy) || 1;
+  return {
+    hitX, hitY, hitKind: 'coin', coinId: coin.id,
+    deflectDir: [struck.vx / pace, struck.vy / pace],
+    carryDir: [own.vx / 100, own.vy / 100],
+    fullness: Math.max(0, (nx * dx + ny * dy) / len),
+  };
 }
 
 /** True when a disc of `radius` can travel from one point to another without touching a coin */

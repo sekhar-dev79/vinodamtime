@@ -89,3 +89,12 @@
 - It opens only for accounts named in `ADMIN_USERNAMES`, and only after the password is typed again. The old shared admin login is gone.
 - Admins can hide, rename, sign out or delete a player, close a room, and close a game for new rooms.
 - The privacy page says what the site's owner can see.
+
+### Carrom online, and truer physics
+
+- Fixed: in an online match your own shot froze after a frame or two. The same position reaches the shooter twice, and the second copy made the board drop the shot it was showing. The fix covers every online game, 8 Ball Pool included.
+- Your shot starts the moment you let go, without waiting for the server. The server still decides; if it disagrees, the coins glide to its answer.
+- Players on other phones watch the striker slide and take aim live.
+- Contacts are played in the exact order they happen, so a blow runs through the rack coin by coin. Discs turn, rub against each other and against the frame, and glide on a faster board. The aim line knows about all of it.
+- A fast disc that only clips the rim of a pocket can skim past. Slow ones always drop.
+- A turn timer starts once the last shot has come to rest.

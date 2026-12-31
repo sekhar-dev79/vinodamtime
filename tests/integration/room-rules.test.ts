@@ -72,4 +72,42 @@ describe('match rules in a room', () => {
     expect(again.gameId).not.toBe(game.gameId);
     expect(again.state.board).toHaveLength(16);
   });
+
+  it('shows a carrom player lining up to the others only, and gives the next player their full time', async () => {
+    const host = await join('Asha');
+    const guest = await join('Bala');
+    const outsider = await join('Chitra');
+    const made = await fetch(`${baseUrl}/api/v1/rooms`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${host.token}` },
+      body: JSON.stringify({ name: 'Carrom', mode: 'party', maxPlayers: 4, selectedGameId: 'carrom' }),
+    });
+    const { roomCode } = ((await made.json()) as { data: RoomDto }).data;
+    await ack((cb) => host.sock.emit('room:join', { roomCode }, cb as never));
+    await ack((cb) => guest.sock.emit('room:join', { roomCode }, cb as never));
+    await ack((cb) => host.sock.emit('game:configure', { roomCode, gameId: 'carrom', config: { turnSeconds: 30 } }, cb as never));
+    const game = await ack<GenericGameStateDto>((cb) => host.sock.emit('game:start', { roomCode, idempotencyKey: 'start-carrom' }, cb as never));
+
+    const heard: unknown[] = [];
+    const echoed: unknown[] = [];
+    guest.sock.on('game:aim', (a) => heard.push(a));
+    host.sock.on('game:aim', (a) => echoed.push(a));
+    const aim = { roomCode, gameId: game.gameId, turn: 0, x: 44, angle: -1.5, power: 0.4 };
+    outsider.sock.emit('game:aim', { ...aim, x: 1 });
+    host.sock.emit('game:aim', { ...aim, x: 'far' as never });
+    host.sock.emit('game:aim', { ...aim, playerId: guest.id } as never);
+    await expect.poll(() => heard).toEqual([{ gameId: game.gameId, turn: 0, x: 44, angle: -1.5, power: 0.4, playerId: host.id }]);
+    expect(echoed).toEqual([]);
+
+    const news: GenericGameStateDto[] = [];
+    guest.sock.on('game:state', (g) => news.push(g as GenericGameStateDto));
+    const shooter = game.currentTurnPlayerId === host.id ? host : guest;
+    const after = await ack<GenericGameStateDto>((cb) => shooter.sock.emit('game:action', { roomCode, gameId: game.gameId, action: { type: 'shoot', baselineX: 50, angleRad: -Math.PI / 2, power: 0.1 } }, cb as never));
+    await expect.poll(() => news.length).toBe(1);
+    expect(news[0]!.stateVersion).toBe(after.stateVersion);
+    expect(news[0]!.state).toEqual(after.state);
+    const { ms } = (after.state as { lastShot: { ms: number } }).lastShot;
+    expect(ms).toBeGreaterThan(200);
+    expect(after.turnEndsAt! - after.serverNow!).toBeGreaterThan(30_000 + ms);
+  });
 });

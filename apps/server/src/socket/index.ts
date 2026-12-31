@@ -528,6 +528,16 @@ export function attachSocketServer(deps: {
         .catch(() => cb?.({ ok: true, data: { kept: false } }));
     });
 
+    // Only for looking at: the shot that counts still comes through game:action
+    socket.on('game:aim', (payload) => {
+      const session = socket.data.session;
+      const roomCode = roomCodeSchema.safeParse(payload?.roomCode);
+      const { gameId, turn, x, angle, power } = payload ?? {};
+      if (!session || !roomCode.success || typeof gameId !== 'string' || gameId.length > 80 || !socket.data.joinedRooms.has(roomCode.data)) return;
+      if (![turn, x, power].every((v) => Number.isFinite(v)) || !(angle === null || Number.isFinite(angle)) || !allowInk(socket.id)) return;
+      socket.to(`room:${roomCode.data}`).volatile.emit('game:aim', { gameId, turn, x, angle, power, playerId: session.playerId });
+    });
+
     socket.on('draw:sheet', (payload, cb) => {
       handle(socket.id, cb, async () => {
         const session = requirePlayer();

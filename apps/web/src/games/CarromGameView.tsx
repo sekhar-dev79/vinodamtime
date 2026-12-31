@@ -3,15 +3,15 @@ import { Bot, ChevronLeft, ChevronRight, Crown } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import {
   CARROM_BASELINE_MAX, CARROM_BASELINE_MIN, CARROM_BASELINE_Y, CARROM_FRICTION, CARROM_FRAMES_PER_SECOND,
-  FREESTYLE_POINTS, nearestLegalBaseline, seatToBoard, simulateCarromShot,
-  type CarromAction, type CarromSeat, type CarromShotFrame, type CarromState,
+  carromModule, FREESTYLE_POINTS, nearestLegalBaseline, seatToBoard, simulateCarromShot,
+  type CarromAction, type CarromPose, type CarromSeat, type CarromShotFrame, type CarromState,
 } from '@vinodam/game-carrom';
 import { Button, cn } from '@vinodam/ui';
 import { useBoardTheme } from '../components/BoardThemePills';
 import { StageOptions } from '../stage/GameStage';
 import { StageOption } from '../stage/StageOption';
 import { DROP_MS, drawTable, PUFF_MS, TRAIL_MS, type Drop, type Puff, type Sprites, type TableScene, type TrailPoint } from './carrom/drawTable';
-import { paintBoard, paintCoin, paintStriker } from './carrom/paint';
+import { flat, paintBoard, paintCoin, paintStriker } from './carrom/paint';
 import { BOARD_SKINS, COIN_SKINS, STRIKER_SKINS } from './carrom/skins';
 
 export interface CarromGameViewProps {
@@ -21,7 +21,22 @@ export interface CarromGameViewProps {
   myPlayerId?: string;
   canAct: boolean;
   onAnimatingChange?: (busy: boolean) => void;
-  onAction: (action: CarromAction) => void;
+  /** Online this answers whether the shot counted. The shot is shown at once, without waiting for that. */
+  onAction: (action: CarromAction) => void | Promise<boolean>;
+  /** Lets players on other phones watch each other line up */
+  aims?: LiveAims;
+}
+
+export interface LiveAim {
+  /** Shots played before this one */
+  turn: number;
+  x: number;
+  angle: number | null;
+  power: number;
+}
+export interface LiveAims {
+  send: (aim: LiveAim) => void;
+  listen: (fn: (aim: LiveAim & { playerId: string }) => void) => () => void;
 }
 
 type Guide = 'full' | 'short' | 'off';
@@ -46,7 +61,7 @@ interface Aim {
 const seatTurn = (seat: CarromSeat) => (-seat * Math.PI) / 2;
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2);
 
-export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerName, myPlayerId, canAct, onAnimatingChange, onAction }) => {
+export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerName, myPlayerId, canAct, onAnimatingChange, onAction, aims }) => {
   const [boardId, setBoardId] = useBoardTheme('vt_carrom_board', BOARD_SKINS.map((b) => b.id), 'classic-teak');
   const [strikerId, setStrikerId] = useBoardTheme('vt_carrom_striker', STRIKER_SKINS.map((b) => b.id), 'ocean-pearl');
   const [coinId, setCoinId] = useBoardTheme('vt_carrom_coins', COIN_SKINS.map((b) => b.id), 'turned-wood');
@@ -65,7 +80,14 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
   const [slide, setSlide] = useState(50);
   const [aim, setAim] = useState<Aim | null>(null);
   const [toast, setToast] = useState<{ text: string; tone: string; tick: number } | null>(null);
-  const queue = useRef<CarromState[]>([]);
+  /** Shots still to be shown. The state in one may be swapped for the server's own while it plays. */
+  const queue = useRef<{ state: CarromState }[]>([]);
+  /** My own shot, shown before the server has answered */
+  const guess = useRef<{ state: CarromState } | null>(null);
+  /** How far each coin has turned over the game */
+  const angles = useRef(new Map<string, number>());
+  /** A rival's striker as they hold it, and as it is drawn on its way there */
+  const rival = useRef<{ playerId: string; want: LiveAim; x: number; angle: number; power: number } | null>(null);
   const lastSeen = useRef(state);
   const epoch = useRef(0);
   const running = useRef(false);
@@ -101,7 +123,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
   }, [size, boardSkin, coinSkin, strikerSkin]);
 
   /** The slider knob is the striker itself */
-  const thumb = useMemo(() => `url(${paintStriker(strikerSkin, 1600).toDataURL()}) center / 130% no-repeat`, [strikerSkin]);
+  const thumb = useMemo(() => `url(${flat(paintStriker(strikerSkin, 1600)).toDataURL()}) center / 130% no-repeat`, [strikerSkin]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -126,10 +148,12 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
     trail.current = trail.current.filter((p) => now - p.born < TRAIL_MS);
     const l = live.current;
     const [sx, sy] = seatToBoard(turnSeat, strikerX, CARROM_BASELINE_Y);
+    const watched = !l && !over && rival.current?.want.turn === shown.shotsCount && rival.current.playerId === turnId ? rival.current : null;
+    const [rx, ry] = watched ? seatToBoard(turnSeat, watched.x, CARROM_BASELINE_Y) : [sx, sy];
     drawTable(ctx, sprites.board.width, sprites, {
-      coins: l?.coins ?? shown.coins.map((c) => ({ kind: c.kind, x: c.x, y: c.y, hidden: c.pocketed })),
-      striker: l ? l.striker : over ? null : { x: sx, y: sy },
-      aim: l ? l.aim : aim && ready ? { seat: turnSeat, baselineX: strikerX, angleRad: aim.angle, power: aim.power, coins: shown.coins, guide } : null,
+      coins: l?.coins ?? shown.coins.map((c) => ({ kind: c.kind, x: c.x, y: c.y, hidden: c.pocketed, angle: angles.current.get(c.id) })),
+      striker: l ? l.striker : over ? null : { x: rx, y: ry },
+      aim: l ? l.aim : watched ? (watched.power > 0.01 ? { seat: turnSeat, baselineX: watched.x, angleRad: watched.angle, power: watched.power, coins: shown.coins, guide: 'short' } : null) : aim && ready ? { seat: turnSeat, baselineX: strikerX, angleRad: aim.angle, power: aim.power, coins: shown.coins, guide } : null,
       turn: turnAngle.current,
       puffs: puffs.current,
       drops: drops.current,
@@ -173,13 +197,25 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
 
     let before = shownRef.current;
     while (queue.current.length > 0 && alive()) {
-      const next = queue.current.shift()!;
+      const item = queue.current.shift()!;
+      let next = item.state;
       const last = next.lastShot;
       if (last && next.shotsCount === before.shotsCount + 1) {
         const { seat, shot } = last;
-        const still = before.coins.map((c) => ({ kind: c.kind, x: c.x, y: c.y, hidden: c.pocketed }));
+        const turned = (id: string) => angles.current.get(id) ?? 0;
+        const still = before.coins.map((c) => ({ kind: c.kind, x: c.x, y: c.y, hidden: c.pocketed, angle: turned(c.id) }));
         const [ox, oy] = seatToBoard(seat, shot.baselineX, CARROM_BASELINE_Y);
-        if (!mineRef.current) {
+        const held = rival.current;
+        if (!mineRef.current && held?.want.turn === before.shotsCount && held.playerId === last.shooterId) {
+          // We have been watching them aim: carry on from there and strike
+          const { x: hx, angle: ha, power: hp } = held;
+          const swing = Math.atan2(Math.sin(shot.angleRad - ha), Math.cos(shot.angleRad - ha));
+          await animate(110, (t) => {
+            const at = hx + (shot.baselineX - hx) * t;
+            const [x, y] = seatToBoard(seat, at, CARROM_BASELINE_Y);
+            live.current = { coins: still, striker: { x, y }, aim: { seat, baselineX: at, angleRad: ha + swing * t, power: hp + (shot.power - hp) * t, coins: before.coins, guide: 'short' } };
+          });
+        } else if (!mineRef.current) {
           // Everyone sees rivals set up: slide along the line, take aim, draw back
           const from = 50;
           await animate(420 + Math.abs(shot.baselineX - from) * 7, (t) => {
@@ -197,12 +233,32 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
         }
         if (!alive()) return;
         mineRef.current = false;
+        rival.current = null;
 
         const sim = simulateCarromShot(before.coins, seat, shot, { friction: CARROM_FRICTION[next.boardSpeed], recordFrames: true });
-        await playShot(sim.frames, before.coins, animate, live, puffs, drops, trail);
+        await playShot(sim.frames, before.coins.map((c) => ({ kind: c.kind, angle: turned(c.id) })), animate, live, puffs, drops, trail);
         if (!alive()) return;
+        const end = sim.frames[sim.frames.length - 1]!;
+        before.coins.forEach((c, k) => angles.current.set(c.id, (turned(c.id) + end.coins[k]![3]) % (Math.PI * 2)));
+        next = item.state;
+        // The server has the last word. Should it differ, the coins glide to where they really are.
+        const off = next.coins.some((c, k) => !c.pocketed && !last.returned.includes(c.id) && Math.hypot(c.x - end.coins[k]![0], c.y - end.coins[k]![1]) > 0.3);
+        if (off) {
+          await animate(240, (t) => {
+            const e = easeInOut(t);
+            live.current = {
+              coins: next.coins.map((c, k) => {
+                const [x, y, gone] = end.coins[k]!;
+                return { kind: c.kind, x: gone ? c.x : x + (c.x - x) * e, y: gone ? c.y : y + (c.y - y) * e, hidden: c.pocketed || last.returned.includes(c.id), angle: turned(c.id) };
+              }),
+              striker: null,
+              aim: null,
+            };
+          });
+          if (!alive()) return;
+        }
 
-        const settled = next.coins.map((c) => ({ kind: c.kind, x: c.x, y: c.y, hidden: c.pocketed, id: c.id }));
+        const settled = next.coins.map((c) => ({ kind: c.kind, x: c.x, y: c.y, hidden: c.pocketed, id: c.id, angle: turned(c.id) }));
         if (last.tone === 'foul') audioManager.playCarromFoul();
         else if (last.tone === 'queen') audioManager.playCarromQueen();
         if (last.tone !== 'plain') setToast({ text: next.lastEvent, tone: last.tone, tick: next.shotsCount });
@@ -230,6 +286,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
           });
         }
       }
+      next = item.state;
       before = next;
       shownRef.current = next;
       live.current = null;
@@ -243,6 +300,24 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
   }, [mySeat]);
 
   const shownRef = useRef(state);
+  /** Drops whatever is playing and shows this position as it is */
+  const jumpTo = useCallback((to: CarromState) => {
+    epoch.current++;
+    running.current = false;
+    queue.current = [];
+    guess.current = null;
+    live.current = null;
+    mineRef.current = false;
+    rival.current = null;
+    shownRef.current = to;
+    turnAngle.current = seatTurn(mySeat ?? to.seats[to.currentTurnPlayerId]!);
+    setShown(to);
+    setSlide(50);
+    setToast(null);
+    setSent(false);
+    setBusy(false);
+    onAnimatingRef.current?.(false);
+  }, [mySeat]);
   useEffect(() => {
     const prev = lastSeen.current;
     if (state === prev) return;
@@ -250,24 +325,29 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
     setSent(false);
     setAim(null);
     if (state.shotsCount === prev.shotsCount + 1) {
-      queue.current.push(state);
+      const mine = guess.current;
+      guess.current = null;
+      if (mine) {
+        const [a, b] = [mine.state.lastShot!, state.lastShot];
+        if (b && a.shooterId === b.shooterId && a.shot.angleRad === b.shot.angleRad && a.shot.power === b.shot.power && a.shot.baselineX === b.shot.baselineX) {
+          // The shot already on screen. Take the server's word for how it ended.
+          if (shownRef.current === mine.state) {
+            shownRef.current = state;
+            setShown(state);
+          }
+          mine.state = state;
+          return;
+        }
+        // Time had run out, and the computer had already played for us
+        jumpTo(prev);
+      }
+      queue.current.push({ state });
       void run();
       return;
     }
-    // New board, or missed shots after a reconnect: show the position as it is
-    epoch.current++;
-    running.current = false;
-    queue.current = [];
-    live.current = null;
-    mineRef.current = false;
-    shownRef.current = state;
-    turnAngle.current = seatTurn(mySeat ?? state.seats[state.currentTurnPlayerId]!);
-    setShown(state);
-    setSlide(50);
-    setToast(null);
-    setBusy(false);
-    onAnimatingRef.current?.(false);
-  }, [state, run, mySeat]);
+    // New board, or missed shots after a reconnect
+    jumpTo(state);
+  }, [state, run, jumpTo]);
   useEffect(() => () => void epoch.current++, []);
 
   useEffect(() => {
@@ -285,8 +365,70 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
     mineRef.current = true;
     setSent(true);
     setAim(null);
-    onAction({ type: 'shoot', baselineX: strikerX, angleRad: a.angle, power: a.power });
+    const action: CarromAction = { type: 'shoot', baselineX: strikerX, angleRad: a.angle, power: a.power };
+    const answer = onAction(action);
+    if (!answer) return;
+    // Every phone works a shot out to the same result, so there is nothing to wait for
+    const item = { state: carromModule.applyAction(state, turnId, action, carromModule.defaultConfig, undefined as never).state };
+    guess.current = item;
+    queue.current.push(item);
+    void run();
+    void answer.then((counted) => {
+      if (!counted && guess.current === item) jumpTo(lastSeen.current);
+    });
   };
+
+  /* --- Others see me line up, and I see them --- */
+  const said = useRef({ at: 0, timer: undefined as ReturnType<typeof setTimeout> | undefined });
+  useEffect(() => {
+    if (!aims || !ready) return undefined;
+    const tell = () => {
+      said.current.at = performance.now();
+      aims.send({ turn: shown.shotsCount, x: strikerX, angle: aim?.angle ?? null, power: aim?.power ?? 0 });
+    };
+    clearTimeout(said.current.timer);
+    said.current.timer = setTimeout(tell, Math.max(0, 60 - (performance.now() - said.current.at)));
+    return undefined;
+  }, [aims, ready, shown.shotsCount, strikerX, aim]);
+  useEffect(() => () => clearTimeout(said.current.timer), [ready]);
+  useEffect(() => {
+    if (!aims) return undefined;
+    let raf = 0;
+    let then = 0;
+    const follow = (now: number) => {
+      const r = rival.current;
+      if (!r) { raf = 0; return; }
+      // Messages come some fifteen times a second; this fills in the movement between them
+      const k = 1 - Math.exp(-Math.min(60, now - then) / 45);
+      then = now;
+      const dx = r.want.x - r.x;
+      const da = r.want.angle === null ? 0 : Math.atan2(Math.sin(r.want.angle - r.angle), Math.cos(r.want.angle - r.angle));
+      const dp = r.want.power - r.power;
+      r.x += dx * k;
+      r.angle += da * k;
+      r.power += dp * k;
+      sceneRef.current();
+      raf = Math.abs(dx) > 0.02 || Math.abs(da) > 0.001 || Math.abs(dp) > 0.004 ? requestAnimationFrame(follow) : 0;
+    };
+    const stop = aims.listen(({ playerId, ...want }) => {
+      if (playerId === myPlayerId) return;
+      const r = rival.current;
+      if (!r || r.playerId !== playerId || r.want.turn !== want.turn) rival.current = { playerId, want, x: r ? 50 : want.x, angle: want.angle ?? -Math.PI / 2, power: 0 };
+      else {
+        // A fresh aim starts pointing the right way
+        if (r.want.angle === null && want.angle !== null && r.power < 0.02) r.angle = want.angle;
+        r.want = want;
+      }
+      if (!raf) {
+        then = performance.now();
+        raf = requestAnimationFrame(follow);
+      }
+    });
+    return () => {
+      stop();
+      cancelAnimationFrame(raf);
+    };
+  }, [aims, myPlayerId]);
 
   /* --- Pull back from the striker or anywhere on the board, in any direction; the striker goes the other way --- */
   const pull = useRef<{ id: number; x: number; y: number; downX: number; downY: number; moved: boolean } | null>(null);
@@ -460,7 +602,9 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
             : `${turnId === myPlayerId || playerName(turnId) === 'You' ? 'Your' : `${playerName(turnId)}'s`} shot. Pull back to aim.`
         : busy
           ? ''
-          : `${playerName(turnId)} is lining up a shot`;
+          : turnId === myPlayerId
+            ? ''
+            : `${playerName(turnId)} is lining up a shot`;
 
   const swatches = <T extends { id: string; label: string }>(label: string, options: ReadonlyArray<T>, value: string, pick: (id: never) => void, color: (o: T) => string) => (
     <div>
@@ -569,7 +713,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
 /** Plays recorded frames in real time, drawing in between them so it stays smooth at any refresh rate */
 async function playShot(
   frames: ReadonlyArray<CarromShotFrame>,
-  coins: CarromState['coins'],
+  coins: ReadonlyArray<{ kind: CarromState['coins'][number]['kind']; angle: number }>,
   animate: (ms: number, draw: (t: number) => void) => Promise<void>,
   live: React.MutableRefObject<{ coins: TableScene['coins']; striker: TableScene['striker']; aim: TableScene['aim'] } | null>,
   puffs: React.MutableRefObject<Puff[]>,
@@ -579,7 +723,7 @@ async function playShot(
   let heard = -1;
   // The hiss of powder under everything that glides, louder and brighter the faster it goes
   const slide = audioManager.startSlide('board');
-  const mix = (a: [number, number, boolean], b: [number, number, boolean], t: number): [number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const mix = (a: CarromPose, b: CarromPose, t: number) => (b[2] ? { x: a[0], y: a[1], angle: a[3] } : { x: a[0] + (b[0] - a[0]) * t, y: a[1] + (b[1] - a[1]) * t, angle: a[3] + (b[3] - a[3]) * t });
   await animate((frames.length / CARROM_FRAMES_PER_SECOND) * 1000, (t) => {
     const pos = t * (frames.length - 1);
     const i = Math.floor(pos);
@@ -587,38 +731,41 @@ async function playShot(
     const b = frames[Math.min(frames.length - 1, i + 1)]!;
     live.current = {
       coins: coins.map((c, k) => {
-        const [x, y] = b.coins[k]![2] ? a.coins[k]! : mix(a.coins[k]!, b.coins[k]!, pos - i);
-        return { kind: c.kind, x, y, hidden: a.coins[k]![2] };
+        const at = mix(a.coins[k]!, b.coins[k]!, pos - i);
+        return { kind: c.kind, ...at, angle: c.angle + at.angle, hidden: a.coins[k]![2] };
       }),
-      striker: a.striker[2] ? null : (([x, y]) => ({ x, y }))(b.striker[2] ? a.striker : mix(a.striker, b.striker, pos - i)),
+      striker: a.striker[2] ? null : mix(a.striker, b.striker, pos - i),
       aim: null,
     };
     const now = performance.now();
-    if (live.current.striker) trail.current.push({ ...live.current.striker, born: now });
-    for (; heard < i; heard++) {
-      const f = frames[heard + 1]!;
-      const prev = frames[Math.max(0, heard)]!;
-      let far = Math.hypot(f.striker[0] - prev.striker[0], f.striker[1] - prev.striker[1]);
-      f.coins.forEach((c, k) => { if (!c[2]) far = Math.max(far, 0.7 * Math.hypot(c[0] - prev.coins[k]![0], c[1] - prev.coins[k]![1])); });
-      slide.move(Math.min(1, (far * CARROM_FRAMES_PER_SECOND) / 260));
-      f.coins.forEach((c, k) => {
-        if (c[2] && !prev.coins[k]![2]) {
-          const hole = f.events.find((e) => e.kind === 'pocket' && Math.hypot(e.x - prev.coins[k]![0], e.y - prev.coins[k]![1]) < 14);
-          drops.current.push({ sprite: coins[k]!.kind, from: [prev.coins[k]![0], prev.coins[k]![1]], to: hole ? [hole.x, hole.y] : [c[0], c[1]], born: now });
-        }
-      });
-      const scratch = f.events.find((e) => e.kind === 'foul');
-      if (scratch) drops.current.push({ sprite: 'striker', from: [prev.striker[0], prev.striker[1]], to: [scratch.x, scratch.y], born: now });
-      // A cluster breaking makes dozens of contacts at once: the two loudest carry the sound
-      const loud = [...f.events].sort((x, y) => y.intensity - x.intensity);
-      loud.filter((e) => e.kind === 'hit').slice(0, 2).forEach((e) => {
-        audioManager.playCarromHit(e.intensity, (e.x - 50) / 80);
-        if (e.intensity > 0.22) puffs.current.push({ x: e.x, y: e.y, born: now, strength: Math.min(1, e.intensity * 1.6) });
-      });
-      const wall = loud.find((e) => e.kind === 'wall');
-      if (wall) audioManager.playCarromWall(wall.intensity, (wall.x - 50) / 80);
-      if (f.events.some((e) => e.kind === 'pocket' || e.kind === 'foul')) audioManager.playCarromPocket();
-    }
+    if (live.current.striker) trail.current.push({ x: live.current.striker.x, y: live.current.striker.y, born: now });
+    if (heard >= i) return;
+
+    // Everything that happened since the last picture
+    const was = frames[Math.max(0, heard)]!;
+    const passed = frames.slice(heard + 1, i + 1);
+    const events = passed.flatMap((f) => f.events);
+    const seconds = Math.max(1, i - Math.max(0, heard)) / CARROM_FRAMES_PER_SECOND;
+    heard = i;
+    const far = (p: CarromPose, q: CarromPose) => (p[2] ? 0 : Math.hypot(p[0] - q[0], p[1] - q[1]));
+    slide.move(Math.min(1, Math.max(far(a.striker, was.striker), ...a.coins.map((c, k) => 0.7 * far(c, was.coins[k]!))) / seconds / 260));
+    a.coins.forEach((c, k) => {
+      if (!c[2] || was.coins[k]![2]) return;
+      const from = was.coins[k]!;
+      const hole = events.find((e) => e.kind === 'pocket' && Math.hypot(e.x - c[0], e.y - c[1]) < 6);
+      drops.current.push({ sprite: coins[k]!.kind, from: [from[0], from[1]], to: hole ? [hole.x, hole.y] : [c[0], c[1]], angle: coins[k]!.angle + c[3], born: now });
+    });
+    const scratch = events.find((e) => e.kind === 'foul');
+    if (scratch) drops.current.push({ sprite: 'striker', from: [was.striker[0], was.striker[1]], to: [scratch.x, scratch.y], angle: a.striker[3], born: now });
+    // A cluster breaking makes dozens of contacts at once: the two loudest carry the sound
+    const loud = events.sort((x, y) => y.intensity - x.intensity);
+    loud.filter((e) => e.kind === 'hit').slice(0, 2).forEach((e) => {
+      audioManager.playCarromHit(e.intensity, (e.x - 50) / 80);
+      if (e.intensity > 0.22) puffs.current.push({ x: e.x, y: e.y, born: now, strength: Math.min(1, e.intensity * 1.6) });
+    });
+    const wall = loud.find((e) => e.kind === 'wall');
+    if (wall) audioManager.playCarromWall(wall.intensity, (wall.x - 50) / 80);
+    if (events.some((e) => e.kind === 'pocket' || e.kind === 'foul')) audioManager.playCarromPocket();
   });
   slide.stop();
 }

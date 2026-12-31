@@ -29,6 +29,8 @@ export interface CarromLastShot {
   strikerPocketed: boolean;
   /** Coins put back in the centre after the shot */
   returned: string[];
+  /** How long the discs were moving */
+  ms: number;
   tone: 'plain' | 'good' | 'queen' | 'foul' | 'win';
 }
 
@@ -87,7 +89,7 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
   id: 'carrom',
   name: 'Carrom',
   description: 'A true-to-life carrom board: slide, aim, strike, and cover the queen.',
-  version: '2.0.0',
+  version: '2.1.0',
   supportedModes: ['online_private', 'solo', 'same_device', 'offline'],
   minPlayers: 1,
   maxPlayers: 4,
@@ -322,7 +324,7 @@ export const carromModule: GameModule<CarromConfig, CarromState, CarromAction> =
         winnerPlayerId: winners[0] ?? null,
         winnerPlayerIds: winners,
         boardPoints,
-        lastShot: { shooterId: playerId, seat, shot, pocketed: down.map((c) => c.kind), strikerPocketed: foul, returned, tone },
+        lastShot: { shooterId: playerId, seat, shot, pocketed: down.map((c) => c.kind), strikerPocketed: foul, returned, ms: sim.ms, tone },
       },
       winnerPlayerIds: winners,
       isDraw: false,

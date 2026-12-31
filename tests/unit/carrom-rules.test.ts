@@ -100,6 +100,51 @@ describe('Carrom physics', () => {
     }
   });
 
+  it('gives a head-on hit exactly what a 15 g striker gives a 5.5 g coin', () => {
+    const { frames } = simulateCarromShot([coin('w0', 'white', 50, 45)], 0, { baselineX: 50, angleRad: -Math.PI / 2, power: 0.6 }, { recordFrames: true, friction: 0.001 });
+    const hit = frames.findIndex((f) => f.events.some((e) => e.kind === 'hit'));
+    const speed = (i: number, k: 'striker' | 0) => { const at = (n: number) => (k === 'striker' ? frames[n]!.striker : frames[n]!.coins[0]!)[1]; return (at(i) - at(i + 2)) * 90; };
+    const before = speed(hit - 4, 'striker');
+    const own = speed(hit + 1, 'striker');
+    const struck = speed(hit + 1, 0);
+    expect(2.7 * own + struck).toBeCloseTo(2.7 * before, -1);
+    expect((struck - own) / before).toBeCloseTo(0.95, 1);
+    expect(frames.at(-1)!.coins[0]![3]).toBe(0);
+  });
+
+  it('turns coins on a thin hit, one way on one side and the other way on the other', () => {
+    const turn = (x: number) => simulateCarromShot([coin('w0', 'white', x, 40)], 0, { baselineX: 50, angleRad: -Math.PI / 2, power: 0.6 }, { recordFrames: true }).frames.at(-1)!.coins[0]![3];
+    expect(Math.abs(turn(46.5))).toBeGreaterThan(1);
+    expect(turn(46.5)).toBeCloseTo(-turn(53.5), 1);
+  });
+
+  it('sends a blow through touching coins to the last one', () => {
+    const row = [0, 1, 2, 3].map((i) => coin(`w${i}`, 'white', 50, 60 - i * 4.8));
+    const { coins } = simulateCarromShot(row, 0, { baselineX: 50, angleRad: -Math.PI / 2, power: 0.25 }, {});
+    const moved = coins.map((c, i) => row[i]!.y - c.y);
+    expect(Math.max(...moved)).toBe(moved[3]);
+    expect(moved[3]).toBeGreaterThan(10);
+  });
+
+  it('keeps discs apart and on the board, and only ever slows down, in every picture of a hard break', () => {
+    for (let i = 0; i < 10; i++) {
+      const { frames } = simulateCarromShot(createInitialCarromRack(), 0, { baselineX: 36 + i * 3, angleRad: Math.atan2(-31.6, 14 - i * 3), power: 1 }, { recordFrames: true, friction: CARROM_FRICTION.fast });
+      const energy: number[] = [];
+      frames.forEach((f, n) => {
+        const live = [{ p: f.striker, r: 3.1 }, ...f.coins.map((p) => ({ p, r: 2.4 }))].filter((d) => !d.p[2]);
+        live.forEach((a, j) => {
+          expect(Math.min(a.p[0], a.p[1], 100 - a.p[0], 100 - a.p[1])).toBeGreaterThan(4.4 + a.r - 0.01);
+          for (const b of live.slice(j + 1)) expect(Math.hypot(a.p[0] - b.p[0], a.p[1] - b.p[1]), `shot ${i}, picture ${n}`).toBeGreaterThan(a.r + b.r - 0.05);
+        });
+        if (n === 0) return;
+        const was = frames[n - 1]!;
+        energy.push([f.striker, ...f.coins].reduce((sum, p, k) => { const q = k ? was.coins[k - 1]! : was.striker; return sum + (k ? 1 : 2.7) * ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2); }, 0));
+        // A bounce in the middle of a picture hides some of the pace, so look back over a few of them
+        if (n > 6) expect(energy[n - 1], `shot ${i}, picture ${n}`).toBeLessThan(Math.max(...energy.slice(n - 7, n - 1)) * 1.01 + 0.02);
+      });
+    }
+  });
+
   it('never creates energy or lets discs overlap', () => {
     for (let i = 0; i < 12; i++) {
       const { coins } = simulateCarromShot(createInitialCarromRack(), 0, { baselineX: 35 + i * 2.5, angleRad: Math.atan2(-31.6, 15 - i * 2.5) + (i % 3 === 2 ? Math.PI : 0), power: 1 }, { friction: CARROM_FRICTION.fast });

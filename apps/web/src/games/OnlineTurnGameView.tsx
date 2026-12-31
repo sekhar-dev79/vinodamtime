@@ -36,7 +36,7 @@ import { useStagePrefs } from '../stage/useStagePrefs';
 import { CHEER_MS, WinnerCheer } from '../stage/WinnerCheer';
 import { StyleSlotContext } from '../stage/GameStage';
 import { Battle2048GameView } from './Battle2048GameView';
-import { CarromGameView } from './CarromGameView';
+import { CarromGameView, type LiveAim, type LiveAims } from './CarromGameView';
 import { CheckersGameView } from './CheckersGameView';
 import { ChessGameView } from './ChessGameView';
 import { ConnectFourGameView } from './ConnectFourGameView';
@@ -138,16 +138,18 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       setShowResult(true);
       return undefined;
     }
+    const rolled = state.gameType === 'carrom' ? (state.state as unknown as CarromState).lastShot?.ms : undefined;
+    const lastMove = rolled !== undefined ? rolled + 1500 : LAST_MOVE_MS[state.gameType] ?? 1100;
     const cheer = setTimeout(() => {
       const { kind } = endRef.current;
       setCheering(true);
       audioManager.playSfx(kind === 'loss' ? 'defeat' : kind === 'draw' ? 'complete' : 'fanfare');
       if (kind === 'win' || kind === 'done') triggerCelebration();
-    }, LAST_MOVE_MS[state.gameType] ?? 1100);
+    }, lastMove);
     const card = setTimeout(() => {
       setCheering(false);
       setShowResult(true);
-    }, (LAST_MOVE_MS[state.gameType] ?? 1100) + CHEER_MS);
+    }, lastMove + CHEER_MS);
     return () => {
       clearTimeout(cheer);
       clearTimeout(card);
@@ -197,6 +199,15 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       ask();
       sock.on('connect', ask);
       return () => { sock.off('connect', ask); };
+    },
+  }), [sock, room.roomCode, state.gameId]);
+
+  const aims = useMemo<LiveAims>(() => ({
+    send: (aim) => { sock.volatile.emit('game:aim', { roomCode: room.roomCode, gameId: state.gameId, ...aim }); },
+    listen: (fn) => {
+      const hear = ({ gameId, ...aim }: LiveAim & { gameId: string; playerId: string }) => { if (gameId === state.gameId) fn(aim); };
+      sock.on('game:aim', hear);
+      return () => { sock.off('game:aim', hear); };
     },
   }), [sock, room.roomCode, state.gameId]);
 
@@ -416,7 +427,8 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
               playerName={playerName}
               myPlayerId={myPlayerId}
               canAct={isMyTurn}
-              onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
+              onAction={(a) => sendAction(a as unknown as Record<string, unknown>)}
+              aims={aims}
             />
           </div>
         );

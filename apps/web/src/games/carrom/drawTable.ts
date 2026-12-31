@@ -2,13 +2,14 @@ import {
   boardToSeat, CARROM_BASELINE_Y, CARROM_COIN_RADIUS, CARROM_FRAME, CARROM_POCKET_RADIUS, CARROM_POCKETS, CARROM_STRIKER_RADIUS, predictCarromAim, seatToBoard,
   type CarromDisc, type CarromSeat,
 } from '@vinodam/game-carrom';
+import type { DiscSprite } from './paint';
 
 export interface Sprites {
   board: HTMLCanvasElement;
-  white: HTMLCanvasElement;
-  black: HTMLCanvasElement;
-  queen: HTMLCanvasElement;
-  striker: HTMLCanvasElement;
+  white: DiscSprite;
+  black: DiscSprite;
+  queen: DiscSprite;
+  striker: DiscSprite;
 }
 
 export interface Puff {
@@ -23,6 +24,8 @@ export interface Drop {
   sprite: keyof Omit<Sprites, 'board'>;
   from: [number, number];
   to: [number, number];
+  /** How far it had turned */
+  angle?: number;
   born: number;
 }
 
@@ -35,8 +38,8 @@ export interface TrailPoint {
 
 export interface TableScene {
   /** Coins in board coordinates; `scale` grows a coin that is being put back */
-  coins: ReadonlyArray<{ kind: CarromDisc['kind']; x: number; y: number; hidden: boolean; scale?: number }>;
-  striker: { x: number; y: number } | null;
+  coins: ReadonlyArray<{ kind: CarromDisc['kind']; x: number; y: number; hidden: boolean; angle?: number; scale?: number }>;
+  striker: { x: number; y: number; angle?: number } | null;
   /** Turn of the board in radians: the viewer's side is always at the bottom */
   turn: number;
   puffs: ReadonlyArray<Puff>;
@@ -64,9 +67,14 @@ export function drawTable(ctx: CanvasRenderingContext2D, S: number, sprites: Spr
     const dy = y - 50;
     return [(50 + dx * cos - dy * sin) * u, (50 + dx * sin + dy * cos) * u];
   };
-  const stamp = (sprite: HTMLCanvasElement, x: number, y: number, scale = 1) => {
-    const size = sprite.width * scale;
-    ctx.drawImage(sprite, x - size / 2, y - size / 2, size, size);
+  const stamp = (sprite: DiscSprite, x: number, y: number, scale = 1, angle = 0) => {
+    const size = sprite.body.width * scale;
+    ctx.drawImage(sprite.body, x - size / 2, y - size / 2, size, size);
+    const c = Math.cos(angle + scene.turn);
+    const s = Math.sin(angle + scene.turn);
+    ctx.setTransform(c, s, -s, c, x, y);
+    ctx.drawImage(sprite.marks, -size / 2, -size / 2, size, size);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
   };
   const shadow = (x: number, y: number, r: number) => {
     ctx.beginPath();
@@ -86,7 +94,7 @@ export function drawTable(ctx: CanvasRenderingContext2D, S: number, sprites: Spr
     const [fx, fy] = at(...d.from);
     const [px, py] = at(...d.to);
     ctx.globalAlpha = 1 - t * 0.75;
-    stamp(sprites[d.sprite], fx + (px - fx) * Math.min(1, t * 1.6), fy + (py - fy) * Math.min(1, t * 1.6), 1 - t * 0.45);
+    stamp(sprites[d.sprite], fx + (px - fx) * Math.min(1, t * 1.6), fy + (py - fy) * Math.min(1, t * 1.6), 1 - t * 0.45, d.angle);
     ctx.globalAlpha = 1;
   }
 
@@ -113,7 +121,7 @@ export function drawTable(ctx: CanvasRenderingContext2D, S: number, sprites: Spr
   }
   if (scene.striker) shadow(...at(scene.striker.x, scene.striker.y), CARROM_STRIKER_RADIUS * u);
   for (const c of scene.coins) {
-    if (!c.hidden) stamp(sprites[c.kind], ...at(c.x, c.y), c.scale ?? 1);
+    if (!c.hidden) stamp(sprites[c.kind], ...at(c.x, c.y), c.scale ?? 1, c.angle);
   }
 
   const { aim } = scene;
@@ -129,7 +137,7 @@ export function drawTable(ctx: CanvasRenderingContext2D, S: number, sprites: Spr
       ctx.lineWidth = 0.55 * u;
       ctx.stroke();
     }
-    stamp(sprites.striker, x, y);
+    stamp(sprites.striker, x, y, 1, scene.striker.angle);
   }
 
   for (const p of scene.puffs) {
@@ -251,10 +259,7 @@ function drawAim(ctx: CanvasRenderingContext2D, u: number, at: (x: number, y: nu
     }
     if (guide === 'full') {
       // Where the heavier striker carries on to
-      const along = dx * nx + dy * ny;
-      const lost = 1.9 / 3.7; // (1 + bounce) / (1 + striker mass)
-      const rx = dx - nx * along * lost;
-      const ry = dy - ny * along * lost;
+      const [rx, ry] = hit.carryDir ?? [0, 0];
       line([gx, gy], p(hit.hitX + rx * 12, hit.hitY + ry * 12), 'rgba(255,255,255,0.6)', 0.35, [1.2, 1.2]);
     }
   } else if (guide === 'full' && hit.rebound) {

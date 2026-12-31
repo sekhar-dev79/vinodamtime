@@ -489,6 +489,17 @@ export interface ReactionPayload {
   timestamp: string;
 }
 
+/** Where a player is holding their striker right now. Shown to the others, never stored, and no part of the shot itself. */
+export interface LiveAimDto {
+  gameId: string;
+  /** How many shots had been played when they lined this one up */
+  turn: number;
+  x: number;
+  /** Empty while they only slide along the line */
+  angle: number | null;
+  power: number;
+}
+
 export interface ServerToClientEvents {
   'room:update': (room: RoomDto) => void;
   'room:player-joined': (payload: { roomCode: string; player: RoomPlayerDto; stateVersion: number }) => void;
@@ -498,6 +509,7 @@ export interface ServerToClientEvents {
   'game:state': (state: JaldiGameStateDto | GenericGameStateDto) => void;
   /** Fresh strokes from the one drawing, passed straight on */
   'draw:ink': (payload: DrawInkDto) => void;
+  'game:aim': (payload: LiveAimDto & { playerId: string }) => void;
   'game:complete': (result: GameResultDto) => void;
   'game:cancel': (payload: { gameId: string; roomCode: string; reason: string; refundedCoins: number }) => void;
   'jaldi:number-called': (payload: {
@@ -538,6 +550,7 @@ export interface ClientToServerEvents {
   'game:rematch': (payload: { roomCode: string; resetCoins?: boolean }, cb: AckCallback<RoomDto>) => void;
   'game:action': (payload: { roomCode: string; gameId: string; action: Record<string, unknown>; idempotencyKey?: string }, cb: AckCallback<GenericGameStateDto>) => void;
   'draw:ink': (payload: DrawInkDto & { roomCode: string }, cb?: AckCallback<{ kept: boolean }>) => void;
+  'game:aim': (payload: LiveAimDto & { roomCode: string }) => void;
   /** The whole sheet, for someone who has just come in */
   'draw:sheet': (payload: { roomCode: string; gameId: string }, cb: AckCallback<{ turn: number; marks: unknown[] }>) => void;
   'jaldi:draw': (payload: { roomCode: string; gameId: string; idempotencyKey?: string }, cb: AckCallback<{ number: number; drawIndex: number }>) => void;

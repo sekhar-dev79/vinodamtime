@@ -1,3 +1,4 @@
+import { newerGame } from './newerGame';
 import { create } from 'zustand';
 import { ApiClientError } from '@vinodam/api-client';
 import { audioManager } from '@vinodam/audio';
@@ -299,7 +300,7 @@ export const useAppStore = create<AppState>((set, get) => ({
             if (res.data.game && 'drawnNumbers' in res.data.game) {
               set({ jaldiState: res.data.game as JaldiGameStateDto });
             } else if (res.data.game) {
-              set({ genericGameState: res.data.game as GenericGameStateDto });
+              get().setGenericGameState(res.data.game as GenericGameStateDto);
             }
           }
         });
@@ -316,7 +317,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     });
     sock.on('game:state', (st) => {
       if ('drawnNumbers' in st) set({ jaldiState: st as JaldiGameStateDto });
-      else set({ genericGameState: st as GenericGameStateDto });
+      else get().setGenericGameState(st as GenericGameStateDto);
     });
     sock.on('jaldi:number-called', (payload) => {
       const cur = get().jaldiState;
@@ -370,7 +371,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setRoom: (room) => set({ room }),
   setJaldiState: (jaldiState) => set({ jaldiState }),
-  setGenericGameState: (genericGameState) => set({ genericGameState }),
+  setGenericGameState: (genericGameState) => set((s) => ({ genericGameState: newerGame(s.genericGameState, genericGameState) })),
   setLastResult: (lastResult) => set({ lastResult }),
 
   pushToast(message, tone = 'info') {

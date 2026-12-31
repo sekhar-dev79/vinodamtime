@@ -258,88 +258,128 @@ export function paintBoard(skin: BoardSkin, S: number): HTMLCanvasElement {
   return canvas;
 }
 
-/** Turned coin seen from above: rim, dished rings and a soft highlight. Drawn once, stamped many times. */
-export function paintCoin(kind: CarromCoinKind, coin: CoinSkin, darkBoard: boolean, S: number): HTMLCanvasElement {
-  const r = (CARROM_COIN_RADIUS / 100) * S;
-  const size = Math.ceil(r * 2.6);
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
-  const pal = coin[kind];
-  const c = size / 2;
-  const disc = (y: number, radius: number, fill: string | CanvasGradient) => {
-    ctx.beginPath();
-    ctx.arc(c, c + y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
-  };
-  disc(r * 0.17, r, pal[3]!);
-  const face = ctx.createRadialGradient(c - r * 0.35, c - r * 0.4, r * 0.1, c, c, r);
-  face.addColorStop(0, pal[0]!);
-  face.addColorStop(0.7, pal[1]!);
-  face.addColorStop(1, pal[2]!);
-  disc(0, r * 0.98, face);
-  // Dark coins get a light rim on dark boards, so they never sink into the surface
-  const lit = darkBoard && kind === 'black';
-  ctx.strokeStyle = lit ? 'rgba(226, 232, 240, 0.9)' : pal[3]!;
-  ctx.lineWidth = Math.max(1, r * (lit ? 0.12 : 0.07));
-  ctx.stroke();
-  const groove = kind === 'black' ? 'rgba(255,255,255,' : 'rgba(60,30,8,';
-  for (const [ratio, alpha] of [[0.74, 0.3], [0.68, 0.14], [0.4, 0.28], [0.34, 0.12]] as const) {
-    ctx.beginPath();
-    ctx.arc(c, c, r * ratio, 0, Math.PI * 2);
-    ctx.strokeStyle = `${groove}${alpha})`;
-    ctx.lineWidth = Math.max(0.8, r * 0.055);
-    ctx.stroke();
-  }
-  ctx.beginPath();
-  ctx.ellipse(c - r * 0.3, c - r * 0.42, r * 0.34, r * 0.15, -0.6, 0, Math.PI * 2);
-  ctx.fillStyle = kind === 'black' ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.55)';
-  ctx.fill();
-  return canvas;
+/** A disc in two layers: the light on it stays put, and only the marks on its face turn with it */
+export interface DiscSprite {
+  body: HTMLCanvasElement;
+  marks: HTMLCanvasElement;
 }
 
-export function paintStriker(skin: StrikerSkin, S: number): HTMLCanvasElement {
-  const r = (CARROM_STRIKER_RADIUS / 100) * S;
-  const size = Math.ceil(r * 2.6);
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
-  const c = size / 2;
-  const disc = (y: number, radius: number, fill: string | CanvasGradient) => {
-    ctx.beginPath();
-    ctx.arc(c, c + y, radius, 0, Math.PI * 2);
-    ctx.fillStyle = fill;
-    ctx.fill();
+function discLayers(radius: number, S: number, body: (ctx: Ctx, c: number, r: number) => void, marks: (ctx: Ctx, r: number) => void): DiscSprite {
+  const r = (radius / 100) * S;
+  const layer = (paint: (ctx: Ctx, c: number) => void) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = Math.ceil(r * 2.6);
+    const ctx = canvas.getContext('2d');
+    if (ctx) paint(ctx, canvas.width / 2);
+    return canvas;
   };
-  disc(r * 0.16, r, skin.outer);
-  const face = ctx.createRadialGradient(c - r * 0.4, c - r * 0.45, r * 0.1, c, c, r);
-  face.addColorStop(0, skin.core);
-  face.addColorStop(0.5, skin.mid);
-  face.addColorStop(1, skin.outer);
-  disc(0, r, face);
-  ctx.strokeStyle = skin.ring;
-  ctx.lineWidth = r * 0.1;
+  return {
+    body: layer((ctx, c) => body(ctx, c, r)),
+    marks: layer((ctx, c) => {
+      ctx.translate(c, c);
+      marks(ctx, r);
+    }),
+  };
+}
+
+const fillDisc = (ctx: Ctx, x: number, y: number, radius: number, fill: string | CanvasGradient) => {
   ctx.beginPath();
-  ctx.arc(c, c, r * 0.82, 0, Math.PI * 2);
-  ctx.stroke();
-  disc(0, r * 0.52, skin.core);
-  ctx.beginPath();
-  for (let i = 0; i < 12; i++) {
-    const a = (i * Math.PI) / 6 - Math.PI / 2;
-    const rr = r * (i % 2 === 0 ? 0.48 : 0.2);
-    ctx.lineTo(c + Math.cos(a) * rr, c + Math.sin(a) * rr);
-  }
-  ctx.closePath();
-  ctx.fillStyle = skin.emblem;
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
   ctx.fill();
+};
+const shine = (ctx: Ctx, x: number, y: number, w: number, h: number, fill: string) => {
   ctx.beginPath();
-  ctx.ellipse(c - r * 0.32, c - r * 0.5, r * 0.36, r * 0.14, -0.6, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.ellipse(x, y, w, h, -0.6, 0, Math.PI * 2);
+  ctx.fillStyle = fill;
   ctx.fill();
-  return canvas;
+};
+
+/** Turned wooden coin seen from above: rim, dished rings, grain and a carved flower. Drawn once, stamped many times. */
+export function paintCoin(kind: CarromCoinKind, coin: CoinSkin, darkBoard: boolean, S: number): DiscSprite {
+  const pal = coin[kind];
+  const groove = kind === 'black' ? 'rgba(255,255,255,' : 'rgba(60,30,8,';
+  return discLayers(CARROM_COIN_RADIUS, S, (ctx, c, r) => {
+    fillDisc(ctx, c, c + r * 0.17, r, pal[3]!);
+    const face = ctx.createRadialGradient(c - r * 0.35, c - r * 0.4, r * 0.1, c, c, r);
+    face.addColorStop(0, pal[0]!);
+    face.addColorStop(0.7, pal[1]!);
+    face.addColorStop(1, pal[2]!);
+    fillDisc(ctx, c, c, r * 0.98, face);
+    // Dark coins get a light rim on dark boards, so they never sink into the surface
+    const lit = darkBoard && kind === 'black';
+    ctx.strokeStyle = lit ? 'rgba(226, 232, 240, 0.9)' : pal[3]!;
+    ctx.lineWidth = Math.max(1, r * (lit ? 0.12 : 0.07));
+    ctx.stroke();
+    for (const [ratio, alpha] of [[0.74, 0.3], [0.68, 0.14], [0.34, 0.28]] as const) {
+      ctx.beginPath();
+      ctx.arc(c, c, r * ratio, 0, Math.PI * 2);
+      ctx.strokeStyle = `${groove}${alpha})`;
+      ctx.lineWidth = Math.max(0.8, r * 0.055);
+      ctx.stroke();
+    }
+    shine(ctx, c - r * 0.3, c - r * 0.42, r * 0.34, r * 0.15, kind === 'black' ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.55)');
+  }, (ctx, r) => {
+    // Grain runs one way across the wood, so even a slow turn can be seen
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.93, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.strokeStyle = `${groove}0.13)`;
+    ctx.lineWidth = Math.max(0.6, r * 0.05);
+    for (let y = -0.8; y < 0.9; y += 0.27) {
+      ctx.beginPath();
+      ctx.moveTo(-r, r * y);
+      ctx.bezierCurveTo(-r * 0.3, r * (y + 0.12), r * 0.3, r * (y - 0.12), r, r * (y + 0.05));
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = `${groove}0.36)`;
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.51, r * 0.075, r * 0.13, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+}
+
+export function paintStriker(skin: StrikerSkin, S: number): DiscSprite {
+  return discLayers(CARROM_STRIKER_RADIUS, S, (ctx, c, r) => {
+    fillDisc(ctx, c, c + r * 0.16, r, skin.outer);
+    const face = ctx.createRadialGradient(c - r * 0.4, c - r * 0.45, r * 0.1, c, c, r);
+    face.addColorStop(0, skin.core);
+    face.addColorStop(0.5, skin.mid);
+    face.addColorStop(1, skin.outer);
+    fillDisc(ctx, c, c, r, face);
+    ctx.strokeStyle = skin.ring;
+    ctx.lineWidth = r * 0.1;
+    ctx.beginPath();
+    ctx.arc(c, c, r * 0.82, 0, Math.PI * 2);
+    ctx.stroke();
+    fillDisc(ctx, c, c, r * 0.52, skin.core);
+    shine(ctx, c - r * 0.32, c - r * 0.5, r * 0.36, r * 0.14, 'rgba(255,255,255,0.6)');
+  }, (ctx, r) => {
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const a = (i * Math.PI) / 6 - Math.PI / 2;
+      const rr = r * (i % 2 === 0 ? 0.48 : 0.2);
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath();
+    ctx.fillStyle = skin.emblem;
+    ctx.fill();
+    // Three notches in the ring
+    ctx.fillStyle = skin.outer;
+    for (let i = 0; i < 3; i++) {
+      ctx.rotate((Math.PI * 2) / 3);
+      fillDisc(ctx, 0, -r * 0.82, r * 0.07, skin.outer);
+    }
+  });
+}
+
+/** The whole disc in one picture */
+export function flat({ body, marks }: DiscSprite): HTMLCanvasElement {
+  body.getContext('2d')?.drawImage(marks, 0, 0);
+  return body;
 }

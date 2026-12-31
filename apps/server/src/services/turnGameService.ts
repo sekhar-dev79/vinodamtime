@@ -278,14 +278,16 @@ export class TurnGameService {
     if (ends !== null) return { why: 'clock', delay: Math.max(0, ends - Date.now()) };
     if (!turn) return null;
     // A finished round stays up long enough to be seen
-    const pause = game.genericState?.roundResult ? 2600 : BOT_PAUSE_MS[game.gameType] ?? 1000;
+    // A carrom shot says how long its discs were moving. Nobody's time runs while they are only watching.
+    const rolled = game.gameType === 'carrom' ? (game.genericState?.lastShot as { ms?: number } | null)?.ms : undefined;
+    const pause = game.genericState?.roundResult ? 2600 : rolled !== undefined ? rolled + 1700 : BOT_PAUSE_MS[game.gameType] ?? 1000;
     if (isBot(turn)) return { why: 'bot', delay: pause };
     if (!members.find((m) => m.playerId === turn)?.isConnected) {
       // Wait once for someone who drops out, then keep the game moving until they return
       return { why: 'away', delay: this.standIns.get(game.gameId)?.has(turn) ? pause : AWAY_GRACE_MS };
     }
     const seconds = Number(game.config.turnSeconds) || 0;
-    return seconds > 0 ? { why: 'clock', delay: seconds * 1000 } : null;
+    return seconds > 0 ? { why: 'clock', delay: seconds * 1000 + (rolled !== undefined ? rolled + 700 : 0) } : null;
   }
 
   /** Line up the next move that nobody will make by hand: a bot's, or one for a player who is away or out of time */
