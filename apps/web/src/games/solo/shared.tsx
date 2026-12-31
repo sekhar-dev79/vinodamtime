@@ -17,7 +17,7 @@ const BOT_LEVELS = [
 
 export const botLevelLabel = (id: BotDifficulty) => BOT_LEVELS.find((l) => l.id === id)!.label;
 
-export const BotLevelOption: React.FC<{ value: BotDifficulty; onChange: (v: BotDifficulty) => void }> = (props) => (
+export const BotLevelOption: React.FC<{ label?: string; value: BotDifficulty; onChange: (v: BotDifficulty) => void }> = (props) => (
   <StageOption label="Bot level" options={BOT_LEVELS} {...props} />
 );
 

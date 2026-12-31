@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { audioManager, type GameFeelEvent } from '@vinodam/audio';
 import type { GameId } from '@vinodam/shared-types';
 import { cn } from '@vinodam/ui';
 import { useAppStore } from '../state/useAppStore';
+import { useLooks, withBackdrop } from './looks';
 import { GAME_MOODS, moodCssVars, STAGE_TYPE_VARS, type GameMood, type ParticleKind } from './moods';
 
 interface Mote {
@@ -200,7 +201,8 @@ export interface GameArenaProps {
  * screen reactions (shake / glow) driven by the same events that play sounds.
  */
 export const GameArena: React.FC<GameArenaProps> = ({ gameId, className, children }) => {
-  const mood = GAME_MOODS[gameId];
+  const backdrop = useLooks((s) => s.chosen[gameId]);
+  const mood = useMemo(() => withBackdrop(GAME_MOODS[gameId], backdrop), [gameId, backdrop]);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const calm = useAppStore((s) => s.preferences.reducedMotion || s.preferences.animationIntensity === 'off');
 

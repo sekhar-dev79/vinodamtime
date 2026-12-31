@@ -2,9 +2,31 @@ import { useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { audioManager } from '@vinodam/audio';
 import { gridKeyDown } from './DuelTable';
-import { glideFrom } from './pieceGlide';
+import { glideFrom, glideMs } from './pieceGlide';
+import { useAppStore } from '../state/useAppStore';
 
 /** Tap-tap, drag and keyboard play on an 8x8 board, the same for every game that uses one */
+/**
+ * Pieces that left the board with the last move and did not walk away: shown for a moment longer, so a capture can be
+ * seen. `same` says whether a square still holds the piece it held before.
+ */
+export function useTaken<P>(board: ReadonlyArray<P | null>, moveKey: number, lastMove: { from: number; to: number } | null, colorOf: (p: P) => string): ReadonlyMap<number, P> {
+  const kept = useRef<{ key: number; board: ReadonlyArray<P | null>; gone: ReadonlyMap<number, P> }>({ key: moveKey, board, gone: new Map() });
+  if (kept.current.board !== board) {
+    const was = kept.current;
+    const gone = new Map<number, P>();
+    const mover = lastMove && was.board[lastMove.from];
+    if (moveKey === was.key + 1 && mover) {
+      was.board.forEach((p, sq) => {
+        const now = board[sq];
+        if (p && colorOf(p) !== colorOf(mover) && (!now || colorOf(now) !== colorOf(p))) gone.set(sq, p);
+      });
+    }
+    kept.current = { key: moveKey, board, gone };
+  }
+  return kept.current.gone;
+}
+
 export function useSquareBoard({
   flip,
   from,
@@ -81,6 +103,7 @@ export function useSquareBoard({
       audioManager.unlock();
       boardRef.current!.setPointerCapture(e.pointerId);
       dragRef.current = { sq, x: e.clientX, y: e.clientY, moved: false, wasSelected: from === sq };
+      if (from !== sq) audioManager.playSfx('pick');
       onSelect(sq);
     },
     onClick: (e: React.MouseEvent) => {
@@ -103,5 +126,12 @@ export function useSquareBoard({
     return { key: 'still', className: 'vt-sq-piece' };
   };
 
-  return { squares, boardProps, squareProps, pieceMotion };
+  /** Runs when the piece that just moved touches the board: at once when a hand put it there */
+  const onLanding = (then: () => void): (() => void) => {
+    const { reducedMotion, animationIntensity } = useAppStore.getState().preferences;
+    const wait = !lastMove || droppedRef.current === moveKey || reducedMotion || animationIntensity === 'off' ? 0 : glideMs(lastMove) - 70;
+    const t = setTimeout(then, wait);
+    return () => clearTimeout(t);
+  };
+  return { squares, boardProps, squareProps, pieceMotion, onLanding };
 }

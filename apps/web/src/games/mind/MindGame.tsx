@@ -237,7 +237,7 @@ export function MindGame<P, S>({ def }: { def: MindDef<P, S> }): React.ReactElem
           )}
         </>
       }
-      revealDelayMs={game && solved ? 900 : 700}
+      revealDelayMs={def.lastMoveMs ?? (game && solved ? 900 : 700)}
       result={
         solved && game
           ? {

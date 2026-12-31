@@ -3,8 +3,10 @@ import { IMPACTS, RECIPES, SampleBank, type ImpactKind, type SampleId } from './
 import { getNumberAnnouncementText, getSpeechLangTag } from '@vinodam/localization';
 import type { Locale } from '@vinodam/shared-types';
 import { AmbienceEngine, type AmbienceMood } from './ambience.js';
+import { loadTrack, TrackPlayer, type MusicTrack } from './track.js';
 
 export type { AmbienceMood } from './ambience.js';
+export type { MusicTrack } from './track.js';
 
 export type { SfxType } from './effects.js';
 export type { ImpactKind } from './samples.js';
@@ -50,13 +52,15 @@ const HAPTICS: Partial<Record<GameFeelEvent, number | number[]>> = {
   popper: [30, 40, 60],
 };
 
+/** The tune that is made as it plays, and the recorded pieces, which are quieter by themselves */
 const MUSIC_LEVEL = 0.34;
+const TRACK_LEVEL = 0.52;
 /** Recorded touch, with the notes on top */
-const BOTH: ReadonlySet<SfxType> = new Set(['ludo-out', 'crown', 'chalk-line', 'tile-merge', 'draw', 'card-pair', 'bubble', 'mill', 'boom', 'coin', 'stop-watch', 'last-call', 'crown-set', 'sum-merge']);
+const BOTH: ReadonlySet<SfxType> = new Set(['crown', 'chalk-line', 'draw', 'card-pair', 'mill', 'boom', 'stop-watch', 'last-call', 'crown-set', 'cards-hit']);
 
 /**
  * Serialized browser audio & TTS manager.
- * Uses Web Audio API synthesis (zero copyrighted assets) and browser speechSynthesis with queue capping.
+ * Recordings from /sfx and /music, Web Audio synthesis where there is none, and browser speechSynthesis with queue capping.
  */
 class VinodamAudioManager {
   private ctx: AudioContext | null = null;
@@ -74,7 +78,9 @@ class VinodamAudioManager {
   private bus: { input: GainNode; noise: AudioBuffer } | null = null;
   private hapticsEnabled = true;
   private listeners = new Set<(event: GameFeelEvent) => void>();
-  private ambience: AmbienceEngine | null = null;
+  private ambience: AmbienceEngine | TrackPlayer | null = null;
+  /** Counts every start and stop, so music that arrives late knows whether it is still wanted */
+  private musicCall = 0;
 
   /** Subscribe to gameplay moments, e.g. for screen shake. Returns an unsubscribe function. */
   onGameFeel(listener: (event: GameFeelEvent) => void): () => void {
@@ -99,23 +105,35 @@ class VinodamAudioManager {
     }
   }
 
-  /** Start (or replace) the generative background music for a game mood */
-  startAmbience(mood: AmbienceMood): void {
+  /**
+   * Start (or replace) the music of a game. The recorded piece plays when there is one; without it, or without a
+   * connection, the browser makes up a tune of its own.
+   */
+  startAmbience(mood: AmbienceMood, track?: MusicTrack): void {
     this.stopAmbience();
     if (this.musicVolume <= 0) return;
     this.unlock();
     if (!this.getBus() || !this.ctx) return;
-    try {
-      this.ambience = new AmbienceEngine(this.ctx, mood, this.musicVolume * MUSIC_LEVEL, this.room!);
-    } catch {
-      this.ambience = null;
-    }
+    const { ctx } = this;
+    const call = this.musicCall;
+    const makeUp = () => {
+      if (call !== this.musicCall) return;
+      try {
+        this.ambience = new AmbienceEngine(ctx, mood, this.musicVolume * MUSIC_LEVEL, this.room!);
+      } catch {
+        this.ambience = null;
+      }
+    };
+    if (!track) { makeUp(); return; }
+    loadTrack(ctx, track).then((buf) => {
+      if (call === this.musicCall) this.ambience = new TrackPlayer(ctx, track, buf, this.musicVolume * TRACK_LEVEL);
+    }).catch(makeUp);
   }
 
   /** Music has its own volume, apart from the effects */
   setMusicVolume(volume: number): void {
     this.musicVolume = Math.max(0, Math.min(1, volume));
-    this.ambience?.setLevel(this.musicVolume * MUSIC_LEVEL);
+    this.ambience?.setLevel(this.musicVolume * (this.ambience instanceof TrackPlayer ? TRACK_LEVEL : MUSIC_LEVEL));
   }
 
   /** Fetches the recordings some effects need, so the first one already sounds right */
@@ -129,6 +147,7 @@ class VinodamAudioManager {
   }
 
   stopAmbience(): void {
+    this.musicCall++;
     try {
       this.ambience?.stop();
     } catch {

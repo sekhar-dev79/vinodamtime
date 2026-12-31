@@ -131,7 +131,7 @@ export const AboutPage: React.FC = () => (
     <p className="max-w-prose">{GAME_CATALOG.length} games for the whole family, from kids to grandparents, in one place. Play in the same room or a thousand kilometres apart, on whatever phone or computer is at hand.</p>
     <DeveloperCard />
     <Part title="Sounds">
-      <p>The wood, glass, cards, dice and applause are recordings by <a href="https://kenney.nl" className="font-bold text-[var(--vt-primary)] underline underline-offset-4">Kenney</a> and from the <a href="https://github.com/wyzowl/sfx-kit" className="font-bold text-[var(--vt-primary)] underline underline-offset-4">SFX Kit by Wyzowl</a>, both given to the public domain. The music is made in your browser as you play.</p>
+      <p>The wood, glass, cards, dice and applause are recordings by <a href="https://kenney.nl" className="font-bold text-[var(--vt-primary)] underline underline-offset-4">Kenney</a> and from the <a href="https://github.com/wyzowl/sfx-kit" className="font-bold text-[var(--vt-primary)] underline underline-offset-4">SFX Kit by Wyzowl</a>, both given to the public domain. The music, the dice and cowries, the pieces and the tunes at the end of a game were made with <a href="https://elevenlabs.io" className="font-bold text-[var(--vt-primary)] underline underline-offset-4">ElevenLabs</a>.</p>
     </Part>
   </DocShell>
 );

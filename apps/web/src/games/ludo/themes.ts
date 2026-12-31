@@ -8,7 +8,7 @@ export type LudoBoardThemeId =
   | 'midnight-gold'
   | 'emerald-royal'
   | 'festival'
-  | 'crystal';
+  | 'crystal' | 'blocks' | 'cabinet';
 
 export interface LudoTokenStyle {
   bg: string;
@@ -207,6 +207,36 @@ export const LUDO_THEMES: Record<LudoBoardThemeId, LudoTheme> = {
       orange: { bg: '#EA580C', dark: '#9A3412', light: '#FFEDD5', gloss: '#FDBA74', text: '#FFFFFF', pinBody: '#FFFFFF' },
       purple: { bg: '#7C3AED', dark: '#5B21B6', light: '#EDE9FE', gloss: '#C4B5FD', text: '#FFFFFF', pinBody: '#FFFFFF' },
       teal: { bg: '#0F766E', dark: '#134E4A', light: '#CCFBF1', gloss: '#5EEAD4', text: '#FFFFFF', pinBody: '#FFFFFF' },
+    },
+  },
+  blocks: {
+    label: 'Blocks', swatch: '#5DAE38', isDark: false,
+    frame: 'linear-gradient(180deg, #6CC043 0 16%, #8C5A2E 16% 100%)', frameRing: 'rgba(255, 255, 255, 0.35)',
+    boardBg: '#F6EEDC', yardInner: '#FBF6E9', track: '#FFFDF4', gridLine: 'rgba(90, 58, 28, 0.55)', centerBg: '#E9DCBE', centerStarBg: '#FFFFFF', centerStarFg: '#6E4522',
+    palette: {
+      red: { bg: '#D8402B', dark: '#7E1E10', light: '#FFD8CF', gloss: '#FF9C8C', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      green: { bg: '#4E9A2C', dark: '#264F13', light: '#DDF3C8', gloss: '#A6DE7F', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      yellow: { bg: '#EDB52B', dark: '#7A5506', light: '#FFF0C2', gloss: '#FFDF8A', text: '#3A2700', pinBody: '#FFFFFF' },
+      blue: { bg: '#3C7FD0', dark: '#1A3F70', light: '#D6E8FF', gloss: '#9CC6FF', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      pink: { bg: '#D65E94', dark: '#7C264E', light: '#FFDCEB', gloss: '#F6A9CB', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      orange: { bg: '#DD7220', dark: '#7C3A08', light: '#FFE1C7', gloss: '#FFB97F', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      purple: { bg: '#7F57C2', dark: '#43276F', light: '#E9DDFF', gloss: '#C0A4F0', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      teal: { bg: '#2A9D93', dark: '#115049', light: '#CFF2EE', gloss: '#86DAD2', text: '#FFFFFF', pinBody: '#FFFFFF' },
+    },
+  },
+  cabinet: {
+    label: 'Arcade', swatch: '#7B2CFF', isDark: true,
+    frame: 'linear-gradient(145deg, #7B2CFF 0%, #0B0720 45%, #FF2E88 100%)', frameRing: 'rgba(255, 225, 74, 0.55)',
+    boardBg: '#120B2E', yardInner: '#1A1140', track: '#1E1549', gridLine: 'rgba(125, 230, 255, 0.42)', centerBg: '#0B0720', centerStarBg: '#2B1C66', centerStarFg: '#FFE14A',
+    palette: {
+      red: { bg: '#FF3D5E', dark: '#FFC2CC', light: '#4A0A18', gloss: '#FF9AAB', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      green: { bg: '#2BE07A', dark: '#C4FFDC', light: '#063D20', gloss: '#9CFFC6', text: '#04240F', pinBody: '#FFFFFF' },
+      yellow: { bg: '#FFE14A', dark: '#FFF6C4', light: '#443700', gloss: '#FFF3B0', text: '#2B2200', pinBody: '#FFFFFF' },
+      blue: { bg: '#3F8BFF', dark: '#CFE1FF', light: '#0B2558', gloss: '#A9CBFF', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      pink: { bg: '#FF5CB0', dark: '#FFD3EA', light: '#4C0A30', gloss: '#FFAAD6', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      orange: { bg: '#FF8E2B', dark: '#FFE0C2', light: '#4A2100', gloss: '#FFC48F', text: '#2B1200', pinBody: '#FFFFFF' },
+      purple: { bg: '#A35CFF', dark: '#E9D6FF', light: '#2C0B58', gloss: '#D0A9FF', text: '#FFFFFF', pinBody: '#FFFFFF' },
+      teal: { bg: '#22D8D0', dark: '#C8FFFC', light: '#04403D', gloss: '#97F6F1', text: '#032625', pinBody: '#FFFFFF' },
     },
   },
 };

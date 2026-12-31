@@ -642,10 +642,7 @@ export const CarromGameView: React.FC<CarromGameViewProps> = ({ state, playerNam
           </div>
         }
       >
-        <details className="rounded-2xl bg-black/25 px-4 py-3">
-          <summary className="cursor-pointer text-sm font-bold text-white">Aim line, board and coins</summary>
-          <div className="mt-3">{options}</div>
-        </details>
+        {options}
       </StageOptions>
 
       <div className="vt-table-rivals">{rivals.map((p) => seatCard(p, rivals.length > 1))}</div>

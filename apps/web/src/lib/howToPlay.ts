@@ -129,6 +129,18 @@ export const HOW_TO_PLAY: Record<GameId, { goal: string; steps: string[] }> = {
       'Corners can never be turned back. Stay off the squares beside an empty one.',
     ],
   },
+  'ashta-chamma': {
+    goal: 'Bring all your pawns to the middle square first.',
+    steps: [
+      'Throw four cowries. Count the shells that show their mouth: that is how far one pawn walks.',
+      'All four mouths is chamma, 4. No mouth at all is ashta, 8. Both let you throw again, but three in a row lose the turn.',
+      'Pawns walk round the outer squares against the clock, then round the inner squares the other way, and into the middle.',
+      'Land on a rival and it goes back to its start. You throw again. Nobody can be hit on a crossed square.',
+      'The way into the inner squares opens once you have hit somebody. Until then your pawns go round again.',
+      'The middle must be reached with an exact throw.',
+      'Houses play it differently. Under House rules you can let chamma and ashta call the pawns in, leave the way in open, or protect two pawns that stand together.',
+    ],
+  },
   'vamana-guntalu': {
     goal: 'Win more seeds than your rival.',
     steps: [

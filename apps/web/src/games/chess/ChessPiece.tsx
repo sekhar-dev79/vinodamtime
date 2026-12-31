@@ -21,10 +21,23 @@ export const ChessPieceIcon: React.FC<{ kind: ChessPieceKind; fill: string; clas
   const cut = dark ? 'rgba(255,255,255,0.62)' : 'rgba(30,18,8,0.62)';
   return (
     <svg viewBox="4 1 40 44" className={className} aria-hidden="true" style={{ filter: 'drop-shadow(0 1.5px 1.5px rgba(0,0,0,0.45))' }}>
+      <defs>
+        <linearGradient id="vt-piece-side" x1="10" y1="0" x2="38" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.1" /><stop offset="0.26" stopColor="#fff" stopOpacity="0.5" /><stop offset="0.5" stopColor="#fff" stopOpacity="0" /><stop offset="0.56" stopColor="#1A0D04" stopOpacity="0" /><stop offset="1" stopColor="#1A0D04" stopOpacity="0.42" />
+        </linearGradient>
+        <linearGradient id="vt-piece-top" x1="0" y1="4" x2="0" y2="44" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.28" /><stop offset="0.4" stopColor="#fff" stopOpacity="0" /><stop offset="0.7" stopColor="#1A0D04" stopOpacity="0" /><stop offset="1" stopColor="#1A0D04" stopOpacity="0.25" />
+        </linearGradient>
+      </defs>
       <g fill={fill} stroke={dark ? 'rgba(255,255,255,0.75)' : 'rgba(25,14,6,0.9)'} strokeWidth="1.3" strokeLinejoin="round">
         {dots && kind === 'q' && dots.map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} />)}
         <path d={body} />
         <path d={BASE} />
+      </g>
+      <g pointerEvents="none">
+        <path d={body} fill="url(#vt-piece-side)" />
+        <path d={BASE} fill="url(#vt-piece-side)" />
+        <path d={body} fill="url(#vt-piece-top)" />
       </g>
       {line && <path d={line} fill="none" stroke={cut} strokeWidth="1.4" strokeLinecap="round" />}
       {dots && kind === 'n' && dots.map(([x, y, r]) => <circle key={x} cx={x} cy={y} r={r} fill={cut} />)}

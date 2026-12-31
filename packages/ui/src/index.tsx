@@ -21,7 +21,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       accent:
         'bg-[var(--vt-accent)] text-[var(--vt-accent-fg)] hover:brightness-105 shadow-sm border border-transparent rounded-[var(--vt-radius-btn)]',
       secondary:
-        'bg-[var(--vt-surface-muted)] text-[var(--vt-fg)] hover:bg-[var(--vt-border)] border border-[var(--vt-border)] rounded-[var(--vt-radius-btn)]',
+        'bg-[var(--vt-surface-muted)] text-[var(--vt-fg)] hover:bg-[color-mix(in_srgb,var(--vt-fg)_13%,var(--vt-surface-muted))] border border-[var(--vt-border)] rounded-[var(--vt-radius-btn)]',
       outline:
         'bg-transparent text-[var(--vt-fg)] border border-[var(--vt-border-strong)] hover:bg-[var(--vt-surface-muted)] rounded-[var(--vt-radius-btn)]',
       ghost: 'bg-transparent text-[var(--vt-fg)] hover:bg-[var(--vt-surface-muted)] border border-transparent rounded-[var(--vt-radius-btn)]',
@@ -36,6 +36,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <button
         ref={ref}
         disabled={disabled || loading}
+        data-btn={variant}
         className={cn(
           'inline-flex items-center justify-center font-bold transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--vt-ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--vt-bg)] disabled:opacity-55 disabled:cursor-not-allowed active:scale-[0.98] whitespace-nowrap',
           variants[variant],

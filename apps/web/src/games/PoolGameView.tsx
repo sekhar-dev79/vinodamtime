@@ -505,7 +505,7 @@ export const PoolGameView: React.FC<PoolGameViewProps> = ({ state, playerName, m
         thinking={botThinking && turn && !busy}
         detail={
           list.length > 0 ? (
-            <span className={cn('flex items-center', list.length > 8 ? 'vt-pool-many' : 'flex-wrap gap-[3px]')} aria-label={`Still to pot: ${list.join(', ')}`}>
+            <span className={'vt-pool-many flex items-center'} aria-label={`Still to pot: ${list.join(', ')}`}>
               {list.map((n) => <span key={n} className="vt-pool-dot" data-stripe={n > 8 || undefined} style={{ '--b': ballColor(n) } as React.CSSProperties}>{n}</span>)}
             </span>
           ) : state.rules === 'eight' ? 'Any ball but the eight' : ''
@@ -526,6 +526,7 @@ export const PoolGameView: React.FC<PoolGameViewProps> = ({ state, playerName, m
         {!solo && plate(1 - myIndex, 'top')}
         {plate(solo ? 0 : myIndex, 'me')}
       </div>
+      <div className="vt-pool-room">
       <div className="vt-pool-table">
         <canvas
           ref={canvas}
@@ -542,6 +543,7 @@ export const PoolGameView: React.FC<PoolGameViewProps> = ({ state, playerName, m
         {toast && <span key={toast.tick} className={cn('vt-pool-toast', toast.tone === 'foul' && 'vt-pool-toast-bad')}>{toast.text}</span>}
         {me && state.inHand && state.broken && !toast && <span className="vt-pool-tip">White ball in hand. Drag it anywhere</span>}
         {me && mustCall && call === null && !toast && <span className="vt-pool-tip">Tap the pocket for the eight</span>}
+      </div>
       </div>
       {!bare && (
         <div className={cn('vt-pool-controls', !me && 'opacity-40')}>

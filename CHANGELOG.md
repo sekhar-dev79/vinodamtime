@@ -98,3 +98,19 @@
 - Contacts are played in the exact order they happen, so a blow runs through the rack coin by coin. Discs turn, rub against each other and against the frame, and glide on a faster board. The aim line knows about all of it.
 - A fast disc that only clips the rim of a pocket can skim past. Slow ones always drop.
 - A turn timer starts once the last shot has come to rest.
+
+### Ashta Chamma, smoother pieces, and much more to choose from
+
+- New game: Ashta Chamma, the cowrie game of Andhra and Telangana. Two to four players, against the computer, on one phone or online, on 5×5 or 7×7, with the rules that differ from house to house as options, and a lesson that plays a whole game.
+- Dice, cowries, pawns, chess pieces, draughts, cards, seeds and tiles move in one even run that the browser plays by itself, so nothing jerks while the page is busy. Captured pieces tip over, cards fly from the hand to the pile, seeds are carried from pit to pit, and 2048 tiles meet before they merge.
+- Pieces and buttons are solid now: lit from above, with an edge that goes in when pressed.
+- Sun and Moon judges a row or a column only once it is full, marks the whole line and says what is wrong with it.
+- Draw and Guess: a pen that follows the finger or mouse exactly, with an even line, on a sheet that looks the same on every screen.
+- Water Sort is played with glass tubes, real pouring and corks.
+- Magic Cube: zoom by pinch, wheel or buttons, a book of formulas, and six ways of solving to learn (layer by layer, CFOP, Roux, ZZ, Petrus and Ortega), with a guide that solves your own cube the way you chose.
+- Quiz Battle: choose the subject first, from 17, and the level, up to Master. More than 500 questions, and sums that are made up as you play.
+- 8 Ball Pool: the power slider and every button stay on the screen in all sizes, also in full screen.
+- Colours can be changed in every game, before and during play, solo and online, from the palette button. New "Blocks" and "Arcade" boards, and surroundings to go with them.
+- Six new themes: Brick Box, Crystal Cave, Pixel Farm, Block Drop, Dot Maze and Star Blaster.
+- New sounds and ten pieces of music, one for each kind of game, made with ElevenLabs.
+- Fixed: a finished solo game of Ludo, Snake & Ladder, Carrom or 8 Ball Pool could count twice, for points, wins and streaks; buttons such as "I'm Ready" turned black on black after a tap in the default theme; a page opened from the foot of another one started half way down; a quick second tap online brought up "Wait for your turn".

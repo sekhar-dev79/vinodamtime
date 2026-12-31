@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { Compass, Download, Home, Languages, Moon, Palette, Settings, Sun, Trophy, UserRound, Users, WifiOff, X, type LucideIcon } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import { resolveEffectiveAppearance, SUPPORTED_LOCALES_META } from '@vinodam/config';
@@ -83,11 +83,18 @@ export const AppShell: React.FC = () => {
     typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
   const effectiveAppearance = resolveEffectiveAppearance(prefs.theme, prefs.appearance, prefersDark);
 
-  // Buttons on the pages have one soft tap between them. Games make their own sounds.
+  // A new page starts at its top. Going back returns to where you were, which the browser does by itself.
+  const how = useNavigationType();
+  useLayoutEffect(() => {
+    if (how !== 'POP' && !location.hash) window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.pathname]);
+
+  // Every button on the pages and round a game has one soft tap. The boards make their own sounds.
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const hit = (e.target as Element).closest('button, a[href], select, [role="switch"], [role="radio"]');
-      if (hit && !hit.closest('.vt-arena')) audioManager.playSfx('tap');
+      if (hit && (hit.matches('[data-btn]') || !hit.closest('.vt-stage-board, .vt-stage-cta'))) audioManager.playSfx(hit.matches('[role="switch"]') ? 'toggle' : 'tap');
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);

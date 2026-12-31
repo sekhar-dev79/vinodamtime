@@ -1,4 +1,4 @@
-export type TttThemeId = 'classic' | 'chalkboard' | 'wood' | 'neon' | 'pastel';
+export type TttThemeId = 'classic' | 'chalkboard' | 'wood' | 'neon' | 'pastel' | 'blocks' | 'cabinet';
 
 export const TTT_THEMES: Record<
   TttThemeId,
@@ -75,6 +75,8 @@ export const TTT_THEMES: Record<
     winBorder: '#059669',
     winText: '#064E3B',
   },
+  blocks: { label: 'Blocks', swatch: '#5DAE38', isDark: false, cellBg: '#DCF2C2', cellBorder: '#5DAE38', xColor: '#8C3A12', oColor: '#1F5FA8', winBg: '#FFE48A', winBorder: '#B27B00', winText: '#2A1D12' },
+  cabinet: { label: 'Arcade', swatch: '#7B2CFF', isDark: true, cellBg: '#150D38', cellBorder: '#7B2CFF', xColor: '#FFE14A', oColor: '#FF5CB0', winBg: '#2B1C66', winBorder: '#7DE6FF', winText: '#7DE6FF' },
 };
 
 export const TTT_THEME_IDS = Object.keys(TTT_THEMES) as TttThemeId[];
@@ -85,7 +87,7 @@ export const TTT_THEME_OPTIONS = TTT_THEME_IDS.map((id) => ({
   isDark: TTT_THEMES[id].isDark,
 }));
 
-export type C4ThemeId = 'classic' | 'obsidian' | 'emerald' | 'royal' | 'sunset';
+export type C4ThemeId = 'classic' | 'obsidian' | 'emerald' | 'royal' | 'sunset' | 'blocks' | 'cabinet';
 
 export const C4_THEMES: Record<
   C4ThemeId,
@@ -162,6 +164,8 @@ export const C4_THEMES: Record<
     p1Fg: '#422006',
     btnBg: 'rgba(255,255,255,0.25)',
   },
+  blocks: { label: 'Blocks', swatch: '#5DAE38', isDark: false, frameBg: '#5DAE38', slotBg: '#4A2D12', p0Bg: '#F6C63C', p0Fg: '#2B1C0B', p1Bg: '#D8402B', p1Fg: '#FFFFFF', btnBg: 'rgba(255,255,255,0.25)' },
+  cabinet: { label: 'Arcade', swatch: '#7B2CFF', isDark: true, frameBg: '#4B1FB0', slotBg: '#0B0720', p0Bg: '#FFE14A', p0Fg: '#1C1600', p1Bg: '#FF2E88', p1Fg: '#FFFFFF', btnBg: 'rgba(255,255,255,0.2)' },
 };
 
 export const C4_THEME_IDS = Object.keys(C4_THEMES) as C4ThemeId[];

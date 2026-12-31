@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Bot, Trophy } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import type { SnakeLadderAction, SnakeLadderState } from '@vinodam/game-snake-and-ladder';
@@ -7,13 +8,16 @@ import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { BoardDice, Dice3D, THROW_MS, type Throw } from '../components/Dice3D';
 import { StageOptions } from '../stage/GameStage';
 import { Pawn } from './Pawn';
-import { ladderSteps, snakeSpine, squareCentre, type Point } from './snake/geometry';
+import { eachStep, travel, type Stop, type Travel } from './travel';
+import { ladderSteps, snakeSpine, squareCentre } from './snake/geometry';
 import { SnakeBoardArt } from './snake/SnakeBoardArt';
 import { BOARD_THEMES, SNAKE_THEME_IDS, SNAKE_THEME_OPTIONS, type SnakeBoardThemeId } from './snake/themes';
 
-const STEP_MS = 170;
-const RUNG_MS = 95;
-const SLIDE_MS = 26;
+const STEP_MS = 190;
+const RUNG_MS = 100;
+const SLIDE_MS = 27;
+/** The size every pawn is laid out at, in hundredths of the board. Crowded ones are only drawn smaller. */
+const FULL = 11;
 /** How long a pawn you move yourself waits for your tap */
 const TAP_WAIT_MS = 6000;
 
@@ -22,6 +26,9 @@ const shade = (hex: string) => {
   const n = parseInt(hex.slice(1), 16);
   return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * 0.42)).join(' ')})`;
 };
+
+/** A pawn standing on a point, drawn at this size */
+const stopOn = ({ x, y }: { x: number; y: number }, size = FULL): Stop => ({ x: x - size / 2, y: y - size * 0.95, scale: size / FULL });
 
 export interface SnakeLadderGameViewProps {
   state: SnakeLadderState;
@@ -40,7 +47,9 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
 
   // `shown` trails the real state: every roll, step, climb and slide is played out before the next one starts
   const [trailing, setShown] = useState(state);
-  const [moving, setMoving] = useState<{ id: string; at: Point; tick: number; ms: number; hop: boolean } | null>(null);
+  const [moving, setMoving] = useState<string | null>(null);
+  const pawnEls = useRef(new Map<string, HTMLSpanElement>());
+  const trip = useRef<Travel | null>(null);
   /** The die that is in the air, and whose it is */
   const [thrown, setThrown] = useState<(Throw & { by: string; down: boolean }) | null>(null);
   const [dice, setDice] = useState<Record<string, { value: number; tick: number }>>({});
@@ -66,6 +75,8 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
     live.current.onAnimatingChange?.(true);
     const mine = epoch.current;
     const current = () => epoch.current === mine;
+    // Let the page finish drawing before the first piece sets off
+    await Promise.resolve();
     while (queue.current.length > 0 && current()) {
       const next = queue.current.shift()!;
       const e = next.event;
@@ -100,29 +111,36 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
         if (!current()) break;
         setGoTo(null);
       }
-      let tick = next.movesCount * 100;
-      for (const [i, sq] of e.path.entries()) {
-        setMoving({ id: e.playerId, at: squareCentre(sq), tick: ++tick, ms: STEP_MS * pace, hop: true });
-        audioManager.playSfx(sq === 100 ? 'winner' : 'counter-hop', 1 + i * 0.06);
-        await wait(STEP_MS * pace);
-        if (!current()) break;
-      }
-      if (!current()) break;
-      if (e.jump) {
+      const pawn = pawnEls.current.get(e.playerId);
+      const go = async (stops: Stop[], ms: number, hop: boolean, step?: (leg: number) => void) => {
+        const quiet = step ? eachStep(stops.length - 1, ms, step) : () => {};
+        const was = trip.current;
+        trip.current = pawn ? travel(pawn, stops, { ms, hop }) : null;
+        was?.release();
+        await (trip.current?.done ?? wait(ms * (stops.length - 1)));
+        if (!current()) quiet();
+      };
+      flushSync(() => setMoving(e.playerId));
+      const from = placeRef.current().find((p) => p.pid === e.playerId)!.stop;
+      const to = placeRef.current(next.positions).find((p) => p.pid === e.playerId)!.stop;
+      const walk = e.path.map((sq) => stopOn(squareCentre(sq)));
+      await go([from, ...(e.jump ? walk : [...walk.slice(0, -1), to])], STEP_MS * pace, true, (i) => audioManager.playSfx(e.path[i] === 100 ? 'winner' : 'counter-hop', 1 + i * 0.05));
+      if (current() && e.jump) {
         const landed = e.path.at(-1)!;
-        await wait(180 * pace);
-        if (!current()) break;
-        const up = e.jump.kind === 'ladder';
-        setToast({ text: up ? `Up to ${e.jump.to}!` : `Snake! Down to ${e.jump.to}`, tone: up ? 'good' : 'foul', tick });
-        audioManager.playSfx(up ? 'ladder' : 'snake');
-        for (const at of up ? ladderSteps(landed, e.jump.to) : snakeSpine(landed, e.jump.to, 30).slice(1)) {
-          setMoving({ id: e.playerId, at, tick: ++tick, ms: (up ? RUNG_MS : SLIDE_MS) * pace, hop: false });
-          await wait((up ? RUNG_MS : SLIDE_MS) * pace);
-          if (!current()) break;
+        await wait(140 * pace);
+        if (current()) {
+          const up = e.jump.kind === 'ladder';
+          setToast({ text: up ? `Up to ${e.jump.to}!` : `Snake! Down to ${e.jump.to}`, tone: up ? 'good' : 'foul', tick: next.movesCount });
+          audioManager.playSfx(up ? 'ladder' : 'snake');
+          const way = (up ? ladderSteps(landed, e.jump.to) : snakeSpine(landed, e.jump.to, 30).slice(1)).map((at) => stopOn(at));
+          await go([walk.at(-1)!, ...way.slice(0, -1), to], (up ? RUNG_MS : SLIDE_MS) * pace, false);
+          await wait(140 * pace);
         }
-        if (!current()) break;
-        await wait(160 * pace);
       }
+      if (current()) flushSync(() => setShown(next));
+      trip.current?.release();
+      trip.current = null;
+      if (!current()) break;
       setMoving(null);
       setShown(next);
       if (queue.current.length > 0) await wait(180);
@@ -149,6 +167,8 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
     queue.current = [];
     running.current = false;
     tapped.current?.();
+    trip.current?.release();
+    trip.current = null;
     setAsked(null);
     setMoving(null);
     setToast(null);
@@ -202,24 +222,27 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
     return { bg, dark: shade(bg) };
   };
 
-  const pawns = useMemo(() => {
-    const spots = new Map<string, string[]>();
+  /** Where every pawn stands. Pawns on one square move apart. */
+  const placeAll = (positions = shown.positions) => {
+    const spots = new Map<number, string[]>();
     for (const pid of shown.playerOrder) {
-      const spot = moving?.id === pid ? 'moving' : String(shown.positions[pid] ?? 0);
-      spots.set(spot, [...(spots.get(spot) ?? []), pid]);
+      const sq = positions[pid] ?? 0;
+      spots.set(sq, [...(spots.get(sq) ?? []), pid]);
     }
     return shown.playerOrder.map((pid) => {
-      if (moving?.id === pid) return { pid, x: moving.at.x, y: moving.at.y, size: 11 };
-      const sq = shown.positions[pid] ?? 0;
-      const here = spots.get(String(sq))!;
+      const sq = positions[pid] ?? 0;
+      const here = spots.get(sq)!;
       const i = here.indexOf(pid);
       // Pawns that have not started wait on the frame, just outside square 1
-      if (sq === 0) return { pid, x: 1.5 + i * 5.4, y: 102.5, size: 8.6 };
+      if (sq === 0) return { pid, y: 102.5, stop: stopOn({ x: 1.5 + i * 5.4, y: 102.5 }, 8.6) };
       const at = squareCentre(sq);
       const spread = here.length === 1 ? 0 : (i - (here.length - 1) / 2) * (6.6 / Math.max(2, here.length - 1));
-      return { pid, x: at.x + spread, y: at.y + (here.length > 2 && i % 2 ? 1.8 : 0), size: here.length === 1 ? 11 : here.length < 4 ? 8.8 : 7.6 };
+      return { pid, y: at.y, stop: stopOn({ x: at.x + spread, y: at.y + (here.length > 2 && i % 2 ? 1.8 : 0) }, here.length === 1 ? FULL : here.length < 4 ? 8.8 : 7.6) };
     });
-  }, [shown.playerOrder, shown.positions, moving]);
+  };
+  const placeRef = useRef(placeAll);
+  placeRef.current = placeAll;
+  const pawns = placeAll();
 
   const dock = (pid: string, place: 'rival' | 'me', compact: boolean) => {
     const look = lookOf(pid);
@@ -227,7 +250,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
     const rollable = active && canRoll;
     const die = dice[pid];
     const size = compact ? 24 : 54;
-    const sq = moving?.id === pid ? null : (shown.positions[pid] ?? 0);
+    const sq = moving === pid ? null : (shown.positions[pid] ?? 0);
     return (
       <div key={pid} className={cn('vt-seat vt-seat-right', compact && 'vt-seat-compact', active && 'vt-seat-live')} data-place={place} style={{ '--seat': look.bg, '--seat-ink': look.dark } as React.CSSProperties}>
         <button
@@ -252,7 +275,7 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
             {compact ? sq || (sq === 0 ? 'Start' : '...') : sq === null ? 'Moving' : sq === 0 ? 'At the start' : `Square ${sq}`}
           </p>
         </div>
-        {!compact && <span className="block h-10 w-8 shrink-0"><Pawn look={look} /></span>}
+        {!compact && <span className="relative block h-10 w-8 shrink-0"><Pawn look={look} /></span>}
       </div>
     );
   };
@@ -305,28 +328,24 @@ export const SnakeLadderGameView: React.FC<SnakeLadderGameViewProps> = ({ state,
               onClick={() => tapped.current?.()}
             />
           )}
-          {pawns.map(({ pid, x, y, size }) => {
-            const active = moving?.id === pid ? moving : null;
-            return (
-              <span
-                key={pid}
-                className="vt-pawn pointer-events-none"
-                role="img"
-                aria-label={`${playerName(pid)}, ${(shown.positions[pid] ?? 0) === 0 ? 'at the start' : `square ${shown.positions[pid]}`}`}
-                style={{
-                  width: `${size}cqw`,
-                  height: `${size * 1.3}cqw`,
-                  transform: `translate(${x - size / 2}cqw, ${y - size * 0.95}cqw)`,
-                  transitionDuration: `${active?.ms ?? 180}ms`,
-                  zIndex: active ? 60 : 10 + Math.round(y / 4),
-                }}
-              >
-                <span key={active?.hop ? active.tick : 'rest'} className={cn('block h-full w-full', active?.hop && 'vt-pawn-arc', !active && canRoll && pid === turnId && 'vt-pawn-bob')}>
-                  <Pawn look={lookOf(pid)} lit={pid === turnId && !over} />
-                </span>
-              </span>
-            );
-          })}
+          {pawns.map(({ pid, y, stop }) => (
+            <span
+              key={pid}
+              ref={(el) => { if (el) pawnEls.current.set(pid, el); else pawnEls.current.delete(pid); }}
+              className={cn('vt-pawn pointer-events-none', moving === null && canRoll && pid === turnId && 'vt-pawn-bob')}
+              data-moving={moving === pid || undefined}
+              role="img"
+              aria-label={`${playerName(pid)}, ${(shown.positions[pid] ?? 0) === 0 ? 'at the start' : `square ${shown.positions[pid]}`}`}
+              style={{
+                width: `${FULL}cqw`,
+                height: `${FULL * 1.3}cqw`,
+                transform: `translate(${stop.x}cqw, ${stop.y}cqw) scale(${stop.scale})`,
+                zIndex: moving === pid ? 60 : 10 + Math.round(y / 4),
+              }}
+            >
+              <Pawn look={lookOf(pid)} lit={pid === turnId && !over} />
+            </span>
+          ))}
           <BoardDice roll={thrown} />
           {toast && <p key={toast.tick} className="vt-board-toast z-[70]" data-tone={toast.tone}>{toast.text}</p>}
         </div>

@@ -9,10 +9,10 @@ Last updated after live build, automated test verification, and browser QA pass.
 | Shared Packages (`config`, `shared-types`, `validation`, `fairness`, `coin-engine`, `game-engine`, `authentication`, `localization`, `audio`, `storage`, `ui`, `api-client`, `multiplayer`) | Completed | Strict TS builds pass; unit & property-based tests pass |
 | Flagship Game — Jaldi Five Engine | Completed | Unbiased DP 3×9 ticket generator, 6-ticket strip generator, 23 patterns + safe declarative custom builder, claim/tie/pause/completion validator |
 | Backend (`apps/server`) — Express + Socket.IO + Mongoose | Completed | Full Mongoose schemas + explicit dev/test `STORAGE_MODE=memory` adapter (blocked in production), CSPRNG, rate limiting, scrypt passwords, mutex locks, idempotency, spectator DTO isolation, admin RBAC |
-| Frontend (`apps/web`): PWA, 15 game themes, 6 ticket themes | Completed | Verified live on desktop (1280×800) and mobile (390×844) with zero console errors and zero overflow |
+| Frontend (`apps/web`): PWA, 21 game themes, 6 ticket themes | Completed | Verified live on desktop (1280×800) and mobile (390×844) with zero console errors and zero overflow |
 | Admin page (`/admin` in `apps/web`) | Completed | For accounts in `ADMIN_USERNAMES`, after the password is typed again; dashboard, analytics, players, rooms, games, messages, log |
 | Secondary Playable Games (Tic-Tac-Toe, Connect Four, Memory Match, Number Rush, Color Rush, Reaction Battle) | Completed | Solo/offline playable; Tic-Tac-Toe & Connect Four also wired into online private rooms |
-| All 37 games | Completed | Solo or on one device; 18 of them also online |
+| All 38 games | Completed | Solo or on one device; 19 of them also online |
 | Draw and Guess | Completed | The server picks and hides the word, keeps the time and the score. Strokes travel on a channel of their own and are not stored. |
 | Ten mind games with a puzzle of the day | Completed | Made on the device, so they work offline; the generators only keep puzzles that their own hints can solve |
 | Public site numbers (`/stats`) | Completed | Daily counts without cookies, stored addresses or outside services |

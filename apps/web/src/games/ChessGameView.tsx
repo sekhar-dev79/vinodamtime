@@ -14,7 +14,8 @@ import { ChessPieceIcon } from './chess/ChessPiece';
 import { BOARD_COLORS, CHESS_THEME_IDS, CHESS_THEME_OPTIONS, type ChessBoardTheme } from './chess/themes';
 import { DuelTable, PlayerPlate } from './DuelTable';
 import { useDuelTalk } from './useDuelTalk';
-import { useSquareBoard } from './useSquareBoard';
+import { useSquareBoard, useTaken } from './useSquareBoard';
+import { glideMs } from './pieceGlide';
 
 const NAMES: Record<ChessPieceKind, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
 const WORTH: Record<ChessPieceKind, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
@@ -68,13 +69,17 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
 
   // Every move is heard once, whoever made it
   const heardRef = useRef(state.history.length);
+  const landRef = useRef<(then: () => void) => void>(() => {});
+  const fallen = useTaken(state.board, state.history.length, state.lastMove, (p) => p.color);
   useEffect(() => {
     const n = state.history.length;
     const last = state.history[n - 1];
     if (n > heardRef.current && last) {
-      audioManager.playSfx(last.startsWith('O-O') ? 'chess-castle' : last.includes('x') ? 'chess-take' : 'chess-move');
-      if (last.includes('=')) audioManager.playSfx('promote');
-      if (last.endsWith('+')) audioManager.playSfx('chess-check');
+      landRef.current(() => {
+        audioManager.playSfx(last.startsWith('O-O') ? 'chess-castle' : last.includes('x') ? 'chess-take' : 'chess-move');
+        if (last.includes('=')) audioManager.playSfx('promote');
+        if (last.endsWith('+')) audioManager.playSfx('chess-check');
+      });
     }
     heardRef.current = n;
     setSelected(null);
@@ -82,7 +87,7 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
     logRef.current?.scrollTo({ left: logRef.current.scrollWidth, top: logRef.current.scrollHeight });
   }, [state.history]);
 
-  const { squares, boardProps, squareProps, pieceMotion } = useSquareBoard({
+  const { squares, boardProps, squareProps, pieceMotion, onLanding } = useSquareBoard({
     flip,
     from,
     targets,
@@ -96,6 +101,7 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
       else onAction({ type: 'move', from: from!, to });
     },
   });
+  landRef.current = onLanding;
   const talk = useDuelTalk({ state, over, myPlayerId, moveNumber: state.fullMoveNumber, playerName, offers: !tools, onAction });
 
   const topColor: ChessColor = flip ? 'w' : 'b';
@@ -179,6 +185,11 @@ export const ChessGameView: React.FC<ChessGameViewProps> = ({
                 >
                   {i % 8 === 0 && <span className="vt-sq-rank">{name[1]}</span>}
                   {i > 55 && <span className="vt-sq-file">{name[0]}</span>}
+                  {fallen.has(sq) && (
+                    <span key={`t${state.history.length}`} className="vt-piece-taken" style={{ '--glide-ms': `${state.lastMove ? glideMs(state.lastMove) : 0}ms` } as React.CSSProperties}>
+                      <ChessPieceIcon kind={fallen.get(sq)!.kind} fill={fallen.get(sq)!.color === 'w' ? pal.whitePiece : pal.blackPiece} className="h-[90%] w-[90%]" />
+                    </span>
+                  )}
                   {piece && (
                     <span key={motion.key} className={motion.className} style={motion.style}>
                       <ChessPieceIcon kind={piece.kind} fill={piece.color === 'w' ? pal.whitePiece : pal.blackPiece} className="h-[90%] w-[90%]" />

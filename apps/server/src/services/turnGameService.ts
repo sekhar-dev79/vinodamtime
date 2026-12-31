@@ -16,6 +16,7 @@ import { quizBattleModule } from '@vinodam/game-quiz-battle';
 import { reversiModule } from '@vinodam/game-reversi';
 import { snakeLadderModule } from '@vinodam/game-snake-and-ladder';
 import { ticTacToeModule } from '@vinodam/game-tic-tac-toe';
+import { ashtaChammaModule } from '@vinodam/game-ashta-chamma';
 import { vamanaModule } from '@vinodam/game-vamana';
 import { wordHuntModule } from '@vinodam/game-word-hunt';
 import type { GameId, GenericGameStateDto } from '@vinodam/shared-types';
@@ -28,6 +29,7 @@ export const turnGameRegistry = new GameRegistry();
 turnGameRegistry.register(ticTacToeModule);
 turnGameRegistry.register(connectFourModule);
 turnGameRegistry.register(ludoModule);
+turnGameRegistry.register(ashtaChammaModule);
 turnGameRegistry.register(snakeLadderModule);
 turnGameRegistry.register(carromModule);
 turnGameRegistry.register(wordHuntModule);
@@ -46,7 +48,7 @@ turnGameRegistry.register(drawGuessModule);
 /** How long a player who drops out is waited for before the computer moves for them */
 const AWAY_GRACE_MS = 20_000;
 /** Bots move at a human pace, and slowly enough for the last move to be seen */
-const BOT_PAUSE_MS: Partial<Record<GameId, number>> = { carrom: 3600, ludo: 1500, 'snake-and-ladder': 2300, '8-ball-pool': 5000, 'vamana-guntalu': 3400, 'last-card': 1500, reversi: 1300 };
+const BOT_PAUSE_MS: Partial<Record<GameId, number>> = { carrom: 3600, ludo: 1500, 'ashta-chamma': 1700, 'snake-and-ladder': 2300, '8-ball-pool': 5000, 'vamana-guntalu': 3400, 'last-card': 1500, reversi: 1300 };
 const turnSecondsOf = (config: Record<string, unknown> | null | undefined): number => {
   const n = Number(config?.turnSeconds);
   return Number.isFinite(n) && n > 0 ? Math.min(180, Math.max(10, Math.round(n))) : 0;

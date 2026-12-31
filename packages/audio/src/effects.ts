@@ -1,5 +1,6 @@
 /**
- * Every sound effect on the site, made from scratch with Web Audio: no samples, no downloads.
+ * Every sound effect on the site, made from scratch with Web Audio. The recordings in samples.ts are used first; these
+ * play until a recording has arrived, and for the sounds that have none.
  * Sounds are built from what a thing is made of (wood, card, glass, chalk), not from beeps.
  */
 
@@ -137,6 +138,12 @@ export const EFFECTS = {
   /* The app itself */
   tap: (k) => { k.pop(520, 0, 0.16, 0.035); k.noise({ f: 3200, dur: 0.008, level: 0.08 }); },
   toggle: (k) => { k.plastic(900, 0, 0.16, 0.03); k.plastic(1250, 0.05, 0.13, 0.03); },
+  /** A finger pulled across the board */
+  swipe: (k) => { k.noise({ f: 700, to: 2600, q: 0.9, dur: 0.14, level: 0.12, attack: 0.02 }); },
+  /** A finger that stays down */
+  hold: (k) => { k.tone({ f: 260, to: 520, dur: 0.4, level: 0.1, attack: 0.08 }); },
+  /** A piece picked up */
+  pick: (k) => { k.wood(720, 0, 0.16, 0.035); },
   coin: (k) => { k.bell(987.8, 0, 0.2, 0.12); k.bell(1318.5, 0.075, 0.24, 0.5); },
   levelup: (k) => {
     [C5, E5, G5, C6].forEach((f, i) => k.bar(f, i * 0.07, 0.3, 0.25));
@@ -168,6 +175,8 @@ export const EFFECTS = {
   defeat: (k) => { [392, 370, 349.2].forEach((f, i) => k.horn(f, i * 0.24, 0.12, 0.08, 0.14)); k.horn(311.1, 0.72, 0.13, 0.28, 0.45); k.thud(110, 0.72, 0.3, 0.3); },
 
   /* Dice, for Ludo and Snake & Ladder */
+  /** Cowrie shells on a stone floor: small, bright and hollow */
+  shells: (k) => { for (let i = 0; i < 9; i++) k.plastic(rnd(1500, 2600), 0.5 + i * 0.045 + rnd(0, 0.03), 0.26 * (1 - i / 11), 0.03); },
   dice: (k) => {
     for (let i = 0; i < 7; i++) k.wood(rnd(1100, 2100), i * 0.055 + rnd(0, 0.015), rnd(0.1, 0.18), 0.03);
     [[0.42, 520, 0.5], [0.5, 610, 0.34], [0.555, 560, 0.2], [0.59, 640, 0.11]].forEach(([at, f, level]) => k.wood(f!, at, level, 0.07));
@@ -322,6 +331,9 @@ export const EFFECTS = {
   'ink-fill': (k) => { k.thud(320, 0, 0.26, 0.05); k.noise({ f: 1700, q: 0.8, dur: 0.025, level: 0.14 }); },
   'bridge-lay': (k) => { k.wood(420, 0, 0.42, 0.07); k.wood(520, 0.07, 0.3, 0.06); },
   'lamp-light': (k) => { k.noise({ f: 2600, to: 900, q: 0.7, dur: 0.2, level: 0.2, attack: 0.03 }); k.bell(880, 0.08, 0.11, 0.6); },
+  'tube-lift': (k) => { k.glass(1900, 0, 0.16, 0.07); },
+  'tube-down': (k) => { k.glass(1500, 0, 0.12, 0.06); },
+  cork: (k) => { k.pop(300, 0, 0.4, 0.05); k.bar(784, 0.06, 0.2, 0.3); },
   'water-pour': (k) => { for (let i = 0; i < 9; i++) k.pop(rnd(420, 760) + i * 45, 0.08 + i * 0.045, 0.16, 0.05); k.noise({ f: 1100, to: 1900, q: 1.2, dur: 0.4, level: 0.1, attack: 0.08 }); },
   popper: (k) => { k.pop(180, 0, 0.7, 0.08); k.noise({ f: 2400, to: 900, q: 0.6, dur: 0.18, level: 0.5 }); for (let i = 0; i < 10; i++) k.noise({ f: rnd(3000, 7000), at: 0.2 + i * 0.05, dur: 0.02, level: 0.08 }); },
   hint: (k) => { k.bell(A5, 0, 0.16, 0.4); k.bell(E6, 0.09, 0.18, 0.7); },

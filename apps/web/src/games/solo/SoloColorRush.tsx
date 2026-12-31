@@ -176,7 +176,7 @@ export const SoloColorRush: React.FC = () => {
               type="button"
               onPointerDown={() => choose(opt.id)}
               onClick={(e) => e.detail === 0 && choose(opt.id)}
-              className="min-h-[60px] touch-none rounded-2xl border-2 border-white/50 text-xl font-extrabold text-white shadow-lg transition-transform [text-shadow:0_1px_2px_rgba(0,0,0,0.55)] active:scale-95 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
+              className="vt-solid vt-solid-thick min-h-[60px] touch-none rounded-2xl text-xl font-extrabold text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.55)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white"
               style={{ backgroundColor: opt.hex }}
               aria-keyshortcuts={`${i + 1}`}
             >

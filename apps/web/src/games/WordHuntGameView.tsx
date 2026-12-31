@@ -7,7 +7,7 @@ import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { DuelTable, gridKeyDown } from './DuelTable';
 import { RaceBar, raceTones } from './RaceBar';
 
-type WordThemeId = 'classic' | 'parchment' | 'midnight' | 'emerald' | 'rose';
+type WordThemeId = 'classic' | 'parchment' | 'midnight' | 'emerald' | 'rose' | 'blocks' | 'cabinet';
 
 const WORD_THEMES: Record<
   WordThemeId,
@@ -113,6 +113,14 @@ const WORD_THEMES: Record<
     foundBg: '#A7F3D0',
     foundBorder: '#059669',
     foundFg: '#064E3B',
+  },
+  blocks: {
+    label: 'Blocks', swatch: '#5DAE38', isDark: false, frameBg: '#F6EEDC', frameBorder: '#6E4522', cellBg: '#F6EEDC', cellBorder: '#DCC9A2', cellFg: '#2A1D12', startBg: '#1F5FA8', startFg: '#FFFFFF',
+    previewBg: '#FFDF6B', previewFg: '#2A1D12', foundBg: '#A9DB74', foundBorder: '#33691E', foundFg: '#1D3A0B',
+  },
+  cabinet: {
+    label: 'Arcade', swatch: '#7B2CFF', isDark: true, frameBg: '#0B0720', frameBorder: '#7B2CFF', cellBg: '#150D38', cellBorder: '#2B1C66', cellFg: '#FFFDE8', startBg: '#FF2E88', startFg: '#FFFFFF',
+    previewBg: '#FFE14A', previewFg: '#1C1600', foundBg: '#0E5C34', foundBorder: '#2BE07A', foundFg: '#D9FFE8',
   },
 };
 

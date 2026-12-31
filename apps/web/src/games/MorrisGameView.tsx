@@ -11,6 +11,8 @@ const SKINS = {
   walnut: { label: 'Walnut', swatch: '#7A4A26', isDark: true, bg: ['#A56C3C', '#6B3D1C'], line: '#2B1406', glint: 'rgba(255,226,180,0.28)', frame: '#3F210D' },
   parchment: { label: 'Parchment', swatch: '#E9D7AE', isDark: false, bg: ['#F4E7C6', '#DCC38C'], line: '#5C3D16', glint: 'rgba(255,255,255,0.5)', frame: '#8D672F' },
   night: { label: 'Night', swatch: '#1E2A4A', isDark: true, bg: ['#26345C', '#121A33'], line: '#8FB4FF', glint: 'rgba(143,180,255,0.18)', frame: '#0A1022' },
+  blocks: { label: 'Blocks', swatch: '#5DAE38', isDark: false, bg: ['#8CCB5C', '#5B9A38'], line: '#3E230E', glint: 'rgba(255,255,255,0.35)', frame: '#6E4522' },
+  cabinet: { label: 'Arcade', swatch: '#7B2CFF', isDark: true, bg: ['#2B1C66', '#120B2E'], line: '#FFE14A', glint: 'rgba(255,225,74,0.2)', frame: '#0B0720' },
 } as const;
 type SkinId = keyof typeof SKINS;
 const SKIN_IDS = Object.keys(SKINS) as SkinId[];
@@ -96,6 +98,7 @@ export const MorrisGameView: React.FC<MorrisGameViewProps> = ({ state, playerNam
     svg.current!.setPointerCapture(e.pointerId);
     const p = toBoard(e);
     grab.current = { from: i, ...p, moved: false, was: from === i };
+    if (from !== i) audioManager.playSfx('pick');
     setPicked(i);
   };
   const onPointerMove = (e: React.PointerEvent) => {

@@ -7,7 +7,7 @@ import { useAppStore } from '../state/useAppStore';
 import { countPlay } from '../lib/visits';
 import { GameArena } from './GameArena';
 import { GAME_SOUNDS } from './gameSounds';
-import { GAME_MOODS } from './moods';
+import { GAME_MOODS, GAME_TRACK } from './moods';
 import { useStagePrefs } from './useStagePrefs';
 
 /** 'learn' shows a whole game being played, with the reasons */
@@ -119,9 +119,9 @@ export const GameStage: React.FC<{ gameId: GameId; children: React.ReactNode }> 
   const musicOn = music && musicVolume > 0 && (phase === 'playing' || phase === 'countdown');
   useEffect(() => {
     if (!musicOn) return undefined;
-    audioManager.startAmbience(mood.music);
+    audioManager.startAmbience(mood.music, GAME_TRACK[gameId]);
     return () => audioManager.stopAmbience();
-  }, [musicOn, mood]);
+  }, [musicOn, mood, gameId]);
 
   // Leaving the app or full screen pauses the match instead of letting it run on unseen
   useEffect(() => {

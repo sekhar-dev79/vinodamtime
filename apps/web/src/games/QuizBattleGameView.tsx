@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, Heart, X } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
-import type { QuizBattleAction, QuizBattleState } from '@vinodam/game-quiz-battle';
+import { QUIZ_CATEGORY_NAMES, type QuizBattleAction, type QuizBattleState } from '@vinodam/game-quiz-battle';
 import { Button, cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { RaceBar, raceTones } from './RaceBar';
@@ -27,7 +27,7 @@ const QUIZ_THEME_OPTIONS = QUIZ_THEME_IDS.map((id) => ({
 }));
 
 const LETTERS = ['A', 'B', 'C', 'D'] as const;
-const TOPICS: Record<string, string> = { india: 'India', festivals: 'Festivals', science: 'Science', sports: 'Sports', fun: 'Fun and general' };
+const LEVEL_NAME = ['Easy', 'Medium', 'Hard', 'Master'] as const;
 
 export const TimeBar: React.FC<{ endsAt: number; seconds: number; now: () => number; urgent: boolean }> = ({ endsAt, seconds, now, urgent }) => {
   const [left, setLeft] = useState(seconds);
@@ -120,7 +120,7 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({ state, m
         />
         {state.endsAt !== null && state.phase !== 'finished' && <TimeBar key={`${at}${state.phase}`} endsAt={state.endsAt} seconds={open ? state.answerSeconds : state.revealSeconds} now={now} urgent={choosing} />}
         <div className="flex items-center justify-between gap-2 text-sm font-bold text-white">
-          <span>{TOPICS[q.category]}</span>
+          <span>{QUIZ_CATEGORY_NAMES[q.category]}{q.level && open ? <span className="vt-quiz-level" data-level={q.level}>{LEVEL_NAME[q.level - 1]}</span> : null}</span>
           {state.lives > 0 && (
             <span className="flex gap-1" role="img" aria-label={`${left} lives left`}>
               {Array.from({ length: state.lives }, (_, i) => <Heart key={i} className={cn('h-5 w-5', i < left ? 'fill-[#FF5D7A] text-[#FF5D7A]' : 'text-white/45')} />)}
@@ -147,7 +147,7 @@ export const QuizBattleGameView: React.FC<QuizBattleGameViewProps> = ({ state, m
               disabled={!choosing || hidden.includes(i)}
               onClick={() => answer(i)}
               className={cn(
-                'vt-quiz-option',
+                'vt-quiz-option vt-solid',
                 right ? 'vt-quiz-right' : wrong ? 'vt-quiz-wrong vt-shake' : mine === i && 'vt-quiz-mine',
                 (hidden.includes(i) || (!open && !right && !wrong)) && 'opacity-45',
               )}

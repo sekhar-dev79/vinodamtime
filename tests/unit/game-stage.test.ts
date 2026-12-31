@@ -30,10 +30,18 @@ describe('2048 tile tracking', () => {
         const before = state.boards.p!;
         state = battle2048Module.applyAction(state, 'p', action, cfg, rng).state;
         if (state.boards.p!.moves === before.moves) continue;
-        const known = new Set(tiles.map((t) => t.id));
+        const live = tiles.filter((t) => !t.ghost);
         tiles = slideTiles(tiles, state.boards.p!.grid);
         expect(visible(tiles)).toEqual(state.boards.p!.grid);
-        expect(tiles.filter((t) => !known.has(t.id))).toHaveLength(1); // only the spawned tile is new
+        // Every tile that was there is still there and walks to its place under its own number
+        for (const t of live) expect(tiles.find((x) => x.id === t.id)?.val).toBe(t.val);
+        const fresh = tiles.filter((t) => !live.some((x) => x.id === t.id));
+        expect(fresh.filter((t) => t.born === 'spawn')).toHaveLength(1);
+        // Anything else that is new came out of two equal tiles that meet on its square
+        const merged = fresh.filter((t) => t.born === 'merge');
+        expect(fresh).toHaveLength(merged.length + 1);
+        expect(tiles.filter((t) => t.ghost)).toHaveLength(merged.length * 2);
+        for (const m of merged) expect(tiles.filter((t) => t.ghost && t.idx === m.idx).map((t) => t.val * 2)).toEqual([m.val, m.val]);
       }
     }
   });

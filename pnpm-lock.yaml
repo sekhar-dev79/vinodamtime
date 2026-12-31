@@ -84,6 +84,9 @@ importers:
       '@vinodam/fairness':
         specifier: workspace:*
         version: link:../../packages/fairness
+      '@vinodam/game-ashta-chamma':
+        specifier: workspace:*
+        version: link:../../packages/games/ashta-chamma
       '@vinodam/game-battle-2048':
         specifier: workspace:*
         version: link:../../packages/games/battle-2048
@@ -214,6 +217,9 @@ importers:
       '@vinodam/fairness':
         specifier: workspace:*
         version: link:../../packages/fairness
+      '@vinodam/game-ashta-chamma':
+        specifier: workspace:*
+        version: link:../../packages/games/ashta-chamma
       '@vinodam/game-battle-2048':
         specifier: workspace:*
         version: link:../../packages/games/battle-2048
@@ -419,6 +425,18 @@ importers:
       '@vinodam/shared-types':
         specifier: workspace:*
         version: link:../shared-types
+      zod:
+        specifier: ^3.24.1
+        version: 3.25.76
+
+  packages/games/ashta-chamma:
+    dependencies:
+      '@vinodam/fairness':
+        specifier: workspace:*
+        version: link:../../fairness
+      '@vinodam/game-engine':
+        specifier: workspace:*
+        version: link:../../game-engine
       zod:
         specifier: ^3.24.1
         version: 3.25.76

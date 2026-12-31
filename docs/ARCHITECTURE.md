@@ -29,7 +29,7 @@ flowchart LR
 | `@vinodam/game-engine` | `GameModule` interface, `GameRegistry`, Room & Game finite state machines | Universal |
 | `@vinodam/authentication` | Role/RBAC helpers, session DTO helpers, cookie names | Universal |
 | `@vinodam/localization` | `en`, `te`, `hi` dictionaries + interpolation & English fallback | Universal |
-| `@vinodam/audio` | Serialized TTS queue (`en`/`te`/`hi`), sound effects made with Web Audio, autoplay unlock | Browser |
+| `@vinodam/audio` | Serialized TTS queue (`en`/`te`/`hi`), recorded effects and music with Web Audio versions behind them, autoplay unlock | Browser |
 | `@vinodam/storage` | IndexedDB wrapper for offline history, preferences, guest hint | Browser |
 | `@vinodam/ui` | Accessible components, design tokens, themeable through CSS variables, 6 Jaldi Five ticket themes | React |
 | `@vinodam/api-client` | Typed fetch wrapper for REST API | Browser / RN |

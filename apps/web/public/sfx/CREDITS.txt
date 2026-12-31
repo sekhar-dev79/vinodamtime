@@ -1,10 +1,15 @@
-Recorded sounds used by VinodamTime. All of them are CC0 1.0 (public domain): https://creativecommons.org/publicdomain/zero/1.0/
+Sounds and music used by VinodamTime.
 
-Kenney, https://kenney.nl: Casino Audio, Impact Sounds, RPG Audio, Interface Sounds, Music Jingles
-  card-*, chip-*, dice-*, die-*, wood-light, wood-mid, wood-heavy, plank, glass-*, plate, soft*, thump, light, tin, bell, metal,
-  stone-step, earth, grass, rock, coins, cloth, leather, latch, book, click, switch, tick, drop, steel*, pizzi*, sax-down
+Made for this site with ElevenLabs, https://elevenlabs.io
+  Effects: carrom-*, chess-*, cork, cube-click, die-*, disc-place, done, glass-up, ladder, lose, lucky, merge, moon, pool-hit, pour, right,
+  shell-knock, shells-hand, snake, stone, sun, token-*, ui-*, win, wrong
+  Music: everything in /music
 
-SFX Kit by Wyzowl, https://github.com/wyzowl/sfx-kit
-  chalk-*, pencil, pen, marker, eraser, wood-slide, plastic-*, glass-slide, swish, ratchet, applause, clap, popper, fireworks
+Recordings under CC0 1.0 (public domain), https://creativecommons.org/publicdomain/zero/1.0/
+  Kenney, https://kenney.nl (Casino Audio, Impact Sounds, RPG Audio, Interface Sounds, Music Jingles):
+  card-*, chip-*, dice-shake, wood-light, wood-mid, wood-heavy, plank, glass-light, soft*, thump, light, stone-step, earth, grass, rock, coins,
+  cloth, leather, latch, switch, pizzi
+  SFX Kit by Wyzowl, https://github.com/wyzowl/sfx-kit:
+  chalk-*, pencil, pen, marker, eraser, wood-slide, plastic-slide, ratchet, applause, popper, fireworks
 
-Trimmed, levelled and turned into mono MP3. Everything else you hear is made in the browser.
+Trimmed, levelled and saved as MP3. Everything else you hear is made in the browser.

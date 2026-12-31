@@ -349,7 +349,6 @@ export const BrainvitaGameView: React.FC = () => {
               </div>
             </div>
           ))}
-          <BoardThemePills options={BRAINVITA_BOARD_OPTIONS} value={boardId} onChange={setBoardId} label="Brainvita board style" />
         </>
       }
       learn={(start) => <Lesson key={variant} make={() => brainvitaLesson(variant)} onTry={start} render={(s: BrainvitaState) => <div className="vt-split-board mx-auto"><BrainvitaBoard state={s} skin={skin} marble={marble} /></div>} />}
@@ -368,6 +367,7 @@ export const BrainvitaGameView: React.FC = () => {
       }
       onRestart={() => reset()}
     >
+      <BoardThemePills options={BRAINVITA_BOARD_OPTIONS} value={boardId} onChange={setBoardId} label="Brainvita board style" />
       <StageOptions>
         <div>
           <p className="px-1 text-xs font-bold text-[var(--vt-fg-muted)]">Marbles: <span className="text-white">{marble.label}</span></p>

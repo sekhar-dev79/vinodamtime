@@ -2,12 +2,13 @@ import type { SfxType } from './effects.js';
 
 /** Recorded sounds in /sfx, and how many takes there are of each. Several takes keep repeats from sounding like a machine. */
 export const TAKES = {
-  'card-slide': 4, 'card-place': 3, 'card-shuffle': 1, 'card-fan': 1, 'chip-lay': 3, 'chip-hit': 4, 'chip-stack': 3, 'chip-pour': 2,
-  'dice-shake': 2, 'dice-throw': 2, 'die-throw': 2, 'wood-light': 5, 'wood-mid': 4, 'wood-heavy': 3, plank: 3, 'glass-light': 5, 'glass-mid': 3,
-  plate: 3, soft: 3, 'soft-heavy': 2, thump: 2, light: 4, tin: 2, bell: 2, metal: 3, 'stone-step': 4, earth: 4, grass: 2, rock: 2, coins: 1,
-  cloth: 2, leather: 2, latch: 1, book: 2, click: 1, switch: 2, tick: 1, drop: 2, steel: 1, 'steel-long': 1, pizzi: 2, 'pizzi-long': 1, 'sax-down': 1,
-  'chalk-tick': 1, 'chalk-draw': 1, pencil: 1, pen: 1, marker: 1, eraser: 1, 'wood-slide': 1, 'plastic-slide': 1, 'plastic-touch': 1, 'glass-slide': 1,
-  swish: 2, ratchet: 1, applause: 1, clap: 1, popper: 1, fireworks: 1,
+  applause: 1, 'card-place': 3, 'card-shuffle': 1, 'card-slide': 4, 'carrom-drop': 2, 'carrom-hit': 3, 'chalk-draw': 1, 'chalk-tick': 1,
+  'chess-place': 4, 'chess-take': 2, 'chip-hit': 4, 'chip-lay': 3, 'chip-pour': 2, 'chip-stack': 3, cloth: 2, coins: 1, cork: 2, 'cube-click': 4,
+  'dice-shake': 2, 'die-knock': 4, 'die-roll': 2, 'disc-place': 4, done: 2, earth: 4, eraser: 1, fireworks: 1, 'glass-light': 5, 'glass-up': 2,
+  grass: 2, ladder: 2, latch: 1, leather: 2, light: 4, lose: 1, lucky: 2, marker: 1, merge: 1, moon: 1, pen: 1, pencil: 1, pizzi: 2, plank: 3,
+  'plastic-slide': 1, 'pool-hit': 3, popper: 1, pour: 3, ratchet: 1, right: 2, rock: 2, 'shell-knock': 5, 'shells-hand': 2, snake: 2, soft: 3,
+  'soft-heavy': 2, stone: 3, 'stone-step': 4, sun: 1, switch: 2, thump: 2, 'token-hit': 2, 'token-tap': 4, 'ui-hold': 1, 'ui-pop': 2, 'ui-swipe': 3,
+  'ui-tap': 3, win: 2, 'wood-heavy': 3, 'wood-light': 5, 'wood-mid': 4, 'wood-slide': 1, wrong: 1,
 } as const;
 export type SampleId = keyof typeof TAKES;
 
@@ -31,26 +32,29 @@ const L = (s: SampleId, g: number, r = 1, at = 0, more: Partial<Layer> = {}): La
 
 /** Recordings laid over each other. An effect that is not here is played by its synthesised version alone. */
 export const RECIPES: Partial<Record<SfxType, readonly Layer[]>> = {
-  tap: [L('click', 0.14, 1.1)],
-  toggle: [L('switch', 0.2, 1.2)],
-  coin: [L('coins', 0.55)],
+  tap: [L('ui-tap', 0.42, 1, 0, { vary: 0.03 })],
+  toggle: [L('ui-pop', 0.4, 1.1)],
+  coin: [L('coins', 0.4), L('lucky', 0.5, 1.1, 0.04, { vary: 0 })],
   error: [L('wood-mid', 0.34, 0.8), L('wood-mid', 0.28, 0.72, 0.11)],
   tick: [L('wood-light', 0.42, 2.1, 0, { vary: 0 })],
-  whoosh: [L('swish', 0.55)],
+  whoosh: [L('ui-swipe', 0.8, 0.85)],
 
-  dice: [L('dice-shake', 0.5, 1.15, 0, { dur: 0.42 }), L('dice-throw', 0.8, 1, 0.4)],
+  // The bounces are where the picture has them: 0.38, 0.66, 0.83 and 0.92 seconds after the throw
+  dice: [L('dice-shake', 0.3, 1.2, 0, { dur: 0.24 }), L('die-knock', 1, 0.95, 0.38), L('die-knock', 0.62, 1.08, 0.66), L('die-knock', 0.36, 1.2, 0.83), L('die-roll', 0.2, 1.3, 0.92, { dur: 0.3 })],
 
-  'ludo-hop': [L('plastic-touch', 0.6, 1.25), L('wood-light', 0.22, 1.5)],
-  'ludo-out': [L('swish', 0.35, 1.5), L('plastic-touch', 0.7, 1.05, 0.16), L('wood-light', 0.35, 1.2, 0.16)],
-  'ludo-hit': [L('chip-hit', 0.8, 0.7), L('wood-mid', 0.7, 0.95), L('plastic-slide', 0.5, 1.3, 0.09)],
-  'counter-hop': [L('wood-light', 0.5, 1.45), L('chip-lay', 0.2, 0.8)],
+  shells: [L('shells-hand', 0.8, 1, 0, { dur: 0.42 }), L('shell-knock', 0.8, 1, 0.55), L('shell-knock', 0.7, 1.08, 0.58), L('shell-knock', 0.62, 0.94, 0.62), L('shell-knock', 0.5, 1.12, 0.66), L('shell-knock', 0.36, 1.05, 0.81), L('shell-knock', 0.28, 1.16, 0.85), L('shell-knock', 0.16, 1.1, 0.95)],
 
-  'chess-move': [L('wood-mid', 0.5, 1.12, 0.05), L('soft', 0.35, 1.2, 0.05), L('wood-slide', 0.12, 1.3, 0, { dur: 0.09 })],
-  'chess-take': [L('wood-light', 0.6, 1.2), L('wood-mid', 0.72, 1, 0.09), L('soft', 0.4, 1, 0.09)],
-  'chess-castle': [L('wood-mid', 0.5, 1.12), L('wood-mid', 0.55, 0.98, 0.15), L('soft', 0.35, 1, 0.15)],
+  'ludo-hop': [L('token-tap', 0.62, 1.12)],
+  'ludo-out': [L('ui-swipe', 0.4, 1.2), L('token-tap', 0.95, 0.94, 0.17)],
+  'ludo-hit': [L('token-hit', 1, 0.95), L('ui-swipe', 0.4, 0.8, 0.1)],
+  'counter-hop': [L('token-tap', 0.6, 1.2)],
 
-  'disc-move': [L('plastic-slide', 0.34, 1.6, 0, { dur: 0.1 }), L('chip-lay', 0.55, 0.72, 0.07)],
-  'disc-jump': [L('chip-stack', 0.7, 0.8), L('wood-light', 0.5, 1, 0.09), L('chip-lay', 0.6, 0.65, 0.09)],
+  'chess-move': [L('wood-slide', 0.12, 1.3, 0, { dur: 0.09 }), L('chess-place', 0.8, 1, 0.05)],
+  'chess-take': [L('chess-take', 0.95)],
+  'chess-castle': [L('chess-place', 0.7, 1.05), L('chess-place', 0.8, 0.95, 0.16)],
+
+  'disc-move': [L('plastic-slide', 0.26, 1.6, 0, { dur: 0.1 }), L('disc-place', 0.72, 1, 0.07)],
+  'disc-jump': [L('token-hit', 0.6, 1.2), L('disc-place', 0.8, 0.95, 0.1)],
   crown: [L('chip-stack', 0.8, 0.7)],
   'disc-drop': [L('chip-hit', 0.22, 1.1), L('chip-hit', 0.28, 1.05, 0.07), L('chip-hit', 0.34, 1, 0.125), L('chip-stack', 0.75, 0.72, 0.19), L('wood-light', 0.35, 0.9, 0.19)],
   'disc-pop': [L('plastic-slide', 0.55, 1.2, 0, { dur: 0.24 }), L('chip-lay', 0.6, 0.75, 0.2)],
@@ -59,11 +63,11 @@ export const RECIPES: Partial<Record<SfxType, readonly Layer[]>> = {
   'chalk-o': [L('chalk-draw', 1, 1.5, 0, { dur: 0.34 })],
   'chalk-line': [L('chalk-draw', 1, 1.15, 0, { dur: 0.42 })],
 
-  'tile-slide': [L('plastic-slide', 0.36, 1.7, 0, { dur: 0.12 }), L('light', 0.22, 1.5, 0.07)],
-  'tile-merge': [L('light', 0.36, 1.35, 0.03)],
+  'tile-slide': [L('ui-swipe', 0.26, 1.5, 0, { dur: 0.16 }), L('ui-pop', 0.16, 0.9, 0.06)],
+  'tile-merge': [L('merge', 0.8)],
   'block-slide': [L('wood-slide', 0.62, 1.5, 0, { dur: 0.13 }), L('wood-light', 0.5, 1.1, 0.09)],
 
-  'marble-lift': [L('glass-light', 0.3, 1.35), L('wood-light', 0.14, 1.9)],
+  'marble-lift': [L('glass-up', 0.45, 1.1)],
   'marble-jump': [L('glass-light', 0.34, 1.25), L('glass-light', 0.6, 1.05, 0.12), L('wood-light', 0.5, 1.3, 0.12), L('glass-light', 0.16, 1.3, 0.2)],
 
   dig: [L('earth', 0.62, 1.2)],
@@ -80,7 +84,7 @@ export const RECIPES: Partial<Record<SfxType, readonly Layer[]>> = {
   'card-pair': [L('card-place', 0.7)],
   'card-deal': [L('card-shuffle', 0.6, 1.25, 0, { dur: 1 })],
   'stop-watch': [L('switch', 0.4, 1.4), L('latch', 0.4, 1.3)],
-  bubble: [L('drop', 0.26, 1.2)],
+  bubble: [L('ui-pop', 0.85)],
 
   footstep: [L('stone-step', 0.6, 0.95)],
   bump: [L('thump', 0.55, 0.95), L('soft', 0.5, 0.8)],
@@ -95,8 +99,8 @@ export const RECIPES: Partial<Record<SfxType, readonly Layer[]>> = {
   'peg-slide': [L('wood-slide', 0.5, 1.35, 0, { dur: 0.16 }), L('wood-mid', 0.5, 1.2, 0.12)],
   'peg-take': [L('wood-light', 0.6, 1.3), L('wood-slide', 0.35, 1.7, 0.05, { dur: 0.2 }), L('wood-light', 0.35, 0.95, 0.24)],
   mill: [L('ratchet', 0.4, 1), L('wood-heavy', 0.6, 1.3)],
-  'stone-place': [L('chip-lay', 0.8, 0.62), L('wood-mid', 0.42, 1.2)],
-  'stone-flip': [L('chip-lay', 0.4, 0.85)],
+  'stone-place': [L('stone', 0.85)],
+  'stone-flip': [L('stone', 0.36, 1.25)],
   seed: [L('wood-light', 0.34, 1.7), L('glass-light', 0.1, 1.5)],
   'seed-lift': [L('chip-pour', 0.4, 0.85, 0, { dur: 0.3 })],
   'seed-take': [L('chip-pour', 0.75, 0.8), L('wood-light', 0.35, 0.9, 0.18)],
@@ -104,30 +108,46 @@ export const RECIPES: Partial<Record<SfxType, readonly Layer[]>> = {
   'draw-card': [L('card-slide', 0.6, 1.1)],
   shuffle: [L('card-shuffle', 0.75, 1, 0, { dur: 1.9 })],
   'last-call': [L('pizzi', 0.6, 1.1)],
-  'cube-turn': [L('plastic-slide', 0.5, 1.5, 0, { dur: 0.13 }), L('plastic-touch', 0.6, 1.4, 0.09), L('switch', 0.12, 1.5, 0.09)],
+  'cube-turn': [L('cube-click', 0.7)],
   'pool-cue': [L('wood-light', 0.8, 1.5), L('light', 0.35, 1.5)],
 
   'cloth-lay': [L('cloth', 0.6, 1.2)],
   'ink-fill': [L('soft', 0.45, 1.7), L('wood-light', 0.16, 1.8)],
   'bridge-lay': [L('plank', 0.5, 1.25), L('wood-light', 0.4, 1.1, 0.07)],
   'crown-set': [L('chip-lay', 0.5, 0.8)],
-  'sum-merge': [L('light', 0.36, 1.3, 0.02)],
+  'sum-merge': [L('merge', 0.8, 1.05)],
 
+  swipe: [L('ui-swipe', 0.42)],
+  hold: [L('ui-hold', 0.5)],
+  pick: [L('token-tap', 0.34, 1.35)],
+  ladder: [L('ladder', 0.62, 1, 0, { vary: 0 })],
+  snake: [L('snake', 0.6, 1, 0, { vary: 0 })],
+  'ludo-six': [L('lucky', 0.75, 1, 0, { vary: 0 })],
+  'ludo-home': [L('done', 0.75, 1.12, 0, { vary: 0 })],
+  'tube-lift': [L('glass-up', 0.6)],
+  'tube-down': [L('glass-up', 0.4, 0.85)],
+  cork: [L('cork', 0.95), L('done', 0.4, 1.25, 0.06, { vary: 0 })],
+  'water-pour': [L('pour', 0.85)],
+  'sun-set': [L('sun', 0.85, 1, 0, { vary: 0 })],
+  'moon-set': [L('moon', 0.9, 1, 0, { vary: 0 })],
+  'quiz-pick': [L('ui-pop', 0.55, 0.9)],
+  'quiz-right': [L('right', 0.85, 1, 0, { vary: 0 })],
+  'quiz-wrong': [L('wrong', 0.8, 1, 0, { vary: 0 })],
   /* How a match ends */
-  winner: [L('steel', 0.42)],
-  complete: [L('pizzi-long', 0.5)],
-  fanfare: [L('steel-long', 0.5), L('popper', 0.6, 1, 0.05), L('applause', 0.42, 1, 0.25)],
-  defeat: [L('sax-down', 0.34)],
+  winner: [L('win', 0.8, 1, 0, { vary: 0 })],
+  complete: [L('done', 0.85, 1, 0, { vary: 0 })],
+  fanfare: [L('win', 0.95, 1, 0, { vary: 0 }), L('popper', 0.5, 1, 0.05), L('applause', 0.34, 1, 0.35)],
+  defeat: [L('lose', 0.85, 1, 0, { vary: 0 })],
   popper: [L('popper', 0.7), L('fireworks', 0.3, 1, 0.3)],
 };
 
 /** Impacts whose loudness and edge follow how hard things meet */
 export const IMPACTS = {
-  'carrom-hit': (p: number): Layer[] => [L('chip-hit', 0.95 * p, 0.74, 0, { lp: 1600 + 11_000 * p }), L('wood-light', 0.42 * p, 1.7, 0, { lp: 1200 + 6000 * p })],
+  'carrom-hit': (p: number): Layer[] => [L('carrom-hit', 0.95 * p, 1, 0, { lp: 1600 + 12_000 * p }), L('chip-hit', 0.3 * p, 0.74, 0, { lp: 1600 + 11_000 * p })],
   'carrom-wall': (p: number): Layer[] => [L('wood-mid', 0.85 * p, 1.05, 0, { lp: 700 + 3600 * p }), L('soft', 0.4 * p, 1)],
-  'carrom-pocket': (): Layer[] => [L('chip-hit', 0.5, 0.7), L('leather', 0.6, 1.1, 0.03), L('chip-lay', 0.45, 0.7, 0.14), L('chip-lay', 0.2, 0.78, 0.23)],
+  'carrom-pocket': (): Layer[] => [L('carrom-drop', 0.95), L('leather', 0.3, 1.1, 0.03)],
   // Two hard resin balls: a bright click with nearly nothing under it
-  'pool-hit': (p: number): Layer[] => [L('chip-hit', 1 * p, 0.6, 0, { lp: 1500 + 12_000 * p }), L('light', 0.5 * p, 1.9, 0, { lp: 1500 + 7000 * p })],
+  'pool-hit': (p: number): Layer[] => [L('pool-hit', 1 * p, 1, 0, { lp: 1500 + 13_000 * p })],
   'pool-rail': (p: number): Layer[] => [L('soft', 0.95 * p, 1.35, 0, { lp: 500 + 1500 * p }), L('thump', 0.35 * p, 1.2, 0, { lp: 900 })],
   'pool-pocket': (p: number): Layer[] => [L('leather', 0.6 + 0.3 * p, 0.95), L('wood-heavy', 0.4 + 0.35 * p, 1.05, 0.07, { lp: 2400 }), L('chip-hit', 0.35, 0.55, 0.17, { lp: 3000 }), L('wood-light', 0.18, 0.8, 0.3, { lp: 1500 })],
   'pool-cue': (p: number): Layer[] => [L('wood-light', 0.3 + 0.7 * p, 1.5, 0, { lp: 2500 + 8000 * p }), L('light', 0.4 * p, 1.4)],

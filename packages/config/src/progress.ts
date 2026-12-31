@@ -116,6 +116,7 @@ export const ACHIEVEMENTS: ReadonlyArray<AchievementDef> = [
 
   { id: 'chess-hard', name: 'Checkmate', how: 'Beat the Hard or Master bot at Chess.', tier: 'gold', group: 'master', icon: 'Crown', progress: (s) => [winsWith(s, 'chess', /^(Hard|Master)/), 1] },
   { id: 'carrom-hard', name: 'Red Queen', how: 'Beat the Hard or Master bot at Carrom.', tier: 'silver', group: 'master', icon: 'CircleDot', progress: (s) => [winsWith(s, 'carrom', /, (Hard|Master)$/), 1] },
+  { id: 'ashta-5', name: 'Eight Up', how: 'Win Ashta Chamma 5 times.', tier: 'bronze', group: 'master', icon: 'Dices', progress: (s) => [tally(s, 'ashta-chamma').wins, 5] },
   { id: 'ludo-5', name: 'All Home', how: 'Win Ludo 5 times.', tier: 'bronze', group: 'master', icon: 'Home', progress: (s) => [tally(s, 'ludo').wins, 5] },
   { id: 'tambola-5', name: 'Full House', how: 'Win Jaldi Five 5 times.', tier: 'silver', group: 'master', icon: 'Ticket', progress: (s) => [tally(s, 'jaldi-five').wins, 5] },
   { id: 'sudoku-hard', name: 'Pencil Down', how: 'Solve a Hard or Expert Sudoku.', tier: 'silver', group: 'master', icon: 'Grid3x3', progress: (s) => [winsWith(s, 'sudoku', /Hard|Expert/), 1] },

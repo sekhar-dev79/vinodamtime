@@ -160,6 +160,30 @@ export function skyClashes(p: Rules, s: SkyState): number[] {
   return [...bad];
 }
 
+export interface SkyFault {
+  row: boolean;
+  /** Which row or column, from 0 */
+  at: number;
+  text: string;
+}
+
+/** Full rows and columns that are wrong, with the reason. A line still being filled in is nobody's business yet. */
+export function skyFaults(p: Rules, s: SkyState): SkyFault[] {
+  const n = p.size;
+  return linesOf(n).flatMap((line, k): SkyFault[] => {
+    if (line.some((c) => !s[c])) return [];
+    const row = k < n;
+    const at = k % n;
+    const name = `${row ? 'Row' : 'Column'} ${at + 1}`;
+    const suns = line.filter((c) => s[c] === 1).length;
+    if (suns !== n / 2) return [{ row, at, text: `${name} has ${suns} suns and ${n - suns} moons. It needs ${n / 2} of each.` }];
+    const third = line.findIndex((c, i) => i > 1 && s[c] === s[line[i - 1]!] && s[c] === s[line[i - 2]!]);
+    if (third > 0) return [{ row, at, text: `${name} has three ${NAME[s[line[third]!] as 1]}s side by side.` }];
+    const sign = p.signs.find((g) => line.includes(g.a) && line.includes(g.b) && (s[g.a] === s[g.b]) !== g.same);
+    return sign ? [{ row, at, text: sign.same ? `${name}: the two beside = must be the same.` : `${name}: the two beside × must differ.` }] : [];
+  });
+}
+
 export function hintSky(p: SkyPuzzle, s: SkyState): MindHint<SkyState> | null {
   const wrong = s.findIndex((c, i) => c && c !== p.solution[i]);
   if (wrong >= 0) return { state: s.map((c, i) => (i === wrong ? 0 : c)), look: [wrong], back: true, text: `This ${NAME[s[wrong] as 1]} leads to a dead end. Take it away first.` };

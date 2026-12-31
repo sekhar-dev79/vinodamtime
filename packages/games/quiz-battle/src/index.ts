@@ -1,13 +1,19 @@
 import { z } from 'zod';
 import { fisherYatesShuffle, type RandomSource } from '@vinodam/fairness';
 import type { GameActionResult, GameModule } from '@vinodam/game-engine';
+import { BANK, makeMaths } from './bank/index.js';
 import { MORE_QUESTIONS } from './more.js';
+import { QUIZ_CATEGORIES, QUIZ_LEVELS, type QuizCategory, type QuizLevel } from './subjects.js';
 
-export type QuizCategory = 'all' | 'india' | 'festivals' | 'science' | 'sports' | 'fun';
+export { makeMaths } from './bank/index.js';
+
+export * from './subjects.js';
 
 export interface QuizQuestion {
   id: string;
   category: Exclude<QuizCategory, 'all'>;
+  /** 1 easy to 4 master. The oldest questions are all easy ones. */
+  level?: 1 | 2 | 3 | 4;
   prompt: string;
   options: [string, string, string, string];
   correctIndex: number;
@@ -58,11 +64,14 @@ export const QUIZ_QUESTION_BANK: ReadonlyArray<QuizQuestion> = [
   { id: 'fn4', category: 'fun', prompt: 'How many days are there in a leap year?', options: ['366', '365', '364', '367'], correctIndex: 0, fact: 'February gets a 29th day every leap year.' },
   { id: 'fn5', category: 'fun', prompt: 'What is the tallest land animal in the world?', options: ['Giraffe', 'Elephant', 'Camel', 'Ostrich'], correctIndex: 0, fact: 'Giraffes can grow up to 5.5 meters tall.' },
   { id: 'fn6', category: 'fun', prompt: 'Which continent has the largest human population?', options: ['Asia', 'Africa', 'Europe', 'South America'], correctIndex: 0, fact: 'Asia is home to more than half of the world’s people.' },
-  ...MORE_QUESTIONS,
+  ...MORE_QUESTIONS.map((q): QuizQuestion => ({ ...q, level: 2 })),
+  ...BANK,
 ];
 
 export const quizBattleConfigSchema = z.object({
-  category: z.enum(['all', 'india', 'festivals', 'science', 'sports', 'fun']).default('all'),
+  category: z.enum(QUIZ_CATEGORIES).default('all'),
+  /** How hard the questions are. Mixed starts easy and ends hard. */
+  level: z.enum(QUIZ_LEVELS).default('mixed'),
   questionCount: z.number().int().min(3).max(60).default(6),
   /** Seconds to answer, or 0 for as long as it takes */
   answerSeconds: z.number().int().min(0).max(60).default(20),
@@ -71,7 +80,7 @@ export const quizBattleConfigSchema = z.object({
   /** The quiz ends once everyone has got this many wrong. 0 plays every question. */
   lives: z.number().int().min(0).max(5).default(0),
   /** Questions to leave until the rest have been used */
-  seen: z.array(z.string()).max(500).default([]),
+  seen: z.array(z.string()).max(2000).default([]),
 });
 
 export type QuizBattleConfig = z.infer<typeof quizBattleConfigSchema>;
@@ -144,11 +153,48 @@ const mixed = (q: QuizQuestion, rng: RandomSource): QuizQuestion => {
   return { ...q, options: order.map((i) => q.options[i]!) as QuizQuestion['options'], correctIndex: order.indexOf(q.correctIndex) };
 };
 
+const LEVEL_NUMBER: Record<Exclude<QuizLevel, 'mixed'>, 1 | 2 | 3 | 4> = { easy: 1, medium: 2, hard: 3, master: 4 };
+
+/** Questions of the wanted subject and level, the ones not met before first. A mixed quiz gets harder as it goes on. */
+function pickQuestions(config: QuizBattleConfig, rng: RandomSource): QuizQuestion[] {
+  const { questionCount: count, category } = config;
+  const level = config.level ?? 'mixed';
+  const levelAt = (i: number): 1 | 2 | 3 | 4 => (level === 'mixed' ? ((1 + Math.floor((i * 4) / count)) as 1 | 2 | 3 | 4) : LEVEL_NUMBER[level]);
+  const seen = new Set(config.seen);
+  const pool = fisherYatesShuffle(QUIZ_QUESTION_BANK.filter((q) => category === 'all' || q.category === category), rng);
+  const maths = (i: number) => makeMaths(levelAt(i), rng, `ma-${rng.int(0, 1e9)}`);
+  const used = new Set<string>();
+  const out: QuizQuestion[] = [];
+  for (let i = 0; i < count; i++) {
+    if (category === 'maths' || (category === 'all' && rng.int(0, 16) === 0)) {
+      let q = maths(i);
+      for (let k = 0; k < 20 && used.has(q.prompt); k++) q = maths(i);
+      used.add(q.prompt);
+      out.push(q);
+      continue;
+    }
+    const want = levelAt(i);
+    // The right level counts most, then a question the player has not had, then one subject not twice in a row
+    let best: QuizQuestion | null = null;
+    let least = Infinity;
+    for (const q of pool) {
+      if (used.has(q.id)) continue;
+      const cost = Math.abs((q.level ?? 1) - want) * 100 + (seen.has(q.id) ? (level === 'mixed' ? 1000 : 10) : 0) + (category === 'all' && out[out.length - 1]?.category === q.category ? 1 : 0);
+      if (cost < least) { best = q; least = cost; }
+      if (cost === 0) break;
+    }
+    if (!best) break;
+    used.add(best.id);
+    out.push(best);
+  }
+  return out;
+}
+
 export const quizBattleModule: GameModule<QuizBattleConfig, QuizBattleState, QuizBattleAction> = {
   id: 'quiz-battle',
   name: 'Quiz Battle',
-  description: 'Family-friendly trivia packs spanning festivals, India, science, sports, and fun.',
-  version: '2.0.0',
+  description: 'Pick a subject and a level: general knowledge, India, physics, chemistry, maths, films, epics and more.',
+  version: '3.0.0',
   supportedModes: ['online_private', 'solo', 'offline'],
   minPlayers: 1,
   maxPlayers: 30,
@@ -158,19 +204,16 @@ export const quizBattleModule: GameModule<QuizBattleConfig, QuizBattleState, Qui
     'A right answer is worth 100 points, up to 50 more for speed, and a bonus for each one in a row.',
     'Once each: fifty-fifty takes away two wrong answers, and double counts the next answer twice but costs 100 if you miss.',
   ],
-  defaultConfig: { category: 'all', questionCount: 6, answerSeconds: 20, revealSeconds: 8, lives: 0, seen: [] },
+  defaultConfig: { category: 'all', level: 'mixed', questionCount: 6, answerSeconds: 20, revealSeconds: 8, lives: 0, seen: [] },
   configSchema: quizBattleConfigSchema,
   createInitialState(config, ctx) {
-    const pool = QUIZ_QUESTION_BANK.filter((q) => config.category === 'all' || q.category === config.category);
-    const shuffled = fisherYatesShuffle(pool, ctx.rng);
-    const seen = new Set(config.seen);
-    const fresh = [...shuffled.filter((q) => !seen.has(q.id)), ...shuffled.filter((q) => seen.has(q.id))];
+    const chosen = pickQuestions(config, ctx.rng);
     const zero = () => Object.fromEntries(ctx.playerIds.map((p) => [p, 0]));
     const answerSeconds = config.answerSeconds ?? 0;
     return {
       state: {
         playerOrder: [...ctx.playerIds],
-        questions: fresh.slice(0, config.questionCount).map((q) => mixed(q, ctx.rng)),
+        questions: chosen.map((q) => mixed(q, ctx.rng)),
         currentQuestionIndex: 0,
         phase: 'answering',
         answerSeconds,

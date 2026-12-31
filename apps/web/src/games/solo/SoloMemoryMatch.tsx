@@ -145,14 +145,14 @@ export const SoloMemoryMatch: React.FC = () => {
           >
             <span className="vt-flip-inner vt-cq">
               <span
-                className="vt-flip-face border-2 shadow-lg"
+                className="vt-flip-face vt-slab-card border-2"
                 style={{ backgroundColor: pal.backBg, borderColor: pal.backFg, color: pal.backFg, backgroundImage: 'repeating-linear-gradient(45deg, rgba(255,255,255,0.13) 0 6px, transparent 6px 14px)' }}
               >
                 <span className="h-[38%] w-[38%] rotate-45 rounded-md border-[3px] border-current opacity-80" />
               </span>
               {/* Hidden symbols stay out of the page, so nothing can give them away early */}
               <span
-                className="vt-flip-face vt-flip-front border-2 text-[56cqw] leading-none"
+                className="vt-flip-face vt-flip-front vt-slab-card border-2 text-[56cqw] leading-none"
                 style={{ backgroundColor: c.matched ? pal.matchBg : pal.openBg, borderColor: c.matched ? pal.matchBorder : pal.openBorder, color: skinId === 'midnight' ? '#fff' : '#1E1B4B' }}
               >
                 {open || turning.includes(c.id) ? <span className={cn(c.matched && 'vt-tile-pop')}>{c.symbol}</span> : ''}

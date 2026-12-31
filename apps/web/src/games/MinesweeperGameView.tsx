@@ -21,7 +21,7 @@ import { useStage } from '../stage/GameStage';
 import { StageOption } from '../stage/StageOption';
 import { gridKeyDown } from './DuelTable';
 
-type MineThemeId = 'classic' | 'slate' | 'forest' | 'midnight' | 'sand';
+type MineThemeId = 'classic' | 'slate' | 'forest' | 'midnight' | 'sand' | 'blocks' | 'cabinet';
 
 const MINE_THEMES: Record<
   MineThemeId,
@@ -97,6 +97,14 @@ const MINE_THEMES: Record<
     openBg: '#FFFBEB',
     openBorder: '#FDE68A',
     nums: ['', '#1D4ED8', '#047857', '#B91C1C', '#6D28D9', '#92400E', '#0E7490', '#451A03', '#78350F'],
+  },
+  blocks: {
+    label: 'Blocks', swatch: '#5DAE38', isDark: false, frameBg: '#8C5A2E', frameBorder: '#4A2D12', hiddenBg: 'linear-gradient(180deg, #7CCB4C 0 34%, #5DAE38 34% 100%)', hiddenBorder: 'rgba(255,255,255,0.4)', openBg: '#EBDDBE', openBorder: '#CDB588',
+    nums: ['', '#1B4E8E', '#255A16', '#A1251B', '#5B2A9A', '#7E1E10', '#0B5A68', '#1E1B18', '#574122'],
+  },
+  cabinet: {
+    label: 'Arcade', swatch: '#7B2CFF', isDark: true, frameBg: '#0B0720', frameBorder: '#FFE14A', hiddenBg: 'linear-gradient(180deg, #8B45FF, #4B1FB0)', hiddenBorder: 'rgba(255,255,255,0.3)', openBg: '#150D38', openBorder: '#2B1C66',
+    nums: ['', '#7DE6FF', '#6BF3A2', '#FF8AA0', '#D0A9FF', '#FFB37A', '#5CEBE4', '#FFFDE8', '#FFE14A'],
   },
 };
 
@@ -235,7 +243,6 @@ export const MinesweeperGameView: React.FC<{ rng: RandomSource }> = ({ rng }) =>
               {MINESWEEPER_PRESETS[difficulty].rows}×{MINESWEEPER_PRESETS[difficulty].cols} with {MINESWEEPER_PRESETS[difficulty].mines} mines. Every field can be cleared without guessing.
             </p>
           </div>
-          <BoardThemePills options={MINE_THEME_OPTIONS} value={themeId} onChange={setThemeId} label="Minesweeper board style" />
         </>
       }
       result={
@@ -257,6 +264,7 @@ export const MinesweeperGameView: React.FC<{ rng: RandomSource }> = ({ rng }) =>
       revealDelayMs={won ? 1300 : 2000}
       onRestart={() => reset()}
     >
+      <BoardThemePills options={MINE_THEME_OPTIONS} value={themeId} onChange={setThemeId} label="Minesweeper board style" />
       <div className="vt-minefield">
         <div ref={fieldRef} className="vt-mine-view">
           <div
@@ -276,10 +284,14 @@ export const MinesweeperGameView: React.FC<{ rng: RandomSource }> = ({ rng }) =>
               const idx = cellOf(e);
               // A mouse has a right button, so only touch and pen need press-and-hold
               if (idx === null || e.pointerType === 'mouse' || state.revealed[idx]) return;
+              // A soft rising sound says that holding on does something
               press.current.timer = setTimeout(() => {
-                press.current.done = true;
-                flag(idx);
-              }, LONG_PRESS_MS);
+                audioManager.playSfx('hold');
+                press.current.timer = setTimeout(() => {
+                  press.current.done = true;
+                  flag(idx);
+                }, LONG_PRESS_MS - 130);
+              }, 130);
             }}
             onPointerUp={endPress}
             onPointerLeave={endPress}

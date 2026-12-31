@@ -1,7 +1,7 @@
 import type { RandomSource } from '@vinodam/fairness';
 import { BRAINVITA_VARIANTS, brainvitaSolution, applyBrainvitaMove, createBrainvitaState, type BrainvitaState, type BrainvitaVariant } from '@vinodam/game-brainvita';
 import { canPlay, lastCardModule, type LastCardConfig, type LastCardState } from '@vinodam/game-last-card';
-import { cubeShape, parseMove, solveCubeByLayers, nameTurn, type Face, type LayerTurn } from '@vinodam/game-magic-cube';
+import { cubeShape, guideCube, METHODS, parseMove, solveCubeByLayers, nameTurn, type CubeMethod, type Face, type LayerTurn } from '@vinodam/game-magic-cube';
 import { closedMills, menOnBoard, MORRIS_BOARDS, morrisModule, morrisSide, type MorrisAction, type MorrisState } from '@vinodam/game-morris';
 import { groupOf, POCKETS, type PoolBall, type PoolGroup, type PoolState } from '@vinodam/game-pool';
 import { countDiscs, reversiModule, reversiMoves, reversiSide, type ReversiState } from '@vinodam/game-reversi';
@@ -269,27 +269,28 @@ export function poolLesson(shotMs: (s: PoolState) => number): Array<LearnStep<Po
 export interface CubeLessonState { stickers: Face[]; turned: { turn: LayerTurn; key: number } | null }
 const SCRAMBLE = "R U2 F' L B2 D' R2 F U' L2 B D2 R' F2 U B' L2 D";
 
-export function cubeLesson(n: 2 | 3): Array<LearnStep<CubeLessonState>> {
+export function cubeLesson(n: 2 | 3, method: CubeMethod): Array<LearnStep<CubeLessonState>> {
   const shape = cubeShape(n);
   let c = shape.solved();
   for (const m of SCRAMBLE.split(' ')) c = shape.turn(c, parseMove(m, n));
+  const info = METHODS.find((m) => m.id === method)!;
   const steps: Array<LearnStep<CubeLessonState>> = [{
-    state: { stickers: c, turned: null }, title: 'A mixed cube', ms: 2800,
-    text: n === 3 ? 'The middles never move, so white stays opposite yellow all the way. We solve it in layers, from the bottom up.' : 'A small cube has no middles, only corners. We solve the bottom layer, then the top.',
+    state: { stickers: c, turned: null }, title: `A mixed cube, the ${info.name} way`, ms: 2800,
+    text: `${info.about} ${n === 3 ? 'The middles never move, so they say which colour goes where.' : 'A small cube has no middles, only corners.'}`,
   }];
   let key = 0;
-  const stages = solveCubeByLayers(n, c);
-  stages.forEach((st, k) => {
-    st.moves.forEach((turn, i) => {
-      c = shape.turn(c, turn);
-      steps.push({
-        state: { stickers: c, turned: { turn, key: ++key } },
-        title: `${k + 1}. ${st.title}`,
-        text: i === st.moves.length - 1 && k === stages.length - 1 ? 'Solved. Every cube can be brought home this way, whatever it looks like at the start.' : st.text,
-        ms: 620,
-      });
+  const parts = n === 2 && method === 'layers'
+    ? solveCubeByLayers(2, c).map((p) => ({ title: p.title, text: p.text, turns: p.moves, formula: '' }))
+    : guideCube(n, c, method).map((p) => ({ title: p.title, text: p.text, turns: [...p.setup, ...p.moves], formula: p.moves.map((t) => nameTurn(t, n)).join(' ') }));
+  parts.forEach((p, k) => p.turns.forEach((turn, i) => {
+    c = shape.turn(c, turn);
+    const last = k === parts.length - 1 && i === p.turns.length - 1;
+    steps.push({
+      state: { stickers: c, turned: { turn, key: ++key } },
+      title: p.title,
+      text: last ? 'Solved. Every cube can be brought home this way, whatever it looks like at the start.' : `${p.text}${p.formula ? ` ${p.formula}` : ''}`,
+      ms: 620,
     });
-  });
+  }));
   return steps;
 }
-export const turnName = nameTurn;

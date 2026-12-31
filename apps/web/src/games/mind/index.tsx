@@ -10,7 +10,8 @@ import {
 import type { GameId } from '@vinodam/shared-types';
 import { MindGame } from './MindGame';
 import { CrownBoard, PathBoard, SkyBoard } from './PathSkyCrown';
-import { BridgeBoard, DiyaBoard, PictureBoard, WaterBoard } from './PictureBridgeDiyaWater';
+import { BridgeBoard, DiyaBoard, PictureBoard } from './PictureBridgeDiyaWater';
+import { WaterBoard } from './water/WaterBoard';
 import { QuiltBoard, SumBoard, WordBoard } from './SumWordQuilt';
 import type { MindDef } from './types';
 
@@ -97,6 +98,7 @@ const WATERS: MindDef<WaterPuzzle, WaterState> = {
   tip: 'Tap a tube, then the one to pour into',
   rules: 'Pour until every tube holds one colour. You can pour onto the same colour or into an empty tube, as long as there is room.',
   lesson: { level: 'easy', seed: 1 },
+  lastMoveMs: 1500,
 };
 
 const GAMES: Partial<Record<GameId, React.FC>> = {

@@ -3,6 +3,7 @@ import { audioManager } from '@vinodam/audio';
 import { ownPits, vamanaSide, type VamanaAction, type VamanaState } from '@vinodam/game-vamana';
 import { cn } from '@vinodam/ui';
 import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
+import { still } from './fly';
 import { ResignButton } from './ResignButton';
 
 const SKINS = {
@@ -57,6 +58,34 @@ export const VamanaGameView: React.FC<VamanaGameViewProps> = ({ state, playerNam
   const busyRef = useRef(onBusy);
   busyRef.current = onBusy;
   const seen = useRef(state);
+  const table = useRef<HTMLDivElement>(null);
+  const handEl = useRef<HTMLDivElement>(null);
+  const flying = useRef<Animation[]>([]);
+  /** The middle of a pit, or of a store when the number is negative */
+  const placeOf = (p: number): { x: number; y: number } => {
+    const box = table.current!;
+    const el = box.querySelector<HTMLElement>(p < 0 ? `[data-heap="${p === -1 ? 0 : 1}"]` : `[data-pit="${p}"]`)!;
+    const [a, b] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
+    return { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2 };
+  };
+  /** Seeds that were won go over to their store */
+  const carry = (pit: number, to: number, n: number, ms: number) => {
+    const box = table.current;
+    if (!box || still()) return;
+    const [a, b] = [placeOf(pit), placeOf(to === 0 ? -1 : -2)];
+    for (let i = 0; i < Math.min(9, n); i++) {
+      const el = document.createElement('i');
+      el.className = 'vt-seed vt-vm-fly';
+      el.style.background = SEED[i % SEED.length]!;
+      box.appendChild(el);
+      const off = { x: Math.cos(i * 2.4) * 12, y: Math.sin(i * 2.4) * 10 };
+      const at = (s: number, up: number) => `translate(${(a.x + (b.x - a.x) * s + off.x * (1 - s)).toFixed(1)}px, ${(a.y + (b.y - a.y) * s + off.y * (1 - s) - up).toFixed(1)}px) scale(${1 + up / 60})`;
+      const way = el.animate([0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => ({ transform: at(t * t * (3 - 2 * t), Math.sin(Math.PI * t) * 30), offset: t })), { duration: ms, delay: i * 26, fill: 'both' });
+      const done = () => el.remove();
+      way.finished.then(done, done);
+      setTimeout(done, ms + 800);
+    }
+  };
 
   // Every seed is dropped one at a time, for whoever played it
   useEffect(() => {
@@ -78,6 +107,19 @@ export const VamanaGameView: React.FC<VamanaGameViewProps> = ({ state, playerNam
     let k = 0;
     const ms = stepMs(last.trace.length);
     let drops = 0;
+    if (handEl.current && !still()) {
+      // One movement over every pit it stops at, given to the browser in one piece
+      const stops = last.trace.map(([, pit]) => placeOf(pit));
+      const end = last.trace.length;
+      const frames: Keyframe[] = [{ transform: `translate(${stops[0]!.x}px, ${stops[0]!.y}px)`, offset: 0 }];
+      stops.forEach((s, i) => {
+        const [kind] = last.trace[i]!;
+        const prev = stops[Math.max(0, i - 1)]!;
+        if (kind === 'take' || kind === 'four') { frames.push({ transform: `translate(${prev.x}px, ${prev.y}px)`, offset: (i + 1) / end }); stops[i] = prev; return; }
+        frames.push({ transform: `translate(${(prev.x + s.x) / 2}px, ${(prev.y + s.y) / 2 - 12}px) scale(1.1)`, offset: (i + 0.42) / end, easing: 'ease-in' }, { transform: `translate(${s.x}px, ${s.y - 6}px)`, offset: (i + 0.88) / end }, { transform: `translate(${s.x}px, ${s.y}px)`, offset: (i + 1) / end });
+      });
+      flying.current = [handEl.current.animate(frames, { duration: ms * end, fill: 'both' })];
+    }
     const timer = setInterval(() => {
       const t = last.trace[k++];
       if (!t) {
@@ -98,10 +140,11 @@ export const VamanaGameView: React.FC<VamanaGameViewProps> = ({ state, playerNam
         else pits[pit]!++;
         audioManager.playSfx('seed', 0.9 + (drops++ % 8) * 0.035);
       }
-      if (kind === 'take' || kind === 'four') { store[to!] += pits[pit]!; pits[pit] = 0; won = pit; audioManager.playSfx('seed-take', kind === 'four' ? 1.12 : 1); }
+      if (kind === 'take' || kind === 'four') { carry(pit, to!, pits[pit]!, 420); store[to!] += pits[pit]!; pits[pit] = 0; won = pit; audioManager.playSfx('seed-take', kind === 'four' ? 1.12 : 1); }
       setShow({ pits: pits.slice(), store: [...store], hand, at: pit, won });
     }, ms);
-    return () => clearInterval(timer);
+    return () => { clearInterval(timer); flying.current.forEach((a) => a.cancel()); flying.current = []; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
   const mine: 0 | 1 = myPlayerId && state.playerOrder[1] === myPlayerId ? 1 : 0;
@@ -130,6 +173,7 @@ export const VamanaGameView: React.FC<VamanaGameViewProps> = ({ state, playerNam
       <button
         key={p}
         type="button"
+        data-pit={p}
         disabled={!can}
         onClick={() => onAction({ type: 'sow', pit: p })}
         aria-label={`${p < n === (mine === 0) ? 'Your' : 'Far'} pit ${(p % n) + 1}: ${shut ? 'closed' : `${count} seeds`}`}
@@ -151,7 +195,7 @@ export const VamanaGameView: React.FC<VamanaGameViewProps> = ({ state, playerNam
           {botThinking && live && <span className="vt-thinking ml-2"><i /><i /><i /></span>}
         </span>
         <span className="vt-vm-heap" aria-hidden="true">{Array.from({ length: Math.min(12, Math.ceil(show.store[who] / 3)) }, (_, k) => <i key={k} className="vt-seed" style={{ position: 'static', background: SEED[(k * 3) % SEED.length] }} />)}</span>
-        <span key={show.store[who]} className="vt-heading vt-vm-num text-3xl font-extrabold tabular-nums text-white" aria-label={`${show.store[who]} seeds won`}>{show.store[who]}</span>
+        <span data-heap={who} className="ml-auto"><span key={show.store[who]} className="vt-heading vt-vm-num text-3xl font-extrabold tabular-nums text-white" aria-label={`${show.store[who]} seeds won`}>{show.store[who]}</span></span>
       </div>
     );
   };
@@ -163,7 +207,8 @@ export const VamanaGameView: React.FC<VamanaGameViewProps> = ({ state, playerNam
     : canAct ? 'Tap one of your pits' : '';
 
   return (
-    <div className="vt-vm">
+    <div ref={table} className="vt-vm">
+      <div ref={handEl} className="vt-vm-hand" style={{ opacity: busy && show.hand > 0 ? 1 : 0 }} aria-hidden="true">{busy && <Seeds pit={3} n={Math.min(12, show.hand)} />}</div>
       {!bare && <BoardThemePills options={SKIN_OPTIONS} value={skinId} onChange={setSkinId} compact label="Board style" />}
       {store((1 - mine) as 0 | 1, 'top')}
       <div className="vt-vm-board" style={{ background: skin.bg, borderColor: skin.edge }} role="group" aria-label={state.rules === 'kalah' ? 'Kalah board' : 'Vamana Guntalu board'}>

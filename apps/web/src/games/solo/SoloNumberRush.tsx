@@ -143,7 +143,7 @@ export const SoloNumberRush: React.FC = () => {
                   color: shown ? pal.doneFg : color,
                 }}
                 className={cn(
-                  'vt-cq flex aspect-square touch-none items-center justify-center rounded-2xl border-[3px] transition-[transform,opacity] duration-150 active:scale-90 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white',
+                  'vt-solid vt-solid-thick vt-cq flex aspect-square touch-none items-center justify-center rounded-2xl border-[3px] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white',
                   shown && 'scale-90 opacity-30',
                 )}
               >

@@ -37,4 +37,6 @@ export interface MindDef<P, S> {
   lesson: { level: MindLevel; seed: number };
   headline?: (p: P) => string;
   onSolved?: (p: P) => void;
+  /** How long the last move takes to be seen, when that is longer than usual */
+  lastMoveMs?: number;
 }

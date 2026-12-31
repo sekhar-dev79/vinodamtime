@@ -10,7 +10,7 @@ import { useStage } from '../stage/GameStage';
 import { StageMore, StageOption } from '../stage/StageOption';
 import { PICTURES, type PictureId } from './sliding/pictures';
 
-type SlidingThemeId = 'amber-wood' | 'ocean' | 'midnight' | 'sakura' | 'emerald';
+type SlidingThemeId = 'amber-wood' | 'ocean' | 'midnight' | 'sakura' | 'emerald' | 'blocks' | 'cabinet';
 
 const SLIDING_THEMES: Record<
   SlidingThemeId,
@@ -86,6 +86,14 @@ const SLIDING_THEMES: Record<
     okBg: 'linear-gradient(135deg, #4ADE80, #16A34A)',
     okBorder: '#DCFCE7',
     okFg: '#052E16',
+  },
+  blocks: {
+    label: 'Blocks', swatch: '#5DAE38', isDark: false, frame: '#4A2D12', tileBg: 'linear-gradient(180deg, #7CCB4C 0 22%, #B07C4A 22% 100%)', tileBorder: '#D9EFC2', tileFg: '#24150A',
+    okBg: 'linear-gradient(180deg, #7CCB4C 0 22%, #F6C63C 22% 100%)', okBorder: '#FFF0B8', okFg: '#24150A',
+  },
+  cabinet: {
+    label: 'Arcade', swatch: '#7B2CFF', isDark: true, frame: '#0B0720', tileBg: 'linear-gradient(180deg, #8B45FF, #4B1FB0)', tileBorder: '#D0A9FF', tileFg: '#FFFFFF',
+    okBg: 'linear-gradient(180deg, #FFE14A, #E0A800)', okBorder: '#FFF6C4', okFg: '#1C1600',
   },
 };
 
@@ -200,7 +208,6 @@ export const SlidingPuzzleGameView: React.FC<{ rng: RandomSource }> = ({ rng }) 
           <StageMore>
             <StageOption label="Numbers on the pictures" options={[{ id: 'off', label: 'Off' }, { id: 'on', label: 'On' }]} value={labels} onChange={setLabels} />
           </StageMore>
-          <BoardThemePills options={SLIDING_THEME_OPTIONS} value={themeId} onChange={setThemeId} label="Sliding puzzle board style" />
         </>
       }
       revealDelayMs={picture ? 1800 : 1000}
@@ -216,6 +223,7 @@ export const SlidingPuzzleGameView: React.FC<{ rng: RandomSource }> = ({ rng }) 
       }
       onRestart={() => reset()}
     >
+      <BoardThemePills options={SLIDING_THEME_OPTIONS} value={themeId} onChange={setThemeId} label="Sliding puzzle board style" />
       <div className="vt-split">
         <div className="vt-split-board vt-cq">
           <div className="aspect-square w-full rounded-2xl p-[2.5%] shadow-2xl" style={{ backgroundColor: pal.frame }}>

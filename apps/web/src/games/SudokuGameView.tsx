@@ -338,7 +338,6 @@ export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
             />
             <StageOption label="Mistakes" options={MISTAKES} value={mistakeRule} onChange={setMistakeRule} />
           </StageMore>
-          <BoardThemePills options={SUDOKU_THEME_OPTIONS} value={themeId} onChange={setThemeId} label="Sudoku board style" />
         </>
       }
       result={
@@ -361,6 +360,7 @@ export const SudokuGameView: React.FC<{ rng: RandomSource }> = ({ rng }) => {
       revealDelayMs={outcome === 'solved' ? 1100 : 500}
       onRestart={() => startNew()}
     >
+      <BoardThemePills options={SUDOKU_THEME_OPTIONS} value={themeId} onChange={setThemeId} label="Sudoku board style" />
       <StageOptions inline={null}>
         <Switch label="Clear matching notes when I place a number" checked={tidy === 'on'} onChange={(on) => setTidy(on ? 'on' : 'off')} />
       </StageOptions>

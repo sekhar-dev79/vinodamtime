@@ -6,7 +6,7 @@ import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { DuelTable } from './DuelTable';
 import { RaceBar } from './RaceBar';
 
-type MazeThemeId = 'paper' | 'blueprint' | 'forest' | 'midnight' | 'desert';
+type MazeThemeId = 'paper' | 'blueprint' | 'forest' | 'midnight' | 'desert' | 'blocks' | 'cabinet';
 
 const MAZE_THEMES: Record<
   MazeThemeId,
@@ -82,6 +82,14 @@ const MAZE_THEMES: Record<
     goal: '#86EFAC',
     racers: ['#B91C1C', '#1D4ED8', '#047857', '#6D28D9', '#BE185D', '#0F172A'],
     racerStroke: '#FFFFFF',
+  },
+  blocks: {
+    label: 'Blocks', swatch: '#5DAE38', isDark: false, bg: '#CDEBA6', border: '#4A2D12', wall: '#6E4522', start: '#BBD9FF', goal: '#FFE48A',
+    racers: ['#D8402B', '#1F5FA8', '#7F57C2', '#B27B00', '#1E1B18', '#0F766E'], racerStroke: '#FFFFFF',
+  },
+  cabinet: {
+    label: 'Arcade', swatch: '#7B2CFF', isDark: true, bg: '#05060F', border: '#3F63FF', wall: '#4B70FF', start: '#1B2150', goal: '#5C4A00',
+    racers: ['#FFE14A', '#FF5CB0', '#2BE07A', '#FF8E2B', '#7DE6FF', '#D0A9FF'], racerStroke: '#05060F',
   },
 };
 
@@ -276,7 +284,7 @@ export const MazeRaceGameView: React.FC<MazeRaceGameViewProps> = ({ state, myPla
               onPointerDown={() => go(dir)}
               onClick={(e) => e.detail === 0 && go(dir)}
               style={{ gridArea: area }}
-              className="flex h-14 touch-none items-center justify-center rounded-2xl bg-black/40 text-white transition-transform duration-75 active:scale-95 active:bg-[var(--vt-primary)] active:text-[var(--vt-primary-fg)]"
+              className="vt-solid vt-solid-thick flex h-14 touch-none items-center justify-center rounded-2xl bg-white/20 text-white active:bg-[var(--vt-primary)] active:text-[var(--vt-primary-fg)]"
             >
               <Icon className="h-6 w-6" />
             </button>

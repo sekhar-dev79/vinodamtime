@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addWord, bridgesDone, buildBridge, canPour, clueIn, crownClashes, crownsDone, diyaClashes, diyasDone, extendPath, hintBridges, hintCrowns, hintDiyas, hintPath, hintPicture,
   hintQuilt, hintSky, hintSum, hintWater, hintWords, layPatch, linesDone, litBy, makeBridges, makeCrowns, makeDiyas, makePath, makePicture, makeQuilt, makeSky, makeSum, makeWater, makeWords,
-  mergeTiles, MIND_LEVELS, neighbours, patchCells, pathDone, pictureDone, pictureOk, pour, quiltDone, seededSource, seedOf, skyClashes, skyDone, solveSum, solveWater,
+  mergeTiles, MIND_LEVELS, neighbours, patchCells, pathDone, pictureDone, pictureOk, pour, quiltDone, seededSource, seedOf, skyClashes, skyDone, skyFaults, solveSum, solveWater,
   startBridges, startCrowns, startDiyas, startPath, startPicture, startQuilt, startSky, startSum, startWater, startWords, stepWord, sumDone, tilesLeft, wallKey, waterDone, wordsDone,
   type MindHint, type MindLevel,
 } from '../../packages/games/mind/src/index.js';
@@ -51,6 +51,22 @@ describe.each(Object.entries(GAMES))('%s', (_name, g) => {
 });
 
 describe('the rules', () => {
+  it('Sun and Moon judges a row or a column only once it is full', () => {
+    const p = { size: 6, signs: [{ a: 0, b: 1, same: true }] };
+    const sky = (row: number[]) => [...row, ...Array<number>(30).fill(0)] as never;
+    // Three suns side by side, but there is still a gap in the row
+    expect(skyFaults(p, sky([1, 1, 1, 0, 2, 2]))).toEqual([]);
+    expect(skyFaults(p, sky([1, 1, 1, 2, 2, 2]))).toMatchObject([{ row: true, at: 0, text: 'Row 1 has three suns side by side.' }]);
+    expect(skyFaults(p, sky([1, 1, 2, 1, 1, 2]))[0]!.text).toBe('Row 1 has 4 suns and 2 moons. It needs 3 of each.');
+    expect(skyFaults(p, sky([1, 2, 1, 2, 1, 2]))[0]!.text).toContain('must be the same');
+    expect(skyFaults(p, sky([1, 1, 2, 1, 2, 2]))).toEqual([]);
+    const column = Array<number>(36).fill(0);
+    [2, 2, 2, 2, 1, 1].forEach((v, r) => { column[r * 6 + 3] = v; });
+    expect(skyFaults(p, column as never)).toMatchObject([{ row: false, at: 3 }]);
+    // A finished puzzle has nothing wrong with it
+    const real = makeSky('medium', strict(3));
+    expect(skyFaults(real, real.solution)).toEqual([]);
+  });
   it('One Path keeps to the order of the numbers and the walls, and has one answer', () => {
     const p = makePath('easy', strict(5));
     const near = neighbours(p.size, p.size);

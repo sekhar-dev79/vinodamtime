@@ -17,6 +17,7 @@
     "@vinodam/coin-engine": "workspace:*",
     "@vinodam/config": "workspace:*",
     "@vinodam/fairness": "workspace:*",
+    "@vinodam/game-ashta-chamma": "workspace:*",
     "@vinodam/game-battle-2048": "workspace:*",
     "@vinodam/game-brainvita": "workspace:*",
     "@vinodam/game-carrom": "workspace:*",

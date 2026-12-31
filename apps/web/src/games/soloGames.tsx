@@ -19,6 +19,7 @@ import { SoloNumberRush } from './solo/SoloNumberRush';
 import { SoloReactionBattle } from './solo/SoloReactionBattle';
 import { SoloConnectFour, SoloTicTacToe } from './solo/SoloLineGames';
 import { SoloCheckers } from './solo/SoloCheckers';
+import { SoloAshtaChamma } from './solo/SoloAshtaChamma';
 import { SoloSnakeLadder } from './solo/SoloSnakeLadder';
 import { SoloChess } from './solo/SoloChess';
 import { SoloLastCard, SoloMorris, SoloPool, SoloReversi, SoloVamana } from './solo/SoloDuels';
@@ -56,6 +57,7 @@ const SOLO_GAMES: Record<GameId, React.FC> = {
   minesweeper: () => <MinesweeperGameView rng={browserRng} />,
   'nine-mens-morris': SoloMorris,
   reversi: SoloReversi,
+  'ashta-chamma': SoloAshtaChamma,
   'vamana-guntalu': SoloVamana,
   'last-card': SoloLastCard,
   '8-ball-pool': SoloPool,

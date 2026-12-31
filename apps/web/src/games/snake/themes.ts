@@ -8,7 +8,7 @@ export type SnakeBoardThemeId =
   | 'ocean'
   | 'jaipur'
   | 'obsidian-glow'
-  | 'coral-reef';
+  | 'coral-reef' | 'blocks' | 'cabinet';
 
 export interface SnakeThemeConfig {
   label: string;
@@ -119,6 +119,16 @@ export const BOARD_THEMES: Record<SnakeBoardThemeId, SnakeThemeConfig> = {
     pawnColors: ['#DC2626', '#0369A1', '#15803D', '#9333EA', '#C2410C', '#0F172A'],
     pawnStroke: '#FFFFFF',
     pawnText: '#FFFFFF',
+  },
+  blocks: {
+    label: 'Blocks', swatch: '#5DAE38', isDark: false, frame: 'linear-gradient(180deg, #6CC043 0 5%, #8C5A2E 5% 100%)',
+    tiles: ['#8FD35F', '#C79A6B', '#B9E68C', '#DDBB8E'], tileText: ['#1D3A0B', '#3A2209', '#1D3A0B', '#3A2209'], numStroke: 'rgba(255, 255, 255, 0.55)',
+    pawnColors: ['#D8402B', '#2F6FC2', '#EDB52B', '#7F57C2', '#1E1B18', '#2A9D93'], pawnStroke: '#FFFFFF', pawnText: '#FFFFFF',
+  },
+  cabinet: {
+    label: 'Arcade', swatch: '#7B2CFF', isDark: true, frame: 'linear-gradient(145deg, #7B2CFF 0%, #0B0720 50%, #FF2E88 100%)',
+    tiles: ['#241A55', '#3A1F6B', '#172A66', '#4A1B5C'], tileText: ['#FFE14A', '#8CF0FF', '#FF9CCB', '#A9FFC9'], numStroke: 'rgba(0, 0, 0, 0.6)',
+    pawnColors: ['#FF3D5E', '#3F8BFF', '#2BE07A', '#FFE14A', '#FF8E2B', '#22D8D0'], pawnStroke: '#FFFFFF', pawnText: '#FFFFFF',
   },
 };
 

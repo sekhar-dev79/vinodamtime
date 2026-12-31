@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Maximize2, Minimize2, Palette, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, Maximize2, Minimize2 } from 'lucide-react';
 import type { Battle2048State } from '@vinodam/game-battle-2048';
 import type { CarromState } from '@vinodam/game-carrom';
 import type { CheckersState } from '@vinodam/game-checkers';
@@ -15,6 +15,7 @@ import type { LastCardState } from '@vinodam/game-last-card';
 import type { MorrisState } from '@vinodam/game-morris';
 import type { PoolState } from '@vinodam/game-pool';
 import type { ReversiState } from '@vinodam/game-reversi';
+import { goalOf, type AshtaChammaState } from '@vinodam/game-ashta-chamma';
 import type { VamanaState } from '@vinodam/game-vamana';
 import type { TicTacToeState } from '@vinodam/game-tic-tac-toe';
 import type { WordHuntState } from '@vinodam/game-word-hunt';
@@ -28,11 +29,13 @@ import { GameResultsCard, type ResultStanding } from '../components/GameResultsC
 import { ReactionBar } from '../components/ReactionBar';
 import { useAppStore } from '../state/useAppStore';
 import { GameArena } from '../stage/GameArena';
-import { HudButton, MusicIcon } from '../stage/GameScreen';
+import { HudButton } from '../stage/GameScreen';
+import { BackdropPicker, LooksIcon, LooksMenu, useLooksMenu } from '../stage/looks';
 import { LeaveRoom } from '../stage/LeaveRoom';
 import { GAME_SOUNDS } from '../stage/gameSounds';
-import { GAME_MOODS } from '../stage/moods';
+import { GAME_MOODS, GAME_TRACK } from '../stage/moods';
 import { useStagePrefs } from '../stage/useStagePrefs';
+import { useStageRoom } from '../stage/useStageRoom';
 import { CHEER_MS, WinnerCheer } from '../stage/WinnerCheer';
 import { StyleSlotContext } from '../stage/GameStage';
 import { Battle2048GameView } from './Battle2048GameView';
@@ -53,10 +56,13 @@ import { LastCardGameView } from './LastCardGameView';
 import { MorrisGameView } from './MorrisGameView';
 import { PoolGameView } from './PoolGameView';
 import { ReversiGameView } from './ReversiGameView';
+import { AshtaChammaGameView } from './AshtaChammaGameView';
 import { VamanaGameView } from './VamanaGameView';
 
 /** Games whose last move takes a while to play out on screen */
-const LAST_MOVE_MS: Partial<Record<string, number>> = { carrom: 4200, '8-ball-pool': 5200, ludo: 2600, 'snake-and-ladder': 3200, 'vamana-guntalu': 3600 };
+/** Games where everybody plays at the same time, as fast as they can */
+const ALL_AT_ONCE = new Set<string>(['word-hunt', 'quiz-battle', 'draw-and-guess', 'maze-race', 'battle-2048', 'jaldi-five']);
+const LAST_MOVE_MS: Partial<Record<string, number>> = { carrom: 4200, '8-ball-pool': 5200, ludo: 2600, 'ashta-chamma': 2400, 'snake-and-ladder': 3200, 'vamana-guntalu': 3600 };
 
 const SIMULTANEOUS_GAMES = new Set(['word-hunt', 'draw-and-guess', 'quiz-battle', 'maze-race', 'battle-2048']);
 
@@ -98,18 +104,21 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
   const setPreferences = useAppStore((s) => s.setPreferences);
   const sfxEnabled = useAppStore((s) => s.preferences.sfxEnabled);
   const navigate = useNavigate();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const looks = useLooksMenu();
+  const boardRef = useRef<HTMLDivElement>(null);
+  useStageRoom(boardRef);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const menu = useMemo(() => ({ slot }), [slot]);
 
   const { music, musicVolume, setStagePrefs } = useStagePrefs();
   const inPlay = state.status === 'IN_PROGRESS';
+  const musicOn = music && musicVolume > 0 && inPlay;
+  useEffect(() => audioManager.setMusicVolume(musicVolume), [musicVolume]);
   useEffect(() => {
-    audioManager.setMusicVolume(musicVolume);
-    if (!music || !inPlay) return undefined;
-    audioManager.startAmbience(GAME_MOODS[state.gameType].music);
+    if (!musicOn) return undefined;
+    audioManager.startAmbience(GAME_MOODS[state.gameType].music, GAME_TRACK[state.gameType]);
     return () => audioManager.stopAmbience();
-  }, [music, musicVolume, inPlay, state.gameType]);
+  }, [musicOn, state.gameType]);
   // The host counts the match, so it is counted once
   const hosting = room.hostPlayerId === session?.playerId;
   useEffect(() => {
@@ -168,7 +177,11 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
     return room.players.find((p) => p.playerId === id)?.nickname ?? 'Player';
   };
 
+  const onItsWay = useRef(false);
   const sendAction = async (action: Record<string, unknown>) => {
+    // In turn games a second tap before the server has answered is the same move again
+    if (onItsWay.current) return false;
+    onItsWay.current = !ALL_AT_ONCE.has(state.gameType);
     try {
       const next = await emitWithAck<GenericGameStateDto>((cb) =>
         sock.emit('game:action', { roomCode: room.roomCode, gameId: state.gameId, action }, cb),
@@ -178,6 +191,8 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
     } catch (err) {
       pushToast(err instanceof Error ? err.message : 'Move rejected.', 'warning');
       return false;
+    } finally {
+      onItsWay.current = false;
     }
   };
   const live = usePrediction(state, myPlayerId, sendAction);
@@ -293,6 +308,10 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
           metric: `${s.tokens[id]!.filter((p) => p === fin).length}/${s.tokensPerPlayer} home`,
           isWinner: state.winnerPlayerIds.includes(id),
         }));
+    } else if (state.gameType === 'ashta-chamma') {
+      const s = state.state as unknown as AshtaChammaState;
+      const home = (id: string) => s.pawns[id]!.filter((p) => p === goalOf(s.size)).length;
+      standings = [...s.playerOrder].sort((a, b) => home(b) - home(a)).map((id) => ({ id, name: playerName(id), metric: `${home(id)} of ${s.pawns[id]!.length} home`, isWinner: state.winnerPlayerIds.includes(id) }));
     } else if (state.gameType === 'last-card') {
       const s = state.state as unknown as LastCardState;
       standings = [...s.playerOrder]
@@ -343,8 +362,8 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
             {!completed && state.gameType !== 'quiz-battle' && !drawGame && <TurnClock state={state} mine={isMyTurn} name={playerName(state.currentTurnPlayerId)} />}
           </p>
         </div>
-        <HudButton onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen} aria-label="Board and sound" title="Board and sound">
-          <Palette className="h-5 w-5" />
+        <HudButton onClick={looks.toggle} aria-expanded={looks.open} aria-label="Colours and sound" title="Colours and sound">
+          {LooksIcon}
         </HudButton>
         <HudButton
           onClick={() => {
@@ -358,17 +377,10 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
         </HudButton>
         <LeaveRoom gameId={state.gameType} roomCode={room.roomCode} live={inPlay && state.playerOrder.includes(myPlayerId)} note={isSimultaneous ? 'The others play on without you. From the lobby you can come back to this game.' : 'From the lobby you can come back to this game. If you leave the room, the computer plays on for you.'} />
       </header>
-      {/* Always there, so a board can hand over its options before anyone opens it */}
-      <div className={cn('vt-online-menu', !menuOpen && 'hidden')}>
-        <div ref={setSlot} className="space-y-3" />
-        <button type="button" aria-pressed={sfxEnabled} onClick={() => setPreferences({ sfxEnabled: !sfxEnabled })} className="mt-3 flex h-11 w-full items-center gap-2 rounded-xl bg-white/10 px-3 text-sm font-bold hover:bg-white/20">
-          {sfxEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />} {sfxEnabled ? 'Game sounds are on' : 'Game sounds are off'}
-        </button>
-        <button type="button" aria-pressed={music} onClick={() => setStagePrefs({ music: !music })} className="mt-2 flex h-11 w-full items-center gap-2 rounded-xl bg-white/10 px-3 text-sm font-bold hover:bg-white/20">
-          <MusicIcon on={music} /> {music ? 'Music is on' : 'Music is off'}
-        </button>
-      </div>
-      <div className="vt-stage-board" onPointerDown={() => menuOpen && setMenuOpen(false)}>
+      <LooksMenu open={looks.open} slot={setSlot}>
+        <BackdropPicker gameId={state.gameType} mood={GAME_MOODS[state.gameType]} noun="Background" />
+      </LooksMenu>
+      <div ref={boardRef} className="vt-stage-board" onPointerDownCapture={looks.touched}>
       <div className="my-auto w-full">
       {state.gameType === 'tic-tac-toe' && (
         <div className={cardCls}>
@@ -526,6 +538,18 @@ export const OnlineTurnGameView: React.FC<{ room: RoomDto; state: GenericGameSta
       {state.gameType === 'reversi' && (
         <div className={cardCls}>
           <ReversiGameView key={state.gameId} state={state.state as unknown as ReversiState} playerName={playerName} myPlayerId={myPlayerId} canAct={isMyTurn} onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)} />
+        </div>
+      )}
+
+      {state.gameType === 'ashta-chamma' && (
+        <div className={cardCls}>
+          <AshtaChammaGameView
+            state={state.state as unknown as AshtaChammaState}
+            canAct={isMyTurn}
+            playerName={playerName}
+            myPlayerId={myPlayerId}
+            onAction={(a) => void sendAction(a as unknown as Record<string, unknown>)}
+          />
         </div>
       )}
 

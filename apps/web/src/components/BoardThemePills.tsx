@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { cn } from '@vinodam/ui';
 import { useStyleSlot } from '../stage/GameStage';
 import { useAppStore } from '../state/useAppStore';
+import { Swatches } from './Swatches';
 
 export interface BoardThemeOption<T extends string = string> {
   id: T;
@@ -69,35 +70,7 @@ export function BoardThemePills<T extends string>({
   const menu = useStyleSlot();
   if (menu) {
     if (!menu.slot) return null;
-    return createPortal(
-      <div>
-        <p className="px-1 text-xs font-bold text-[var(--vt-fg-muted)]">
-          {noun}: <span className="text-white">{options.find((o) => o.id === value)?.label}</span>
-        </p>
-        <div role="group" aria-label={label} className="mt-1 flex flex-wrap gap-0.5">
-          {options.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              aria-pressed={value === opt.id}
-              aria-label={opt.label}
-              title={opt.label}
-              onClick={() => onChange(opt.id)}
-              className="group inline-flex h-11 w-11 items-center justify-center focus-visible:outline-none"
-            >
-              <span
-                className={cn(
-                  'h-8 w-8 rounded-full border-2 transition-transform group-focus-visible:ring-2 group-focus-visible:ring-white',
-                  value === opt.id ? 'scale-110 border-white shadow-[0_0_0_3px_var(--vt-primary)]' : 'border-white/45 group-hover:scale-105',
-                )}
-                style={{ backgroundColor: opt.swatch }}
-              />
-            </button>
-          ))}
-        </div>
-      </div>,
-      menu.slot,
-    );
+    return createPortal(<Swatches label={noun} options={options} value={value} onChange={onChange} />, menu.slot);
   }
   if (gameFullscreen) return null;
 

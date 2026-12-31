@@ -15,12 +15,12 @@ VinodamTime is a family-friendly, guest-first, online multiplayer digital gaming
   - 15+ traditional & configurable winning patterns plus a safe declarative custom pattern builder.
   - Flexible integer-only room coin ledger, reward pool calculator, presets, tie handling, and unclaimed-reward policies.
   - Manual/automatic calling, voice announcements (`English`, `తెలుగు`, `हिन्दी`), silent mode, Web Audio SFX, pause/resume, TV/spectator display, manual & auto marking, and client-side Web Crypto fairness verification.
-- **37 games:** Draw and Guess, One Path, Sun and Moon, Crowns, Sum Up, Word Trails, Quilt, Hidden Picture, Bridges, Diyas, Water Sort, Nine Men's Morris, 8 Ball Pool, Last Card, Magic Cube, Vamana Guntalu, Reversi, Jaldi Five, Ludo, Snake & Ladder, Carrom, Quiz Battle, Tic-Tac-Toe, Connect Four, Chess, Checkers, Sudoku, Brainvita, Minesweeper, 15-Puzzle, Memory Match, Color Rush, Word Hunt, Maze Race, 2048 Battle, Number Rush and Reaction Battle. Play bots, share a phone, or meet online.
-- **Learn by watching:** Brainvita, the ten mind games and six more play a whole game in front of you, one step at a time, with the reason for each move.
+- **38 games:** Ashta Chamma, Draw and Guess, One Path, Sun and Moon, Crowns, Sum Up, Word Trails, Quilt, Hidden Picture, Bridges, Diyas, Water Sort, Nine Men's Morris, 8 Ball Pool, Last Card, Magic Cube, Vamana Guntalu, Reversi, Jaldi Five, Ludo, Snake & Ladder, Carrom, Quiz Battle, Tic-Tac-Toe, Connect Four, Chess, Checkers, Sudoku, Brainvita, Minesweeper, 15-Puzzle, Memory Match, Color Rush, Word Hunt, Maze Race, 2048 Battle, Number Rush and Reaction Battle. Play bots, share a phone, or meet online.
+- **Learn by watching:** Brainvita, the ten mind games and seven more play a whole game in front of you, one step at a time, with the reason for each move.
 - **Draw and Guess:** One player draws a secret word and the others race to guess it, in English or Telugu. Online with live strokes, around one phone, or alone with the computer drawing.
 - **Puzzles of the day:** Ten mind games with a new puzzle every day, the same for everybody, and as many more as you like at four levels. Every logic puzzle can be solved without guessing. Today's fastest stand in the ranks, solves build a daily streak, and speed leads through nine puzzle ranks, from Beginner to Godlike.
 - **Optional accounts:** Level, stats, badges, history and ranks that follow you to every device. A username and a password, no email.
-- **Themes & Accessibility:** 15 game themes, each in light and dark, and a high-contrast mode; 6 Jaldi Five ticket themes; large-text mode for elderly users; reduced-motion support; non-color-only state indicators.
+- **Themes & Accessibility:** 21 game themes, each in light and dark, with block and arcade styles for the boards too, and a high-contrast mode; 6 Jaldi Five ticket themes; large-text mode for elderly users; reduced-motion support; non-color-only state indicators.
 - **Offline PWA:** Installable Progressive Web App with IndexedDB local history/settings and service worker shell caching for supported offline games.
 
 ## Monorepo Structure

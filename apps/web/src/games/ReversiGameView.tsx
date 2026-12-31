@@ -11,6 +11,8 @@ const SKINS = {
   ocean: { label: 'Ocean', swatch: '#1C5FA8', isDark: true, a: '#2470BF', b: '#1A5A9E', line: '#0B2F57', frame: '#0A1B30' },
   clay: { label: 'Clay', swatch: '#B4532E', isDark: true, a: '#C4623A', b: '#A84B28', line: '#5E2410', frame: '#371409' },
   slate: { label: 'Slate', swatch: '#4B5563', isDark: true, a: '#5B6676', b: '#495464', line: '#262D38', frame: '#12161D' },
+  blocks: { label: 'Blocks', swatch: '#5DAE38', isDark: true, a: '#66B53E', b: '#549A31', line: '#2F5E17', frame: '#6E4522' },
+  cabinet: { label: 'Arcade', swatch: '#7B2CFF', isDark: true, a: '#4527A0', b: '#35208A', line: '#150D38', frame: '#0B0720' },
 } as const;
 type SkinId = keyof typeof SKINS;
 const SKIN_IDS = Object.keys(SKINS) as SkinId[];

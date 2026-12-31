@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Bot, Megaphone, RotateCcw, RotateCw } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import { canPlay, isWild, SUITS, type Card, type LastCardAction, type LastCardEvent, type LastCardState, type Suit } from '@vinodam/game-last-card';
 import { Button, cn } from '@vinodam/ui';
+import { fly } from './fly';
 import { CardBack, cardName, PlayingCard, SUIT_LOOK, SuitMark } from './lastcard/PlayingCard';
 
 export interface LastCardGameViewProps {
@@ -74,6 +75,47 @@ export const LastCardGameView: React.FC<LastCardGameViewProps> = ({ state, playe
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.tick]);
 
+  // Cards really travel: from a hand to the pile, and from the deck to whoever draws
+  const table = useRef<HTMLDivElement>(null);
+  const tapped = useRef<{ id: number; rect: DOMRect } | null>(null);
+  const was = useRef({ me, tick: state.tick, round: state.round, ids: new Set(hand.map((c) => c.id)), counts: state.counts });
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = { me, tick: state.tick, round: state.round, ids: new Set(hand.map((c) => c.id)), counts: state.counts };
+    const box = table.current;
+    if (!box || state.tick !== before.tick + 1) return;
+    const find = (q: string) => box.querySelector<HTMLElement>(q);
+    const dealt = state.round !== before.round;
+    const deck = find('.vt-lc-deck')!.getBoundingClientRect();
+    const seat = (id: string) => find(`[data-seat="${CSS.escape(id)}"] .vt-lc-mini:last-child`)?.getBoundingClientRect();
+    const play = state.events.find((e) => e.kind === 'play');
+    const pile = find('.vt-lc-lay:last-child');
+    if (play && pile && !dealt) {
+      const mine = play.by === before.me;
+      const hands = find('.vt-lc-hand')!.getBoundingClientRect();
+      const from = mine ? (tapped.current?.id === top.id ? tapped.current.rect : new DOMRect(hands.left + hands.width / 2 - 30, hands.top, 60, 90)) : seat(play.by);
+      if (from) fly(box, pile, from, pile.getBoundingClientRect(), { ms: mine ? 330 : 420, spin: mine ? -8 : 40, lift: 1.16, hide: pile });
+    }
+    tapped.current = null;
+    const back = find('.vt-lc-deck .vt-card-face')!;
+    const swapped = state.events.some((e) => e.kind === 'swap' || e.kind === 'pass-hands');
+    if (before.me === me && !swapped) {
+      box.querySelectorAll<HTMLElement>('.vt-lc-hand > [data-card]').forEach((el) => {
+        if (!dealt && before.ids.has(Number(el.dataset.card))) return;
+        const face = el.querySelector<HTMLElement>('.vt-card-face')!;
+        const i = Number(el.dataset.i);
+        fly(box, face, deck, face.getBoundingClientRect(), { ms: 400, delay: dealt ? 60 * i : 90 * Math.min(i, 3), spin: -14, hide: el });
+      });
+    }
+    for (const id of state.playerOrder) {
+      if (id === me || swapped) continue;
+      const n = dealt ? 4 : Math.min(6, (state.counts[id] ?? 0) - (before.counts[id] ?? 0) + (play?.by === id ? 1 : 0));
+      const to = seat(id);
+      for (let i = 0; to && i < n; i++) fly(box, back, deck, to, { ms: 400, delay: i * 90, spin: 30, lift: 1.3 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
   // The next round is dealt by whoever opens it
   const actRef = useRef(onAction);
   actRef.current = onAction;
@@ -107,8 +149,6 @@ export const LastCardGameView: React.FC<LastCardGameViewProps> = ({ state, playe
 
   const needCall = state.config.callRule && hand.length === 2 && mayPlay && !state.pending;
   const suit = SUIT_LOOK[state.suit];
-  const lastPlay = state.events.find((e) => e.kind === 'play');
-  const fromMe = lastPlay?.by === me;
   const turnName = playerName(state.currentTurnPlayerId);
   const note = over ? ''
     : state.roundResult ? `${playerName(state.roundResult.winnerId)} ${you(state.roundResult.winnerId) ? 'take' : 'takes'} ${state.roundResult.points} points. Dealing again`
@@ -120,12 +160,12 @@ export const LastCardGameView: React.FC<LastCardGameViewProps> = ({ state, playe
   const fan = Math.max(0, hand.length - 1);
 
   return (
-    <div className="vt-lc" style={{ '--now': suit.color } as React.CSSProperties}>
+    <div ref={table} className="vt-lc" style={{ '--now': suit.color } as React.CSSProperties}>
       <ul className="vt-lc-rivals">
         {rivals.map((id) => {
           const n = state.counts[id] ?? 0;
           return (
-            <li key={id} className={cn('vt-lc-seat', state.currentTurnPlayerId === id && !over && 'vt-lc-live')}>
+            <li key={id} data-seat={id} className={cn('vt-lc-seat', state.currentTurnPlayerId === id && !over && 'vt-lc-live')}>
               <span className="vt-lc-fan" aria-hidden="true">
                 {Array.from({ length: Math.min(n, 7) }, (_, i) => <CardBack key={i} className="vt-lc-mini" />)}
               </span>
@@ -160,7 +200,7 @@ export const LastCardGameView: React.FC<LastCardGameViewProps> = ({ state, playe
           {state.pile.slice(-4).map((c, i, list) => {
             const isTop = i === list.length - 1;
             return (
-              <span key={c.id} className={cn('vt-lc-lay', isTop && lastPlay && 'vt-lc-land')} data-from={fromMe ? 'me' : 'rival'} style={{ '--turn': `${((c.id * 37) % 23) - 11}deg` } as React.CSSProperties}>
+              <span key={c.id} className={'vt-lc-lay'} style={{ '--turn': `${((c.id * 37) % 23) - 11}deg` } as React.CSSProperties}>
                 <PlayingCard card={c} suit={isTop ? state.suit : undefined} />
               </span>
             );
@@ -195,10 +235,12 @@ export const LastCardGameView: React.FC<LastCardGameViewProps> = ({ state, playe
               <button
                 key={c.id}
                 type="button"
-                onClick={() => tap(c)}
+                data-card={c.id}
+                data-i={i}
+                onClick={(e) => { tapped.current = { id: c.id, rect: e.currentTarget.querySelector('.vt-card-face')!.getBoundingClientRect() }; tap(c); }}
                 aria-label={`${cardName(c)}${can ? ', fits' : ''}`}
                 aria-disabled={!can}
-                className={cn('vt-lc-card', can && 'vt-lc-can', hint?.type === 'play' && hint.card === c.id && 'vt-lc-hint', state.drawn === c.id && 'vt-lc-new')}
+                className={cn('vt-lc-card', can && 'vt-lc-can', hint?.type === 'play' && hint.card === c.id && 'vt-lc-hint')}
                 style={{ '--i': i, '--tilt': `${mid * Math.min(4, 26 / Math.max(1, fan))}deg`, '--dip': `${Math.abs(mid) ** 1.7 * Math.min(2.2, 14 / Math.max(1, fan))}px` } as React.CSSProperties}
               >
                 <PlayingCard card={c} dim={mayPlay && !can} />

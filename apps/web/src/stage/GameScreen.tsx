@@ -6,7 +6,6 @@ import {
   GraduationCap,
   LogOut,
   Maximize2,
-  Music,
   Minimize2,
   Pause,
   Play,
@@ -18,21 +17,27 @@ import {
   X,
 } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
-import { GAME_CATALOG, variantKey } from '@vinodam/config';
+import { GAME_CATALOG, MIND_GAMES, variantKey } from '@vinodam/config';
 import type { PlayKind, PlayScore } from '@vinodam/shared-types';
 import { appendLocalGameHistory } from '@vinodam/storage';
 import { cn, Switch } from '@vinodam/ui';
 import { GameArtwork } from '../components/GameArtwork';
 import { HeartButton } from '../components/HeartButton';
+import { MusicIcon } from '../components/MusicIcon';
 import { GameResultsCard, type ResultStanding, type ResultStatItem } from '../components/GameResultsCard';
 import { useAppStore } from '../state/useAppStore';
 import { loadGameRecord, useProgress, type PlayOutcome } from '../state/useProgress';
 import { lastPage } from '../lib/lastPage';
 import { useStage } from './GameStage';
 import { LeaveCard, useBackGuard } from './LeaveGame';
+import { BackdropPicker, LooksIcon, LooksMenu, useLooksMenu } from './looks';
 import { GAME_MOODS } from './moods';
 import { useStagePrefs } from './useStagePrefs';
+import { useStageRoom } from './useStageRoom';
 import { CHEER_MS, WinnerCheer } from './WinnerCheer';
+
+/** Their boards take their colour from the background */
+const MIND: ReadonlySet<string> = new Set(MIND_GAMES);
 
 export interface MatchResult {
   kind: PlayKind;
@@ -79,6 +84,9 @@ export const formatClock = (ms: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+/** How long a result has to stand before it counts */
+const SETTLE_MS = 90;
+
 export const HudButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> = ({ className, ...props }) => (
   <button
     type="button"
@@ -91,13 +99,6 @@ export const HudButton: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement>> 
 );
 
 /** A note, with a line through it when the music is off */
-export const MusicIcon: React.FC<{ on: boolean }> = ({ on }) => (
-  <span className="relative inline-flex">
-    <Music className={cn('h-5 w-5', !on && 'opacity-60')} />
-    {!on && <span className="absolute left-1/2 top-1/2 h-[2px] w-7 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-full bg-current" />}
-  </span>
-);
-
 const StageClock: React.FC = () => {
   const { clockMs, phase } = useStage();
   const [text, setText] = useState('0:00');
@@ -163,8 +164,11 @@ export const GameScreen: React.FC<GameScreenProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hudIdle, setHudIdle] = useState(false);
   const boardRef = useRef<HTMLDivElement | null>(null);
+  const looks = useLooksMenu();
   const recordedRef = useRef(false);
   const canFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled);
+
+  const backdropNoun = MIND.has(gameId) ? 'Board' : 'Background';
 
   const over = result !== null;
   const resultRef = useRef(result);
@@ -179,11 +183,14 @@ export const GameScreen: React.FC<GameScreenProps> = ({
       setCheering(false);
       return undefined;
     }
-    stage.finish();
-    if (!recordedRef.current) {
+    // Only this sitting. What went before may have had other games in between.
+    const durationMs = Math.max(1000, Math.round(stage.clockMs() - stage.headStart()));
+    // A board that still has the winning move to show takes the result back at once, and hands it over again when its
+    // pieces rest. Counting waits for that, or the game would count twice.
+    const count = setTimeout(() => {
+      stage.finish();
+      if (recordedRef.current) return;
       recordedRef.current = true;
-      // Only this sitting. What went before may have had other games in between.
-      const durationMs = Math.max(1000, Math.round(stage.clockMs() - stage.headStart()));
       const mode = sameDevice ? 'same_device' : 'solo';
       const saved = useProgress.getState().recordPlay({ gameId, kind: final.kind, mode, variant, durationMs, score: final.score });
       setRecord(saved.record);
@@ -201,18 +208,19 @@ export const GameScreen: React.FC<GameScreenProps> = ({
         durationMs,
         playedAt: new Date().toISOString(),
       });
-    }
+    }, SETTLE_MS);
     // The last move is seen, then the winner is cheered on the board, and only then the result comes in
     const card = setTimeout(() => {
       setCheering(false);
       setShowResult(true);
-    }, revealDelayMs + CHEER_MS);
+    }, Math.max(SETTLE_MS, revealDelayMs) + CHEER_MS);
     const t = setTimeout(() => {
       setCheering(true);
       audioManager.playSfx(final.kind === 'win' ? 'fanfare' : final.kind === 'loss' ? 'defeat' : 'complete');
       if (final.kind === 'win' || final.kind === 'done') triggerCelebration();
-    }, revealDelayMs);
+    }, Math.max(SETTLE_MS, revealDelayMs));
     return () => {
+      clearTimeout(count);
       clearTimeout(t);
       clearTimeout(card);
     };
@@ -249,6 +257,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
     };
   }, [phase]);
 
+  useStageRoom(boardRef);
   const setSound = (on: boolean) => setPreferences({ sfxEnabled: on });
   const setMusic = (on: boolean) => setStagePrefs({ music: on });
   const toggleFullscreen = stage.toggleFullscreen;
@@ -336,6 +345,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
             <MusicIcon on={music} />
           </HudButton>
           <HudButton
+            className="max-[459px]:hidden"
             onClick={() => setSound(!sfxEnabled)}
             aria-pressed={sfxEnabled}
             aria-label={sfxEnabled ? 'Mute the game sounds' : 'Turn the game sounds on'}
@@ -343,6 +353,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           >
             {sfxEnabled ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5" />}
           </HudButton>
+          <HudButton onClick={looks.toggle} aria-expanded={looks.open} aria-label="Colours and sound" title="Colours and sound">{LooksIcon}</HudButton>
           {canFullscreen && (
             <HudButton
               onClick={toggleFullscreen}
@@ -354,7 +365,12 @@ export const GameScreen: React.FC<GameScreenProps> = ({
           )}
           <HudButton onClick={askToLeave} aria-label="Leave the game" title="Leave the game" className="vt-hud-exit"><X className="h-6 w-6" strokeWidth={2.8} /></HudButton>
         </header>
-        <div ref={boardRef} className="vt-stage-board">
+        {!covered && (
+          <LooksMenu open={looks.open} slot={setStyleSlot}>
+            <BackdropPicker gameId={gameId} mood={mood} noun={backdropNoun} />
+          </LooksMenu>
+        )}
+        <div ref={boardRef} className="vt-stage-board" onPointerDownCapture={looks.touched}>
           <div className="my-auto w-full">{lesson ? learn(startFresh) : children}</div>
         </div>
         {cheering && result && <WinnerCheer kind={result.kind} headline={result.headline} avatarId={result.kind === 'win' ? myAvatar : undefined} />}
@@ -447,6 +463,7 @@ export const GameScreen: React.FC<GameScreenProps> = ({
               </button>
             </div>
             <div ref={setStyleSlot} className="vt-stage-style-slot" />
+            <div className="vt-stage-style-slot"><BackdropPicker gameId={gameId} mood={mood} noun={backdropNoun} /></div>
             <div className="space-y-3 rounded-2xl bg-black/25 p-4">
               <Switch label="Game sounds" checked={sfxEnabled} onChange={setSound} />
               <Switch label="Music" checked={music} onChange={setMusic} />

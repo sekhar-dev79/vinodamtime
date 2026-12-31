@@ -1,4 +1,4 @@
-export type CheckersThemeId = 'classic-slate' | 'walnut' | 'emerald' | 'obsidian-gold' | 'royal-plum' | 'ocean';
+export type CheckersThemeId = 'classic-slate' | 'walnut' | 'emerald' | 'obsidian-gold' | 'royal-plum' | 'ocean' | 'blocks' | 'cabinet';
 
 export const CHECKERS_THEMES: Record<
   CheckersThemeId,
@@ -114,6 +114,16 @@ export const CHECKERS_THEMES: Record<
     p2Border: '#FFFBEB',
     p2Crown: '#451A03',
     p2Dot: '#F59E0B',
+  },
+  blocks: {
+    label: 'Blocks', swatch: '#5DAE38', isDark: false, frame: '#6E4522', light: '#BFE58F', dark: '#5B9A38',
+    p1: 'linear-gradient(135deg, #FF9C8C, #D8402B 55%, #84200F)', p1Border: '#FFD9CF', p1Crown: '#FFE14A', p1Dot: '#D8402B',
+    p2: 'linear-gradient(135deg, #C79A6B, #7A4C27 55%, #3E230E)', p2Border: '#F0D9BE', p2Crown: '#FFE14A', p2Dot: '#7A4C27',
+  },
+  cabinet: {
+    label: 'Arcade', swatch: '#7B2CFF', isDark: true, frame: '#0B0720', light: '#43317F', dark: '#1D1442',
+    p1: 'linear-gradient(135deg, #FF9CCB, #FF2E88 55%, #8C0A48)', p1Border: '#FFD6EA', p1Crown: '#FFE14A', p1Dot: '#FF2E88',
+    p2: 'linear-gradient(135deg, #A6F4FF, #17C3E8 55%, #07647C)', p2Border: '#DFFBFF', p2Crown: '#241600', p2Dot: '#17C3E8',
   },
 };
 

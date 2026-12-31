@@ -125,6 +125,7 @@ export const gameIdSchema = z.enum([
   'nine-mens-morris',
   'reversi',
   'vamana-guntalu',
+  'ashta-chamma',
   'last-card',
   '8-ball-pool',
   'magic-cube',

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GameModule } from '../../packages/game-engine/src/index.js';
 import { battle2048Module } from '../../packages/games/battle-2048/src/index.js';
 import { canStepMaze, mazePath, mazeRaceModule, mazeRun } from '../../packages/games/maze-race/src/index.js';
-import { QUIZ_QUESTION_BANK, quizBattleModule, type QuizBattleState } from '../../packages/games/quiz-battle/src/index.js';
+import { makeMaths, QUIZ_CATEGORIES, QUIZ_QUESTION_BANK, quizBattleModule, type QuizBattleState } from '../../packages/games/quiz-battle/src/index.js';
 import { splitGraphemes, WORD_BANKS, wordHuntModule, wordOnLine } from '../../packages/games/word-hunt/src/index.js';
 import { nowIso, seededRng } from './helpers/rng.js';
 
@@ -166,5 +166,49 @@ describe('2048', () => {
     const ahead = { ...state, boards: { a: stuck, b: { ...state.boards.b!, grid: [2, 2, ...Array<number>(14).fill(0)] } } };
     expect(battle2048Module.applyAction(ahead, 'b', { type: 'move', dir: 'L' }, cfg)).toMatchObject({ completed: true, winnerPlayerIds: ['b'] });
     expect(battle2048Module.onDeadline!(ahead, cfg, T0)).toMatchObject({ completed: true, winnerPlayerIds: ['a'] });
+  });
+});
+
+describe('quiz questions', () => {
+  const rng = (seed: number) => { let a = seed; return { int: (lo: number, hi: number) => { a = (a * 1103515245 + 12345) % 2147483648; return lo + Math.floor((a / 2147483648) * (hi - lo)); } }; };
+  const quiz = (over: object, seed = 3) => quizBattleModule.createInitialState({ ...quizBattleModule.defaultConfig, ...over }, { playerIds: ['a'], rng: rng(seed), nowIso: new Date(0).toISOString() } as never).state.questions;
+
+  it('are all complete, with four different answers and no doubles', () => {
+    expect(QUIZ_QUESTION_BANK.length).toBeGreaterThan(500);
+    expect(new Set(QUIZ_QUESTION_BANK.map((q) => q.id)).size).toBe(QUIZ_QUESTION_BANK.length);
+    expect(new Set(QUIZ_QUESTION_BANK.map((q) => q.prompt + q.options.join())).size).toBe(QUIZ_QUESTION_BANK.length);
+    for (const q of QUIZ_QUESTION_BANK) {
+      expect(new Set(q.options).size, q.prompt).toBe(4);
+      expect(q.options.every(Boolean) && q.fact.length > 5, q.prompt).toBe(true);
+    }
+  });
+  it('are as hard as asked for, in every subject', () => {
+    for (const category of QUIZ_CATEGORIES) {
+      const master = quiz({ category, level: 'master', questionCount: 8 });
+      expect(master).toHaveLength(8);
+      expect(master.every((q) => q.level === 4), category).toBe(true);
+      if (category !== 'all') expect(new Set(master.map((q) => q.category))).toEqual(new Set([category]));
+      expect(quiz({ category, level: 'easy', questionCount: 4 }).every((q) => (q.level ?? 1) === 1), category).toBe(true);
+    }
+    const climb = quiz({ level: 'mixed', questionCount: 12 }).map((q) => q.level ?? 1);
+    expect(climb).toEqual([...climb].sort());
+    expect(new Set(climb).size).toBe(4);
+  });
+  it('leave the ones already had for later', () => {
+    const first = quiz({ category: 'physics', level: 'master', questionCount: 5 });
+    const then = quiz({ category: 'physics', level: 'master', questionCount: 5, seen: first.map((q) => q.id) }, 8);
+    expect(then.some((q) => first.some((f) => f.id === q.id))).toBe(false);
+  });
+  it('about numbers are worked out right', () => {
+    const r = rng(21);
+    for (let i = 0; i < 1500; i++) {
+      const q = makeMaths(((i % 4) + 1) as 1, r, `m${i}`);
+      expect(new Set(q.options).size, q.prompt).toBe(4);
+      expect(JSON.stringify(q)).not.toMatch(/NaN|undefined|Infinity/);
+      const sum = /^What is (\d+) ([+−×]) (\d+)\?$/.exec(q.prompt);
+      if (sum) expect(Number(q.options[q.correctIndex]!.replace(/,/g, ''))).toBe({ '+': (a: number, b: number) => a + b, '−': (a: number, b: number) => a - b, '×': (a: number, b: number) => a * b }[sum[2]!]!(Number(sum[1]), Number(sum[3])));
+      const row = /1 \+ 2 \+ 3 \+ \.\.\. \+ (\d+)/.exec(q.prompt);
+      if (row) expect(q.options[0]!.replace(/,/g, '')).toBe(String((Number(row[1]) * (Number(row[1]) + 1)) / 2));
+    }
   });
 });

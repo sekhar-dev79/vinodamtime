@@ -25,6 +25,7 @@ const PALETTES: Record<GameId, { bg: string; fg: string; accent: string }> = {
   'sliding-puzzle': { bg: '#FFF7ED', fg: '#C2410C', accent: '#0F766E' },
   'nine-mens-morris': { bg: '#F3EEE3', fg: '#5B4A2F', accent: '#0F766E' },
   reversi: { bg: '#E7F6EF', fg: '#0F5F45', accent: '#111827' },
+  'ashta-chamma': { bg: '#FFE9DC', fg: '#8E2C17', accent: '#F2B705' },
   'vamana-guntalu': { bg: '#FFF3E0', fg: '#8A3B12', accent: '#D97706' },
   'last-card': { bg: '#F3ECFF', fg: '#5B21B6', accent: '#E11D48' },
   '8-ball-pool': { bg: '#E6F1FB', fg: '#0B3B66', accent: '#F59E0B' },
@@ -351,6 +352,21 @@ export const GameArtwork: React.FC<{ gameId: GameId; className?: string }> = ({ 
             <path d="M70 8v80M90 8v80M110 8v80M50 28h80M50 48h80M50 68h80" stroke="#0B4A37" strokeWidth="1.6" />
             {[[80, 38, 1], [100, 38, 0], [80, 58, 0], [100, 58, 0], [120, 58, 0], [60, 38, 1], [100, 18, 1], [80, 78, 1]].map(([x, y, w], i) => (
               <circle key={i} cx={x} cy={y} r="7.6" fill={w ? '#FBFAF3' : '#171C1A'} stroke={w ? '#C9C6B6' : '#000'} strokeWidth="1.2" />
+            ))}
+          </>
+        )}
+        {gameId === 'ashta-chamma' && (
+          <>
+            <rect x="28" y="6" width="84" height="84" rx="6" fill="#A6402B" stroke="#571A10" strokeWidth="3" />
+            {[0, 1, 2, 3, 4, 5].map((i) => <path key={i} d={`M30 ${8 + i * 16}H110M${30 + i * 16} 8V88`} stroke="#FFF6E6" strokeWidth="1.8" strokeLinecap="round" />)}
+            {[[62, 8], [62, 72], [30, 40], [94, 40]].map(([x, y]) => <path key={`${x}${y}`} d={`M${x! + 2.5} ${y! + 2.5}l11 11m0 -11l-11 11`} stroke="#FFD23F" strokeWidth="2.2" strokeLinecap="round" />)}
+            <circle cx="70" cy="48" r="5.4" fill="#FFD23F" />
+            {[[46, 30, '#3FA7F5'], [86, 63, '#5FD16A'], [54, 79, '#FFD23F']].map(([x, y, c]) => <g key={String(c)}><path d={`M${Number(x) - 6} ${Number(y) + 4}c0 -5 4 -5 4.5 -10h3c0.500 5 4.500 5 4.500 10z`} fill={String(c)} stroke="#3A1206" strokeWidth="1.2" /><circle cx={Number(x)} cy={Number(y) - 8} r="5" fill={String(c)} stroke="#3A1206" strokeWidth="1.2" /></g>)}
+            {[[128, 26, -14], [148, 40, 18], [126, 60, 10], [148, 72, -20]].map(([x, y, a], i) => (
+              <g key={i} transform={`translate(${x} ${y}) rotate(${a})`}>
+                <ellipse rx="8.6" ry="12.4" fill={i === 1 ? '#C48A4C' : '#FFF3DA'} stroke="#7A4A20" strokeWidth="1.6" />
+                {i !== 1 && <path d="M-0.500 -9C-4 -3 2.500 2 -0.500 9" stroke="#6B3F1D" strokeWidth="2.600" fill="none" strokeLinecap="round" />}
+              </g>
             ))}
           </>
         )}

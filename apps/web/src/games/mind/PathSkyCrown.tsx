@@ -1,8 +1,8 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { audioManager } from '@vinodam/audio';
 import {
-  crownClashes, crownSees, extendPath, neighbours, skyClashes,
-  type CrownPuzzle, type CrownState, type PathPuzzle, type PathState, type SkyPuzzle, type SkyState,
+  crownClashes, crownSees, extendPath, neighbours, skyFaults,
+  type CrownPuzzle, type CrownState, type PathPuzzle, type PathState, type SkyFault, type SkyPuzzle, type SkyState,
 } from '@vinodam/game-mind';
 import { cn } from '@vinodam/ui';
 import { gridKeyDown } from '../DuelTable';
@@ -140,9 +140,27 @@ export const PathBoard: React.FC<MindBoardProps<PathPuzzle, PathState>> = ({ p, 
 
 /* Sun and Moon */
 
-export const SkyBoard: React.FC<MindBoardProps<SkyPuzzle, SkyState>> = ({ p, s, look, active, onChange }) => {
+/** Two taps make a moon, so a line is judged only once the finger has rested this long */
+const JUDGE_MS = 650;
+
+export const SkyBoard: React.FC<MindBoardProps<SkyPuzzle, SkyState>> = ({ p, s, look, active, onChange, say }) => {
   const n = p.size;
-  const bad = useMemo(() => new Set(skyClashes(p, s)), [p, s]);
+  const [faults, setFaults] = useState<SkyFault[]>([]);
+  const told = useRef('');
+  useEffect(() => {
+    const now = skyFaults(p, s);
+    // Putting a line right shows at once
+    setFaults((was) => was.filter((f) => now.some((x) => x.text === f.text)));
+    if (now.length === 0) { told.current = ''; return undefined; }
+    const t = setTimeout(() => {
+      setFaults(now);
+      const news = now.find((f) => !told.current.includes(f.text));
+      if (news) { say(news.text); audioManager.playSfx('error'); }
+      told.current = now.map((f) => f.text).join('|');
+    }, JUDGE_MS);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p, s]);
   const tap = (i: number, back = false) => {
     if (!active) return;
     if (p.given[i]) { audioManager.playSfx('error'); return; }
@@ -160,8 +178,8 @@ export const SkyBoard: React.FC<MindBoardProps<SkyPuzzle, SkyState>> = ({ p, s, 
             data-cell={i}
             onClick={() => tap(i)}
             onContextMenu={(e) => { e.preventDefault(); tap(i, true); }}
-            aria-label={`${place(i, n)}: ${v === 1 ? 'sun' : v === 2 ? 'moon' : 'empty'}${p.given[i] ? ', fixed' : ''}${bad.has(i) ? ', breaks a rule' : ''}`}
-            className={cn('vt-mb-cell vt-mb-sky', v === 1 && 'vt-mb-day', v === 2 && 'vt-mb-night', p.given[i]! > 0 && 'vt-mb-given', bad.has(i) && 'vt-mb-bad', look.has(i) && 'vt-mb-lookat')}
+            aria-label={`${place(i, n)}: ${v === 1 ? 'sun' : v === 2 ? 'moon' : 'empty'}${p.given[i] ? ', fixed' : ''}${faults.some((f) => f.at === (f.row ? Math.floor(i / n) : i % n)) ? ', in a line that is wrong' : ''}`}
+            className={cn('vt-mb-cell vt-mb-sky', v === 1 && 'vt-mb-day', v === 2 && 'vt-mb-night', p.given[i]! > 0 && 'vt-mb-given', look.has(i) && 'vt-mb-lookat')}
           >
             {v > 0 && <span key={v} className="vt-mb-pop">{v === 1 ? <SunIcon className="h-full w-full" /> : <MoonIcon className="h-full w-full" />}</span>}
           </button>
@@ -175,6 +193,9 @@ export const SkyBoard: React.FC<MindBoardProps<SkyPuzzle, SkyState>> = ({ p, s, 
           </span>
         );
       })}
+      {faults.map((f) => (
+        <span key={`${f.row}-${f.at}`} className="vt-mb-fault" aria-hidden="true" style={f.row ? { left: 0, right: 0, top: `${(f.at / n) * 100}%`, height: `${100 / n}%` } : { top: 0, bottom: 0, left: `${(f.at / n) * 100}%`, width: `${100 / n}%` }} />
+      ))}
     </div>
   );
 };

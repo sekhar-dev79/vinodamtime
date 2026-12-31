@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react';
-import type { AmbienceMood } from '@vinodam/audio';
+import type { AmbienceMood, MusicTrack } from '@vinodam/audio';
 import type { GameId } from '@vinodam/shared-types';
 
 export type ParticleKind = 'embers' | 'fireflies' | 'dust' | 'stars' | 'petals' | 'bubbles' | 'sparks';
-export type PatternKind = 'beams' | 'checks' | 'grid' | 'dots' | 'rings' | 'weave' | 'none';
+export type PatternKind = 'beams' | 'checks' | 'grid' | 'dots' | 'rings' | 'weave' | 'blocks' | 'pixels' | 'none';
 
 export interface GameMood {
   /** One line that sets the scene on the title screen */
@@ -36,6 +36,20 @@ const SHIVARANJANI = [0, 2, 3, 7, 9];
 const MAYAMALAVAGOWLA = [0, 1, 4, 5, 7, 8, 11];
 const KIRAVANI = [0, 2, 3, 5, 7, 8, 11];
 const DORIAN = [0, 2, 3, 5, 7, 9, 10];
+
+/** The recorded piece each game plays */
+export const GAME_TRACK: Record<GameId, MusicTrack> = {
+  'jaldi-five': 'folk', ludo: 'folk', 'snake-and-ladder': 'folk', 'ashta-chamma': 'folk', 'vamana-guntalu': 'folk',
+  chess: 'royal', checkers: 'royal', reversi: 'royal', 'nine-mens-morris': 'royal', crowns: 'royal',
+  carrom: 'lounge', '8-ball-pool': 'lounge', 'last-card': 'lounge',
+  sudoku: 'puzzle', 'sum-up': 'puzzle', 'hidden-picture': 'puzzle', bridges: 'puzzle', quilt: 'puzzle', 'sun-and-moon': 'puzzle', 'word-hunt': 'puzzle', 'word-trails': 'puzzle',
+  'water-sort': 'water', 'number-rush': 'water',
+  'tic-tac-toe': 'arcade', 'connect-four': 'arcade', 'battle-2048': 'arcade', 'color-rush': 'arcade', 'maze-race': 'arcade',
+  'quiz-battle': 'quiz', minesweeper: 'quiz', 'reaction-battle': 'quiz',
+  'draw-and-guess': 'funny', 'memory-match': 'funny',
+  brainvita: 'evening', diyas: 'evening', 'one-path': 'evening',
+  'magic-cube': 'focus', 'sliding-puzzle': 'focus',
+};
 
 export const GAME_MOODS: Record<GameId, GameMood> = {
   'jaldi-five': {
@@ -236,6 +250,15 @@ export const GAME_MOODS: Record<GameId, GameMood> = {
     howTo: ['Trap rival discs between two of yours and they turn over.', 'No move? Your turn passes.', 'Most discs at the end wins, and corners are worth the most.'],
     reserve: 300,
   },
+  'ashta-chamma': {
+    scene: 'A cool red floor, a square drawn in chalk, four cowries in the hand.',
+    edge: '#1D0A06', mid: '#5C2416', glow: '#A8482C',
+    key: '#FFD23F', keyEdge: '#A37406', keyInk: '#331B00', accent: '#5FD16A',
+    particles: 'dust', particleColors: ['#FFE3B8', '#FFC58A'], pattern: 'none',
+    music: { root: 52, scale: MOHANAM, tempo: 94, voice: 'pluck', density: 0.44 },
+    howTo: ['Tap your shells. The ones that show their mouth are the squares you walk. All four is chamma, none is ashta, 8. Both throw again.', 'Hit a rival and it starts again. You throw once more, and may now turn into the inner squares.', 'Crossed squares are safe. Reach the middle with an exact throw. First with every pawn home wins.'],
+    reserve: 318,
+  },
   'vamana-guntalu': {
     scene: 'Grandmother\u2019s wooden board, a handful of tamarind seeds, a long afternoon.',
     edge: '#1A0A05', mid: '#6A2A14', glow: '#C4622A',
@@ -413,6 +436,6 @@ export function moodCssVars(mood: GameMood): CSSProperties {
     '--arena-edge': mood.edge,
     '--arena-mid': mood.mid,
     '--arena-glow': mood.glow,
-    '--vt-board': `max(248px, min(680px, calc(100dvh - ${mood.reserve}px)))`,
+    '--vt-board': `max(248px, min(680px, calc(var(--vt-vh, 100dvh) - ${mood.reserve}px)))`,
   } as CSSProperties;
 }

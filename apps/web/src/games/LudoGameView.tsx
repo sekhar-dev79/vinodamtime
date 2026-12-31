@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Bot, Check, Crown } from 'lucide-react';
 import { audioManager } from '@vinodam/audio';
 import { getLudoGeometry, getLudoPath, type LudoAction, type LudoState } from '@vinodam/game-ludo';
@@ -7,12 +8,16 @@ import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { BoardDice, Dice3D, THROW_MS, type Throw } from '../components/Dice3D';
 import { StageOptions } from '../stage/GameStage';
 import { Pawn } from './Pawn';
+import { eachStep, travel, type Stop, type Travel } from './travel';
 import { armsOf, boardTurn, relativeSeat, squareSize, stackOffset, tokenPoint, variantOf, type BoardPoint } from './ludo/geometry';
 import { LudoBoardArt } from './ludo/LudoBoardArt';
 import { DEFAULT_COLOR_HEX, LUDO_THEME_IDS, LUDO_THEME_OPTIONS, LUDO_THEMES, type LudoBoardThemeId } from './ludo/themes';
 
-const STEP_MS = 150;
-const RUN_HOME_MS = 34;
+const STEP_MS = 185;
+const OUT_MS = 340;
+/** A captured token runs home this fast per square, but never longer than the last number in all */
+const RUN_HOME_MS = 26;
+const RUN_HOME_MAX = 1050;
 
 export interface LudoGameViewProps {
   state: LudoState;
@@ -22,12 +27,6 @@ export interface LudoGameViewProps {
   canAct: boolean;
   onAction: (action: LudoAction) => void;
   onAnimatingChange?: (animating: boolean) => void;
-}
-
-interface Hop {
-  key: string;
-  tick: number;
-  ms: number;
 }
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
@@ -40,7 +39,10 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
   // `shown` trails the real state: every roll, hop and capture is played out before the next one starts
   const [trailing, setShown] = useState(state);
   const [trailingTokens, setTokens] = useState(state.tokens);
-  const [hop, setHop] = useState<Hop | null>(null);
+  /** The token on its way */
+  const [moving, setMoving] = useState<string | null>(null);
+  const pawns = useRef(new Map<string, HTMLButtonElement>());
+  const trip = useRef<Travel | null>(null);
   /** The die that is in the air, and whose it is */
   const [thrown, setThrown] = useState<(Throw & { by: string; down: boolean }) | null>(null);
   const [dice, setDice] = useState<Record<string, { value: number; tick: number }>>({});
@@ -71,6 +73,31 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
   const handRef = useRef(handOf);
   handRef.current = handOf;
   const { finishedPos } = getLudoGeometry(variantOf(state));
+  const square = squareSize(arms);
+  /** The size every token is laid out at; stacked ones are only drawn smaller */
+  const full = square * 1.32;
+
+  /** Where every token stands. Tokens that share a square move apart, so none of them is ever hidden. */
+  const layOut = (all: LudoState['tokens'], lit: (pid: string, index: number) => boolean = () => false) => {
+    const spots = new Map<string, number>();
+    return state.playerOrder.flatMap((pid) =>
+      all[pid]!.map((pos, index) => {
+        const at = tokenPoint(state, pid, pos, index, turnDeg);
+        const spot = `${at.x.toFixed(1)},${at.y.toFixed(1)}`;
+        const slot = spots.get(spot) ?? 0;
+        spots.set(spot, slot + 1);
+        return { pid, pos, index, at, spot, slot };
+      }),
+    ).map((t) => {
+      const stack = stackOffset(t.slot, spots.get(t.spot)!);
+      const glow = lit(t.pid, t.index);
+      const scale = ((t.pos === -1 && arms === 4 ? 1.32 : 1.16) / 1.32) * (glow ? Math.max(stack.scale, 0.8) : stack.scale);
+      return { ...t, glow, key: `${t.pid}-${t.index}`, stop: stopAt(t.at.x + stack.dx * square, t.at.y + stack.dy * square, scale) };
+    });
+  };
+  const stopAt = (x: number, y: number, scale = 1.16 / 1.32): Stop => ({ x: x - (full * scale) / 2, y: y - full * scale * 0.98, scale });
+  const boardRef = useRef({ layOut, stopAt, tokens });
+  boardRef.current = { layOut, stopAt, tokens };
 
   const run = useCallback(async () => {
     if (running.current) return;
@@ -79,6 +106,8 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
     onAnimatingRef.current?.(true);
     const mine = epoch.current;
     const live = () => epoch.current === mine;
+    // Let the page finish drawing before the first piece sets off
+    await Promise.resolve();
     while (queue.current.length > 0 && live()) {
       const next = queue.current.shift()!;
       const event = next.event;
@@ -104,17 +133,35 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
           if (!live()) break;
         }
       } else {
-        const key = `${event.ownerId}-${event.tokenIndex}`;
-        const place = (playerId: string, index: number, pos: number) =>
-          setTokens((all) => ({ ...all, [playerId]: all[playerId]!.map((p, i) => (i === index ? pos : p)) }));
+        const board = boardRef.current;
+        const resting = board.layOut(next.tokens);
+        const standing = board.layOut(board.tokens);
+        /** Sends one token along these squares and leaves it standing where the move ends */
+        const send = async (pid: string, index: number, squares: number[], ms: number, hop: boolean, step?: (leg: number) => void) => {
+          const key = `${pid}-${index}`;
+          const el = pawns.current.get(key);
+          const from = standing.find((t) => t.key === key)!.stop;
+          const to = resting.find((t) => t.key === key)!.stop;
+          const between = squares.slice(0, -1).map((pos) => {
+            const at = tokenPoint(next, pid, pos, index, turnDeg);
+            return board.stopAt(at.x, at.y);
+          });
+          flushSync(() => setMoving(key));
+          const stopSteps = step ? eachStep(squares.length, ms, step) : () => {};
+          if (el) {
+            const t = travel(el, [from, ...between, to], { ms, hop });
+            trip.current = t;
+            await t.done;
+          }
+          if (live()) flushSync(() => setTokens((all) => ({ ...all, [pid]: all[pid]!.map((p, i) => (i === index ? squares.at(-1)! : p)) })));
+          else stopSteps();
+          trip.current?.release();
+          trip.current = null;
+        };
         setShown((prev) => ({ ...prev, movableTokenIndices: [] }));
-        for (const [i, pos] of event.path.entries()) {
-          setHop({ key, tick: next.movesCount * 10 + i, ms: STEP_MS });
-          place(event.ownerId, event.tokenIndex, pos);
-          audioManager.playSfx(event.path.length === 1 && pos === 0 ? 'ludo-out' : 'ludo-hop', 1 + i * 0.06);
-          await wait(STEP_MS);
-          if (!live()) break;
-        }
+        const out = event.path.length === 1 && event.path[0] === 0;
+        if (out) audioManager.playSfx('ludo-out');
+        await send(event.ownerId, event.tokenIndex, event.path, out ? OUT_MS : STEP_MS, true, out ? undefined : (i) => audioManager.playSfx('ludo-hop', 1 + i * 0.05));
         if (!live()) break;
         if (event.captured.length > 0) {
           audioManager.playSfx('ludo-hit');
@@ -123,14 +170,10 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
           await wait(140);
           // The captured token runs the whole way back to its yard
           for (const hit of event.captured) {
-            const stride = Math.max(1, Math.ceil(hit.from / 26));
-            for (let pos = hit.from - stride; pos >= 0 && live(); pos -= stride) {
-              setHop({ key: `${hit.playerId}-${hit.tokenIndex}`, tick: 0, ms: RUN_HOME_MS });
-              place(hit.playerId, hit.tokenIndex, pos);
-              await wait(RUN_HOME_MS);
-            }
-            place(hit.playerId, hit.tokenIndex, -1);
-            await wait(180);
+            const back = Array.from({ length: hit.from }, (_, i) => hit.from - 1 - i);
+            await send(hit.playerId, hit.tokenIndex, [...back, -1], Math.min(RUN_HOME_MS, RUN_HOME_MAX / (back.length + 1)), false);
+            if (!live()) break;
+            await wait(120);
           }
         } else if (event.home) {
           audioManager.playSfx('ludo-home');
@@ -139,7 +182,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
         }
         if (!live()) break;
       }
-      setHop(null);
+      setMoving(null);
       setTokens(next.tokens);
       setShown(next);
       // Between two queued moves, let the eye catch up
@@ -166,8 +209,9 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
     epoch.current++;
     queue.current = [];
     running.current = false;
+    trip.current?.release();
     setAsked(null);
-    setHop(null);
+    setMoving(null);
     setTokens(state.tokens);
     setShown(state);
     if (state.movesCount === 0) setDice({});
@@ -241,8 +285,6 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const square = squareSize(arms);
-
   /** A finger is wider than a square, so a tap picks the closest token that can move (or its destination) */
   const handleBoardTap = (e: React.MouseEvent<HTMLDivElement>) => {
     if (choices.length === 0) return;
@@ -256,19 +298,7 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
     if (nearest.d <= square * 1.7) act({ type: 'move', tokenIndex: nearest.index });
   };
 
-  const placed = useMemo(() => {
-    const bySquare = new Map<string, number>();
-    const all = shown.playerOrder.flatMap((pid) =>
-      tokens[pid]!.map((pos, index) => {
-        const at = tokenPoint(state, pid, pos, index, turnDeg);
-        const spot = `${at.x.toFixed(1)},${at.y.toFixed(1)}`;
-        const slot = bySquare.get(spot) ?? 0;
-        bySquare.set(spot, slot + 1);
-        return { pid, pos, index, at, spot, slot };
-      }),
-    );
-    return all.map((t) => ({ ...t, stack: stackOffset(t.slot, bySquare.get(t.spot)!) }));
-  }, [tokens, shown.playerOrder, state, turnDeg]);
+  const placed = layOut(tokens, (pid, index) => canMove && pid === ownerId && shown.movableTokenIndices.includes(index));
 
   const nameOf = (id: string) => (id === myPlayerId && playerName(id) !== 'You' ? `${playerName(id)} (you)` : playerName(id));
 
@@ -386,14 +416,11 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
           {landing && <span key={landing.tick} className="vt-ludo-burst" style={{ left: `${landing.x}%`, top: `${landing.y}%` }} />}
 
           <BoardDice roll={thrown} />
-          {placed.map(({ pid, pos, index, at, stack }) => {
-            const key = `${pid}-${index}`;
-            const lit = canMove && pid === ownerId && shown.movableTokenIndices.includes(index);
-            const hopping = hop?.key === key ? hop : null;
-            const size = square * (pos === -1 && arms === 4 ? 1.32 : 1.16) * (lit ? Math.max(stack.scale, 0.8) : stack.scale);
+          {placed.map(({ pid, pos, index, at, key, glow: lit, stop }) => {
             return (
               <button
                 key={key}
+                ref={(el) => { if (el) pawns.current.set(key, el); else pawns.current.delete(key); }}
                 type="button"
                 disabled={!lit}
                 // Pointer taps are resolved by the board; this handler is for keyboards and screen readers
@@ -403,18 +430,16 @@ export const LudoGameView: React.FC<LudoGameViewProps> = ({ state, playerName, m
                   act({ type: 'move', tokenIndex: index });
                 }}
                 aria-label={`${state.colors[pid]} token ${index + 1}${pos === -1 ? ', in the yard' : pos === finishedPos ? ', home' : ''}${lit ? ', can move' : ''}`}
-                className={cn('vt-pawn', lit && 'vt-pawn-lit')}
+                className={cn('vt-pawn', lit && 'vt-pawn-lit vt-pawn-bob')}
+                data-moving={moving === key || undefined}
                 style={{
-                  width: `${size}cqw`,
-                  height: `${size * 1.3}cqw`,
-                  transform: `translate(${at.x + stack.dx * square - size / 2}cqw, ${at.y + stack.dy * square - size * 0.98}cqw)`,
-                  transitionDuration: `${hopping?.ms ?? 160}ms`,
-                  zIndex: hopping ? 60 : lit ? 50 : 10 + Math.round(at.y / 4),
+                  width: `${full}cqw`,
+                  height: `${full * 1.3}cqw`,
+                  transform: `translate(${stop.x}cqw, ${stop.y}cqw) scale(${stop.scale})`,
+                  zIndex: moving === key ? 60 : lit ? 50 : 10 + Math.round(at.y / 4),
                 }}
               >
-                <span key={hopping && hopping.tick > 0 ? hopping.tick : 'rest'} className={cn('block h-full w-full', hopping && hopping.tick > 0 && 'vt-pawn-arc', lit && 'vt-pawn-bob')}>
-                  <Pawn look={palette[state.colors[pid]!]} lit={lit} />
-                </span>
+                <Pawn look={palette[state.colors[pid]!]} lit={lit} />
               </button>
             );
           })}

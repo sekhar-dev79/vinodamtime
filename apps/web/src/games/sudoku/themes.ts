@@ -1,4 +1,4 @@
-export type SudokuThemeId = 'classic' | 'parchment' | 'midnight' | 'sage' | 'sky';
+export type SudokuThemeId = 'classic' | 'parchment' | 'midnight' | 'sage' | 'sky' | 'blocks' | 'cabinet';
 
 export const SUDOKU_THEMES: Record<
   SudokuThemeId,
@@ -123,6 +123,14 @@ export const SUDOKU_THEMES: Record<
     noteText: '#0369A1',
     specialTint: 'rgba(3, 105, 161, 0.17)',
     hintBg: '#FFF3C4',
+  },
+  blocks: {
+    label: 'Blocks', swatch: '#5DAE38', isDark: false, outerBorder: '#4A2D12', cellBg: '#FBF6E9', cellLine: '#DCC9A2', boxLine: '#6E4522', peerBg: '#EAF5D9', sameBg: '#BDE595', selBg: '#93D25F', selRing: '#33691E',
+    givenText: '#2A1D12', inputText: '#33691E', conflictBg: '#FFDCD3', conflictText: '#A1251B', noteText: '#6E5636', specialTint: 'rgba(110, 69, 34, 0.17)', hintBg: '#FFEFB0',
+  },
+  cabinet: {
+    label: 'Arcade', swatch: '#7B2CFF', isDark: true, outerBorder: '#FFE14A', cellBg: '#120B2E', cellLine: '#3A2C78', boxLine: '#7DE6FF', peerBg: '#1E1549', sameBg: '#4A1B7C', selBg: '#7B2CFF', selRing: '#FFE14A',
+    givenText: '#FFFDE8', inputText: '#FFE14A', conflictBg: '#5C0A28', conflictText: '#FFB3C4', noteText: '#B9ACEF', specialTint: 'rgba(255, 92, 176, 0.2)', hintBg: '#4B3C00',
   },
 };
 

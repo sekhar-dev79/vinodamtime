@@ -1,15 +1,13 @@
 import React from 'react';
-import { quizBattleModule, type QuizBattleConfig, type QuizCategory } from '@vinodam/game-quiz-battle';
+import { QUIZ_CATEGORY_NAMES, quizBattleModule, type QuizBattleConfig, type QuizLevel } from '@vinodam/game-quiz-battle';
 import { GameScreen } from '../../stage/GameScreen';
 import { StageMore, StageOption } from '../../stage/StageOption';
 import { QuizBattleGameView } from '../QuizBattleGameView';
+import { SubjectPicker } from './SubjectPicker';
 import { BotLevelOption, botLevelLabel, versusResult } from './shared';
 import { useSoloRace } from './useSoloRace';
 
-const TOPICS = [
-  { id: 'all', label: 'Everything' }, { id: 'india', label: 'India' }, { id: 'festivals', label: 'Festivals' },
-  { id: 'science', label: 'Science' }, { id: 'sports', label: 'Sports' }, { id: 'fun', label: 'Fun' },
-] as const satisfies ReadonlyArray<{ id: QuizCategory; label: string }>;
+const LEVELS = [{ id: 'mixed', label: 'Getting harder' }, { id: 'easy', label: 'Easy' }, { id: 'medium', label: 'Medium' }, { id: 'hard', label: 'Hard' }, { id: 'master', label: 'Master' }] as const satisfies ReadonlyArray<{ id: QuizLevel; label: string }>;
 const LENGTHS = [{ id: 6, label: '6' }, { id: 10, label: '10' }, { id: 15, label: '15' }, { id: 60, label: 'Until three misses' }] as const;
 const TIMES = [{ id: 20, label: '20 seconds' }, { id: 10, label: '10 seconds' }, { id: 0, label: 'No limit' }] as const;
 const RIVALS = [{ id: 0, label: 'None' }, { id: 1, label: 'One bot' }, { id: 3, label: 'Three bots' }] as const;
@@ -26,7 +24,7 @@ const loadSeen = (): string[] => {
 /** Remembers the last questions asked, so a new round starts with ones you have not met lately */
 const saveSeen = (ids: string[]) => {
   try {
-    localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...ids, ...loadSeen()])].slice(0, 70)));
+    localStorage.setItem(SEEN_KEY, JSON.stringify([...new Set([...ids, ...loadSeen()])].slice(0, 400)));
   } catch { /* private mode: questions may repeat sooner */ }
 };
 const FIRST: QuizBattleConfig = { ...quizBattleModule.defaultConfig, revealSeconds: 0 };
@@ -45,7 +43,7 @@ export const SoloQuizBattle: React.FC = () => {
     stats: [{ label: 'Right answers', value: `${correct} of ${asked}` }, { label: 'Points', value: score }],
     score: rivals ? undefined : { value: score, label: `${score} points`, better: 'high' as const },
   };
-  const name = [TOPICS.find((t) => t.id === cfg.category)!.label, survival ? 'three lives' : `${cfg.questionCount} questions`, ...(cfg.answerSeconds === 20 ? [] : [cfg.answerSeconds ? '10 seconds' : 'no limit']), ...(rivals ? [`${rivals === 1 ? 'a' : 'three'} ${botLevelLabel(level)} bot${rivals === 1 ? '' : 's'}`] : [])].join(', ');
+  const name = [QUIZ_CATEGORY_NAMES[cfg.category], LEVELS.find((l) => l.id === cfg.level)!.label.toLowerCase(), survival ? 'three lives' : `${cfg.questionCount} questions`, ...(cfg.answerSeconds === 20 ? [] : [cfg.answerSeconds ? '10 seconds' : 'no limit']), ...(rivals ? [`${rivals === 1 ? 'a' : 'three'} ${botLevelLabel(level)} bot${rivals === 1 ? '' : 's'}`] : [])].join(', ');
 
   return (
     <GameScreen
@@ -53,10 +51,11 @@ export const SoloQuizBattle: React.FC = () => {
       status={over ? 'That is the quiz!' : survival ? `Question ${asked}` : `Question ${asked} of ${state.questions.length}`}
       setup={
         <>
-          <StageOption label="Topic" options={TOPICS} value={cfg.category} onChange={(category) => set({ category })} />
+          <SubjectPicker value={cfg.category} onChange={(category) => set({ category })} />
+          <StageOption label="How hard are the questions?" options={LEVELS} value={cfg.level} onChange={(l) => set({ level: l })} />
           <StageOption label="Questions" options={LENGTHS} value={cfg.questionCount as 6} onChange={(questionCount) => set({ questionCount, lives: (questionCount as number) === 60 ? 3 : 0 })} />
           <StageOption label="Rivals" options={RIVALS} value={rivals as 0} onChange={(n) => reset({ n })} />
-          {rivals > 0 && <BotLevelOption value={level} onChange={(l) => reset({ l })} />}
+          {rivals > 0 && <BotLevelOption label="How good are the bots?" value={level} onChange={(l) => reset({ l })} />}
           <StageMore><StageOption label="Time to answer" options={TIMES} value={cfg.answerSeconds as 20} onChange={(answerSeconds) => set({ answerSeconds })} /></StageMore>
         </>
       }

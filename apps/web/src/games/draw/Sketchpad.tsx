@@ -3,7 +3,7 @@ import { INK_COLOURS, INK_SIZES, type InkMark, type InkOp } from '@vinodam/game-
 import { cn } from '@vinodam/ui';
 
 /** Every phone draws on a sheet of the same size, so a filled area ends in the same place for everybody */
-const SHEET = 900;
+const SHEET = 1200;
 const K = SHEET / 1000;
 /** How often a moving pen sends what it has drawn */
 const SEND_MS = 50;
@@ -21,26 +21,73 @@ export interface SketchpadHandle {
 
 const hex = (c: number) => { const v = parseInt(INK_COLOURS[c]!.slice(1), 16); return [(v >> 16) & 255, (v >> 8) & 255, v & 255] as const; };
 
-/** Draws the points of a stroke from number `from` on. The curve runs through the middles, so corners come out round. */
-function drawStroke(g: CanvasRenderingContext2D, m: Extract<InkMark, { k: 'p' }>, from: number): void {
-  const { p } = m;
-  const at = (i: number): [number, number] => [p[i * 2]! * K, p[i * 2 + 1]! * K];
+type Stroke = Extract<InkMark, { k: 'p' }>;
+
+/** Every point moves a little towards its neighbours, which takes the last wobble out of a curve. Corners meant as corners stay. */
+function even(p: readonly number[], from: number): number[] {
+  const n = p.length / 2 - from;
+  let out = p.slice(from * 2);
+  if (n < 4) return out;
+  const corner = Array.from({ length: n }, (_, i) => {
+    const [a, b] = [Math.max(0, i - 2), Math.min(n - 1, i + 2)];
+    if (a === i || b === i) return true;
+    const [ax, ay] = [out[i * 2]! - out[a * 2]!, out[i * 2 + 1]! - out[a * 2 + 1]!];
+    const [bx, by] = [out[b * 2]! - out[i * 2]!, out[b * 2 + 1]! - out[i * 2 + 1]!];
+    // Turning by more than about 80 degrees within a few points
+    return ax * bx + ay * by < 0.16 * Math.hypot(ax, ay) * Math.hypot(bx, by);
+  });
+  for (let pass = 0; pass < 3; pass++) {
+    const was = out;
+    out = was.map((v, k) => {
+      const i = k >> 1;
+      return i === 0 || i === n - 1 || corner[i] ? v : v * 0.5 + (was[k - 2]! + was[k + 2]!) * 0.25;
+    });
+  }
+  return out;
+}
+
+/**
+ * Draws a stroke, or the part from point `from` on, as one single line. The curve runs through the middles between
+ * the points, so it has no corners, and drawing it in one go keeps its edge clean.
+ */
+function drawStroke(g: CanvasRenderingContext2D, m: Pick<Stroke, 'c' | 'w' | 'p'>, from = 0): void {
+  const p = even(m.p, from);
+  const n = p.length / 2;
+  const x = (i: number) => p[i * 2]! * K;
+  const y = (i: number) => p[i * 2 + 1]! * K;
   g.strokeStyle = INK_COLOURS[m.c]!;
   g.fillStyle = INK_COLOURS[m.c]!;
   g.lineWidth = INK_SIZES[m.w]! * K;
   g.lineCap = 'round';
   g.lineJoin = 'round';
-  for (let i = from; i < p.length / 2; i++) {
-    const [x, y] = at(i);
-    if (i === 0) { g.beginPath(); g.arc(x, y, g.lineWidth / 2, 0, Math.PI * 2); g.fill(); continue; }
-    const [x1, y1] = at(i - 1);
-    const mid = [(x1 + x) / 2, (y1 + y) / 2] as const;
-    g.beginPath();
-    if (i === 1) g.moveTo(x1, y1);
-    else { const [x0, y0] = at(i - 2); g.moveTo((x0 + x1) / 2, (y0 + y1) / 2); }
-    g.quadraticCurveTo(x1, y1, mid[0], mid[1]);
-    g.lineTo(x, y);
-    g.stroke();
+  g.beginPath();
+  if (n < 2) {
+    g.arc(x(n - 1), y(n - 1), g.lineWidth / 2, 0, Math.PI * 2);
+    g.fill();
+    return;
+  }
+  g.moveTo(x(0), y(0));
+  for (let i = 1; i < n - 1; i++) g.quadraticCurveTo(x(i), y(i), (x(i) + x(i + 1)) / 2, (y(i) + y(i + 1)) / 2);
+  g.lineTo(x(n - 1), y(n - 1));
+  g.stroke();
+}
+
+/**
+ * Takes the shake out of a hand. A slow pen is steadied a lot, a quick one hardly at all, so the line stays
+ * under the finger. (The idea is known as the one euro filter.)
+ */
+class Steady {
+  private v = [0, 0];
+  constructor(private at: [number, number], private t: number) {}
+  next(x: number, y: number, t: number): [number, number] {
+    const dt = Math.max(0.001, Math.min(0.1, (t - this.t) / 1000));
+    this.t = t;
+    const follow = (hz: number) => 1 - Math.exp(-2 * Math.PI * hz * dt);
+    const a = follow(6);
+    this.v = [this.v[0]! + ((x - this.at[0]) / dt - this.v[0]!) * a, this.v[1]! + ((y - this.at[1]) / dt - this.v[1]!) * a];
+    const k = follow(3.2 + 0.022 * Math.hypot(this.v[0]!, this.v[1]!));
+    this.at = [this.at[0] + (x - this.at[0]) * k, this.at[1] + (y - this.at[1]) * k];
+    return this.at;
   }
 }
 
@@ -92,35 +139,78 @@ export const Sketchpad = React.forwardRef<SketchpadHandle, {
   className?: string;
   children?: React.ReactNode;
 }>(({ pen, onInk, label, className, children }, handle) => {
+  /** What is finished, and above it the stroke that is still being drawn */
   const ref = useRef<HTMLCanvasElement>(null);
+  const top = useRef<HTMLCanvasElement>(null);
   const ring = useRef<HTMLSpanElement>(null);
-  const me = useRef({ marks: [] as InkMark[], queue: [] as InkOp[], raf: 0, out: [] as InkOp[], timer: 0 as unknown as ReturnType<typeof setTimeout> | 0, stroke: null as Extract<InkMark, { k: 'p' }> | null, box: null as DOMRect | null });
+  const me = useRef({
+    marks: [] as InkMark[], queue: [] as InkOp[], raf: 0, out: [] as InkOp[], timer: 0 as unknown as ReturnType<typeof setTimeout> | 0,
+    /** The last stroke while it can still grow, and how many of its points are already on the sheet below */
+    open: null as Stroke | null, laid: 0, paint: 0,
+    /** My own pen while it is down: where it really is, and where it is about to be */
+    stroke: null as Stroke | null, steady: null as Steady | null, tip: [] as number[],
+  });
   const send = useRef(onInk);
   send.current = onInk;
-  const ctx = () => ref.current!.getContext('2d', { willReadFrequently: true })!;
+  const ctx = () => ref.current!.getContext('2d')!;
 
+  const wipeTop = () => {
+    const g = top.current?.getContext('2d');
+    g?.clearRect(0, 0, SHEET, SHEET);
+  };
+  const paintTop = () => {
+    const m = me.current;
+    m.paint = 0;
+    const g = top.current?.getContext('2d');
+    if (!g) return;
+    g.clearRect(0, 0, SHEET, SHEET);
+    if (!m.open) return;
+    // A very long stroke moves down piece by piece, so there is never much to draw again
+    if (m.open.p.length / 2 - m.laid > 320) {
+      const till = m.open.p.length / 2 - 40;
+      drawStroke(ctx(), { ...m.open, p: m.open.p.slice(0, till * 2) }, m.laid);
+      m.laid = Math.max(0, till - 2);
+    }
+    drawStroke(g, m.stroke === m.open && m.tip.length ? { ...m.open, p: [...m.open.p, ...m.tip] } : m.open, m.laid);
+  };
+  const repaint = () => { if (!me.current.paint) me.current.paint = requestAnimationFrame(paintTop); };
+  /** The open stroke is finished and goes onto the sheet */
+  const settle = () => {
+    const m = me.current;
+    if (!m.open) return;
+    drawStroke(ctx(), m.open, m.laid);
+    m.open = null;
+    m.laid = 0;
+    wipeTop();
+  };
   const redraw = () => {
     const g = ctx();
+    me.current.open = null;
+    me.current.laid = 0;
+    wipeTop();
     g.fillStyle = '#FFFFFF';
     g.fillRect(0, 0, SHEET, SHEET);
-    for (const m of me.current.marks) if (m.k === 'p') drawStroke(g, m, 0); else flood(g, m);
+    for (const m of me.current.marks) if (m.k === 'p') drawStroke(g, m); else flood(g, m);
   };
   /** Adds one piece to the sheet, drawing only what is new */
   const put = (op: InkOp) => {
-    const { marks } = me.current;
-    if (op.k === 'x') { me.current.marks = []; redraw(); return; }
+    const m = me.current;
+    const { marks } = m;
+    if (op.k === 'x') { m.marks = []; redraw(); return; }
     if (op.k === 'u') { marks.pop(); redraw(); return; }
-    if (op.k === 'f') { marks.push(op); flood(ctx(), op); return; }
+    if (op.k === 'f') { settle(); marks.push(op); flood(ctx(), op); return; }
     const last = marks[marks.length - 1];
     if (last?.k === 'p' && last.i === op.i) {
-      const from = last.p.length / 2;
+      if (!m.open) { m.open = last; m.laid = Math.max(0, last.p.length / 2 - 2); }
       last.p.push(...op.p);
-      drawStroke(ctx(), last, from);
     } else {
+      settle();
       const fresh = { ...op, p: [...op.p] };
       marks.push(fresh);
-      drawStroke(ctx(), fresh, 0);
+      m.open = fresh;
+      m.laid = 0;
     }
+    repaint();
   };
   /** Ink from afar comes in lumps. Spread over the next few frames it looks like a moving pen. */
   const play = () => {
@@ -163,6 +253,7 @@ export const Sketchpad = React.forwardRef<SketchpadHandle, {
       m.queue = [];
       m.out = [];
       m.stroke = null;
+      m.tip = [];
       m.marks = marks.map((k) => (k.k === 'p' ? { ...k, p: [...k.p] } : k));
       redraw();
     },
@@ -178,63 +269,85 @@ export const Sketchpad = React.forwardRef<SketchpadHandle, {
   useEffect(() => {
     redraw();
     const m = me.current;
-    return () => { cancelAnimationFrame(m.raf); m.raf = 0; if (m.timer) clearTimeout(m.timer); };
+    return () => { cancelAnimationFrame(m.raf); cancelAnimationFrame(m.paint); m.raf = 0; m.paint = 0; if (m.timer) clearTimeout(m.timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    if (!pen) { me.current.stroke = null; flush(); }
+    if (!pen) { me.current.stroke = null; me.current.tip = []; if (me.current.open) settle(); flush(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pen === null]);
 
-  const spot = (e: { clientX: number; clientY: number }): [number, number] => {
-    const r = me.current.box!;
-    return [Math.round(((e.clientX - r.left) / r.width) * 1000), Math.round(((e.clientY - r.top) / r.height) * 1000)];
-  };
+  const place = (e: { clientX: number; clientY: number }, r: DOMRect): [number, number] => [((e.clientX - r.left) / r.width) * 1000, ((e.clientY - r.top) / r.height) * 1000];
+  const fine = (v: number) => Math.round(Math.max(-200, Math.min(1200, v)) * 10) / 10;
   const down = (e: React.PointerEvent) => {
     if (!pen || e.button !== 0 || me.current.stroke) return;
     const m = me.current;
-    m.box = ref.current!.getBoundingClientRect();
     ref.current!.setPointerCapture(e.pointerId);
-    const [x, y] = spot(e);
+    const [x, y] = place(e, ref.current!.getBoundingClientRect());
     if (pen.fill) {
-      const op: InkOp = { k: 'f', c: pen.colour, x: Math.max(0, Math.min(1000, x)), y: Math.max(0, Math.min(1000, y)) };
+      const op: InkOp = { k: 'f', c: pen.colour, x: Math.round(Math.max(0, Math.min(1000, x))), y: Math.round(Math.max(0, Math.min(1000, y))) };
       put(op);
       queueOut(op);
       return;
     }
-    const op = { k: 'p' as const, i: (Date.now() % 1e9), c: pen.colour, w: pen.size, p: [x, y] };
+    const op = { k: 'p' as const, i: Date.now() % 1e9, c: pen.colour, w: pen.size, p: [fine(x), fine(y)] };
     put(op);
-    m.stroke = m.marks[m.marks.length - 1] as Extract<InkMark, { k: 'p' }>;
+    m.stroke = m.marks[m.marks.length - 1] as Stroke;
+    m.steady = new Steady([x, y], e.timeStamp);
+    m.tip = [];
     queueOut(op);
   };
   const move = (e: React.PointerEvent) => {
     const m = me.current;
+    const r = ref.current!.getBoundingClientRect();
     if (ring.current && pen && !pen.fill && e.pointerType === 'mouse') {
-      const r = m.box ?? ref.current!.getBoundingClientRect();
       ring.current.style.transform = `translate(${e.clientX - r.left}px, ${e.clientY - r.top}px) translate(-50%, -50%)`;
       ring.current.style.opacity = '1';
     }
-    if (!m.stroke) return;
+    if (!m.stroke || !m.steady) return;
     const native = e.nativeEvent as PointerEvent;
     const p: number[] = [];
     const all = m.stroke.p;
     let [lx, ly] = [all[all.length - 2]!, all[all.length - 1]!];
-    for (const c of native.getCoalescedEvents?.().length ? native.getCoalescedEvents() : [native]) {
-      const [x, y] = spot(c);
-      // Points closer than this only add shake
-      if (Math.hypot(x - lx, y - ly) < 5 || x < -200 || y < -200 || x > 1200 || y > 1200) continue;
-      p.push(x, y);
-      [lx, ly] = [x, y];
+    // A quick hand moves several times between two pictures, and every one of those places counts
+    const seen = native.getCoalescedEvents?.() ?? [];
+    for (const c of seen.length ? seen : [native]) {
+      const [x, y] = m.steady.next(...place(c, r), c.timeStamp || native.timeStamp);
+      if (Math.hypot(x - lx, y - ly) < 2.2) continue;
+      [lx, ly] = [fine(x), fine(y)];
+      p.push(lx, ly);
     }
+    // The line always reaches the finger, and leans a little ahead where the browser can tell where it is going
+    const ahead = native.getPredictedEvents?.() ?? [];
+    m.tip = [native, ...ahead.slice(0, 1)].flatMap((c) => place(c, r));
+    repaint();
     if (!p.length) return;
     const op: InkOp = { k: 'p', i: m.stroke.i, c: m.stroke.c, w: m.stroke.w, p };
     put(op);
     queueOut(op);
   };
-  const up = () => { me.current.stroke = null; me.current.box = null; flush(); };
+  const up = (e: React.PointerEvent) => {
+    const m = me.current;
+    if (m.stroke) {
+      // It ends where the pen was lifted
+      const all = m.stroke.p;
+      const [x, y] = place(e, ref.current!.getBoundingClientRect()).map(fine) as [number, number];
+      if (e.type === 'pointerup' && Math.hypot(x - all[all.length - 2]!, y - all[all.length - 1]!) > 1) {
+        const op: InkOp = { k: 'p', i: m.stroke.i, c: m.stroke.c, w: m.stroke.w, p: [x, y] };
+        put(op);
+        queueOut(op);
+      }
+    }
+    m.stroke = null;
+    m.steady = null;
+    m.tip = [];
+    settle();
+    flush();
+  };
   return (
     <div className={cn('vt-pad', className)} data-pen={pen ? '' : undefined}>
       <canvas ref={ref} width={SHEET} height={SHEET} role="img" aria-label={label} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={() => { if (ring.current) ring.current.style.opacity = '0'; }} />
+      <canvas ref={top} width={SHEET} height={SHEET} className="vt-pad-top" aria-hidden="true" />
       {pen && !pen.fill && <span ref={ring} className="vt-pad-ring" style={{ width: `${INK_SIZES[pen.size]! / 10}%`, borderColor: pen.colour === 1 ? '#8A93A3' : INK_COLOURS[pen.colour] }} aria-hidden="true" />}
       {children}
     </div>

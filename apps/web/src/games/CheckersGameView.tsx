@@ -6,7 +6,8 @@ import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { CHECKERS_THEME_IDS, CHECKERS_THEME_OPTIONS, CHECKERS_THEMES, type CheckersThemeId } from './checkers/themes';
 import { DuelTable, PlayerPlate } from './DuelTable';
 import { useDuelTalk } from './useDuelTalk';
-import { useSquareBoard } from './useSquareBoard';
+import { glideMs } from './pieceGlide';
+import { useSquareBoard, useTaken } from './useSquareBoard';
 
 type Theme = (typeof CHECKERS_THEMES)[CheckersThemeId];
 
@@ -56,17 +57,22 @@ export const CheckersGameView: React.FC<CheckersGameViewProps> = ({ state, playe
   const mustJump = legal.length > 0 && legal.every((m) => m.capturedSq !== null);
 
   const heardRef = useRef(state);
+  const landRef = useRef<(then: () => void) => void>(() => {});
+  const fallen = useTaken(state.board, state.movesCount, state.lastMove, (p) => p.color);
+  const leapt = Boolean(state.lastMove && Math.abs(Math.floor(state.lastMove.from / 8) - Math.floor(state.lastMove.to / 8)) > 1);
   useEffect(() => {
     const was = heardRef.current;
     heardRef.current = state;
     if (state.movesCount !== was.movesCount + 1) return;
     const men = (s: CheckersState) => s.board.filter(Boolean).length - s.jumped.length;
-    audioManager.playSfx(men(state) < men(was) ? 'disc-jump' : 'disc-move', state.jumped.length ? 1 + state.jumped.length * 0.12 : 1);
-    if (state.crowned) audioManager.playSfx('crown');
+    landRef.current(() => {
+      audioManager.playSfx(men(state) < men(was) ? 'disc-jump' : 'disc-move', state.jumped.length ? 1 + state.jumped.length * 0.12 : 1);
+      if (state.crowned) audioManager.playSfx('crown');
+    });
     setSelected(null);
   }, [state]);
 
-  const { squares, boardProps, squareProps, pieceMotion } = useSquareBoard({
+  const { squares, boardProps, squareProps, pieceMotion, onLanding } = useSquareBoard({
     flip,
     from,
     targets,
@@ -77,6 +83,7 @@ export const CheckersGameView: React.FC<CheckersGameViewProps> = ({ state, playe
     onSelect: setSelected,
     onPlay: (to) => onAction({ type: 'move', from: from!, to }),
   });
+  landRef.current = onLanding;
   const talk = useDuelTalk({ state, over, myPlayerId, moveNumber: Math.floor(state.turns / 2), playerName, offers: !tools, onAction });
 
   const plate = (c: CheckersColor, place: 'top' | 'me') => {
@@ -136,8 +143,14 @@ export const CheckersGameView: React.FC<CheckersGameViewProps> = ({ state, playe
                   style={{ backgroundColor: dark ? pal.dark : pal.light }}
                   className={cn('vt-sq', from === sq && 'vt-sq-from', (state.lastMove?.from === sq || state.lastMove?.to === sq) && 'vt-sq-last', (hint?.from === sq || hint?.to === sq) && 'vt-sq-hint')}
                 >
+                  {fallen.has(sq) && !piece && (
+                    <span key={`t${state.movesCount}`} className="vt-piece-taken" style={{ '--glide-ms': `${state.lastMove ? glideMs(state.lastMove) : 0}ms` } as React.CSSProperties}>
+                      <Draught color={fallen.get(sq)!.color} king={fallen.get(sq)!.king} pal={pal} />
+                    </span>
+                  )}
                   {piece && (
-                    <span key={motion.key} className={cn(motion.className, state.jumped.includes(sq) && 'opacity-30')} style={motion.style}>
+                    // A jump goes higher than a step
+                    <span key={motion.key} className={cn(motion.className, state.jumped.includes(sq) && 'opacity-30')} style={{ ...motion.style, '--lift': leapt ? 1.34 : 1.12 } as React.CSSProperties}>
                       <Draught color={piece.color} king={piece.king} pal={pal} className={cn(mustJump && starts.has(sq) && 'vt-draught-must')} />
                     </span>
                   )}

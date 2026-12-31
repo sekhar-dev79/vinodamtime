@@ -1,3 +1,4 @@
+import { QUIZ_CATEGORIES, QUIZ_CATEGORY_NAMES } from '@vinodam/game-quiz-battle';
 import type { GameId } from '@vinodam/shared-types';
 
 export interface MatchOption {
@@ -51,6 +52,14 @@ export const MATCH_OPTIONS: Partial<Record<GameId, ReadonlyArray<MatchOption>>> 
     TURN_TIME,
   ],
   reversi: [{ key: 'size', label: 'Board', choices: [{ value: 8, label: '8×8' }, { value: 6, label: '6×6, quick' }, { value: 10, label: '10×10, long' }] }, TURN_TIME],
+  'ashta-chamma': [
+    { key: 'size', label: 'Board', choices: [{ value: 5, label: '5×5, four shells' }, { value: 7, label: '7×7, six shells' }] },
+    { key: 'pawns', label: 'Pawns each', choices: [{ value: 4, label: '4' }, { value: 2, label: '2, quick' }, { value: 3, label: '3' }, { value: 6, label: '6, long' }] },
+    { key: 'start', label: 'At the start', choices: [{ value: 'ready', label: 'All pawns are ready' }, { value: 'called', label: 'Chamma or ashta calls them in' }] },
+    { key: 'inner', label: 'Into the inner squares', choices: [{ value: 'after-hit', label: 'After your first hit' }, { value: 'open', label: 'Always open' }] },
+    { key: 'pairs', label: 'Two pawns together', choices: [{ value: false, label: 'Can be hit' }, { value: true, label: 'Are safe from one' }] },
+    TURN_TIME,
+  ],
   'vamana-guntalu': [
     { key: 'rules', label: 'Rules', choices: [{ value: 'vamana', label: 'Vamana Guntalu' }, { value: 'kalah', label: 'Kalah, with stores' }] },
     { key: 'seeds', label: 'Seeds in each pit', choices: [{ value: 5, label: '5' }, { value: 4, label: '4' }, { value: 6, label: '6' }] },
@@ -90,7 +99,8 @@ export const MATCH_OPTIONS: Partial<Record<GameId, ReadonlyArray<MatchOption>>> 
     { key: 'timeLimit', label: 'Time limit', choices: [{ value: 300, label: '5 minutes' }, { value: 180, label: '3 minutes' }, { value: 600, label: '10 minutes' }] },
   ],
   'quiz-battle': [
-    { key: 'category', label: 'Questions about', choices: [{ value: 'all', label: 'Everything' }, { value: 'india', label: 'India' }, { value: 'festivals', label: 'Festivals' }, { value: 'science', label: 'Science' }, { value: 'sports', label: 'Sports' }, { value: 'fun', label: 'Fun' }] },
+    { key: 'category', label: 'Questions about', choices: QUIZ_CATEGORIES.map((value) => ({ value, label: QUIZ_CATEGORY_NAMES[value] })) },
+    { key: 'level', label: 'How hard?', choices: [{ value: 'mixed', label: 'Getting harder' }, { value: 'easy', label: 'Easy' }, { value: 'medium', label: 'Medium' }, { value: 'hard', label: 'Hard' }, { value: 'master', label: 'Master' }] },
     { key: 'questionCount', label: 'Questions', choices: [{ value: 6, label: '6' }, { value: 10, label: '10' }, { value: 15, label: '15' }] },
     { key: 'answerSeconds', label: 'Time to answer', choices: [{ value: 20, label: '20 seconds' }, { value: 10, label: '10 seconds' }, { value: 30, label: '30 seconds' }] },
   ],

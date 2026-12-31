@@ -6,7 +6,7 @@ import { BoardThemePills, useBoardTheme } from '../components/BoardThemePills';
 import { DuelTable } from './DuelTable';
 import { rebuildTiles, slideTiles, type SlidingTile } from './slideTiles';
 
-type Theme2048Id = 'classic' | 'midnight' | 'ocean' | 'forest' | 'candy';
+type Theme2048Id = 'classic' | 'midnight' | 'ocean' | 'forest' | 'candy' | 'blocks' | 'cabinet';
 
 const THEMES_2048: Record<
   Theme2048Id,
@@ -136,6 +136,16 @@ const THEMES_2048: Record<
     },
     fallback: { bg: '#4C1D95', fg: '#FFFFFF' },
   },
+  blocks: {
+    label: 'Blocks', swatch: '#5DAE38', isDark: false, boardBg: '#6E4522', hudBg: '#4A2D12', hudFg: '#FFFFFF',
+    tiles: { 0: { bg: '#8A5C33', fg: 'transparent' }, 2: { bg: '#F6EEDC', fg: '#2A1D12' }, 4: { bg: '#DDF3C8', fg: '#1D3A0B' }, 8: { bg: '#A9DB74', fg: '#1D3A0B' }, 16: { bg: '#5DAE38', fg: '#FFFFFF' }, 32: { bg: '#3C7FD0', fg: '#FFFFFF' }, 64: { bg: '#2A9D93', fg: '#FFFFFF' }, 128: { bg: '#EDB52B', fg: '#2A1D12' }, 256: { bg: '#DD7220', fg: '#FFFFFF' }, 512: { bg: '#D8402B', fg: '#FFFFFF' }, 1024: { bg: '#7F57C2', fg: '#FFFFFF' }, 2048: { bg: '#35D6E6', fg: '#04262B' }, },
+    fallback: { bg: '#1E1B18', fg: '#FFFFFF' },
+  },
+  cabinet: {
+    label: 'Arcade', swatch: '#7B2CFF', isDark: true, boardBg: '#0B0720', hudBg: '#1E1549', hudFg: '#FFE14A',
+    tiles: { 0: { bg: '#1A1140', fg: 'transparent' }, 2: { bg: '#3A2C78', fg: '#FFFDE8' }, 4: { bg: '#4B1FB0', fg: '#FFFDE8' }, 8: { bg: '#7B2CFF', fg: '#FFFFFF' }, 16: { bg: '#C22CD8', fg: '#FFFFFF' }, 32: { bg: '#FF2E88', fg: '#FFFFFF' }, 64: { bg: '#FF3D5E', fg: '#FFFFFF' }, 128: { bg: '#FF8E2B', fg: '#2B1200' }, 256: { bg: '#FFE14A', fg: '#2B2200' }, 512: { bg: '#2BE07A', fg: '#04240F' }, 1024: { bg: '#22D8D0', fg: '#032625' }, 2048: { bg: '#FFFFFF', fg: '#3A1391' }, },
+    fallback: { bg: '#7DE6FF', fg: '#04262B' },
+  },
 };
 
 const THEME_2048_IDS = Object.keys(THEMES_2048) as Theme2048Id[];
@@ -180,17 +190,23 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({ state, m
     prev.current = { score: mine.score, moves: mine.moves, max: mine.maxTile };
     if (mine.moves <= was.moves) {
       setGain(null);
-      return;
+      return undefined;
     }
     const n2 = mine.score - was.score;
     if (n2 > 0) setGain({ n: n2, at: mine.moves });
-    if (mine.reachedTarget) audioManager.playSfx('winner');
-    else if (n2 > 0) audioManager.playSfx('tile-merge', 0.8 + Math.min(1, Math.log2(n2) / 11));
-    else audioManager.playSfx('tile-slide');
+    // Heard when the tiles have arrived
+    const t = setTimeout(() => {
+      if (mine.reachedTarget) audioManager.playSfx('winner');
+      else if (n2 > 0) audioManager.playSfx('tile-merge', 0.8 + Math.min(1, Math.log2(n2) / 11));
+      else audioManager.playSfx('tile-slide');
+    }, 90);
+    return () => clearTimeout(t);
   }, [mine.moves, mine.score, mine.reachedTarget, mine.maxTile]);
 
   const go = (dir: Dir2048) => {
-    if (canAct && !mine.done && state.boards[myPlayerId]) onAction({ type: 'move', dir });
+    if (!canAct || mine.done || !state.boards[myPlayerId]) return;
+    audioManager.playSfx('swipe');
+    onAction({ type: 'move', dir });
   };
   const goRef = useRef(go);
   goRef.current = go;
@@ -256,13 +272,12 @@ export const Battle2048GameView: React.FC<Battle2048GameViewProps> = ({ state, m
               return (
                 <div
                   key={tile.id}
-                  className="absolute left-0 top-0 transition-transform duration-[110ms] ease-out"
+                  className="vt-2048-tile"
                   style={{ width: `${cell}%`, height: `${cell}%`, padding: `${cell * 0.06}%`, transform: `translate(${(tile.idx % n) * 100}%, ${Math.floor(tile.idx / n) * 100}%)`, zIndex: tile.ghost ? 1 : 2 }}
                 >
                   <div
-                    key={tile.val}
                     style={{ backgroundColor: look.bg, color: look.fg, fontSize: `${(digits > 4 ? 25 : digits > 3 ? 31 : digits > 2 ? 38 : 47) / n}cqw` }}
-                    className="vt-tile-pop flex h-full w-full items-center justify-center rounded-xl font-display font-extrabold leading-none tabular-nums shadow-md"
+                    className={cn('vt-slab flex h-full w-full items-center justify-center rounded-xl font-display font-extrabold leading-none tabular-nums', tile.born && `vt-2048-${tile.born}`)}
                   >
                     {tile.val}
                   </div>

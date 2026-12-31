@@ -1,7 +1,7 @@
 import type { ImpactKind, SfxType } from '@vinodam/audio';
 import type { GameId } from '@vinodam/shared-types';
 
-const ENDS: SfxType[] = ['fanfare', 'defeat', 'complete', 'whoosh', 'tick', 'error'];
+const ENDS: SfxType[] = ['fanfare', 'defeat', 'complete', 'whoosh', 'tick', 'error', 'tap', 'pick'];
 
 /** The recordings each game needs, fetched while its title screen is up */
 const OWN: Record<GameId, Array<SfxType | ImpactKind>> = {
@@ -12,22 +12,23 @@ const OWN: Record<GameId, Array<SfxType | ImpactKind>> = {
   'number-rush': ['bubble', 'winner'],
   'color-rush': [],
   'reaction-battle': ['stop-watch'],
-  ludo: ['dice', 'ludo-hop', 'ludo-out', 'ludo-hit'],
-  'snake-and-ladder': ['dice', 'counter-hop', 'winner'],
+  ludo: ['dice', 'ludo-hop', 'ludo-out', 'ludo-hit', 'ludo-six', 'ludo-home'],
+  'snake-and-ladder': ['dice', 'counter-hop', 'ladder', 'snake', 'winner'],
   carrom: ['carrom-hit', 'carrom-wall', 'carrom-pocket'],
   'word-hunt': [],
-  'quiz-battle': [],
+  'quiz-battle': ['quiz-pick', 'quiz-right', 'quiz-wrong'],
   'draw-and-guess': ['card-pair', 'card-flip', 'winner'],
   'maze-race': ['footstep', 'bump'],
-  'battle-2048': ['tile-slide', 'tile-merge', 'winner'],
+  'battle-2048': ['swipe', 'tile-slide', 'tile-merge', 'winner'],
   chess: ['chess-move', 'chess-take', 'chess-castle'],
   checkers: ['disc-move', 'disc-jump', 'crown'],
   sudoku: ['pencil', 'pen', 'rub', 'pen-wrong', 'winner'],
   brainvita: ['marble-lift', 'marble-jump', 'winner'],
-  minesweeper: ['dig', 'dig-wide', 'flag-in', 'flag-out', 'boom', 'winner'],
+  minesweeper: ['hold', 'dig', 'dig-wide', 'flag-in', 'flag-out', 'boom', 'winner'],
   'sliding-puzzle': ['block-slide', 'winner'],
   'nine-mens-morris': ['peg', 'peg-slide', 'peg-take', 'mill'],
   reversi: ['stone-place', 'stone-flip'],
+  'ashta-chamma': ['shells', 'counter-hop', 'ludo-out', 'ludo-hit', 'ludo-six', 'ludo-home'],
   'vamana-guntalu': ['seed', 'seed-lift', 'seed-take'],
   'last-card': ['play-card', 'draw-card', 'shuffle', 'last-call'],
   '8-ball-pool': ['pool-hit', 'pool-rail', 'pool-pocket', 'pool-cue'],
@@ -40,7 +41,7 @@ const OWN: Record<GameId, Array<SfxType | ImpactKind>> = {
   'hidden-picture': ['ink-fill', 'pencil', 'rub', 'winner'],
   bridges: ['bridge-lay', 'rub', 'winner'],
   diyas: ['lamp-light', 'pencil', 'rub', 'winner'],
-  'water-sort': ['stone-flip', 'water-pour', 'winner'],
+  'water-sort': ['tube-lift', 'tube-down', 'cork', 'water-pour', 'winner'],
   'magic-cube': ['cube-turn', 'winner'],
 };
 

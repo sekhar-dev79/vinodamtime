@@ -1,4 +1,4 @@
-export type ChessBoardTheme = 'wood' | 'emerald' | 'slate' | 'midnight' | 'obsidian-gold' | 'rosewood' | 'sakura';
+export type ChessBoardTheme = 'wood' | 'emerald' | 'slate' | 'midnight' | 'obsidian-gold' | 'rosewood' | 'sakura' | 'blocks' | 'cabinet';
 
 export interface ChessPalette {
   label: string;
@@ -82,6 +82,8 @@ export const BOARD_COLORS: Record<ChessBoardTheme, ChessPalette> = {
     whitePiece: '#FFFFFF',
     blackPiece: '#312E81',
   },
+  blocks: { label: 'Blocks', swatch: '#5DAE38', isDark: false, light: '#A9DB74', dark: '#5B9A38', frame: '#6E4522', whitePiece: '#FFF8E4', blackPiece: '#3A2412' },
+  cabinet: { label: 'Arcade', swatch: '#7B2CFF', isDark: true, light: '#3A2A6E', dark: '#1D1442', frame: '#0B0720', whitePiece: '#FFE14A', blackPiece: '#FF5C9E' },
 };
 
 export const CHESS_THEME_IDS = Object.keys(BOARD_COLORS) as ChessBoardTheme[];
